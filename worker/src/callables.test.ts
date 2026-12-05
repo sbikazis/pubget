@@ -166,6 +166,38 @@ describe("authenticated callable bridge", () => {
       auth: { uid: "alice", token: {} }, data: { caption: "Opening edit" },
     });
   });
+\n
+  test("default Worker domains expose real Event, Fan Work and Kirari handlers", async () => {
+    const bucket = {
+      head: vi.fn(async () => null),
+      get: vi.fn(async () => null),
+      put: vi.fn(async () => undefined),
+      delete: vi.fn(async () => undefined),
+      createMultipartUpload: vi.fn(async () => ({ uploadId: "upload-1" })),
+    } as any;
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+    });
+    const domainEnv = {
+      ...env,
+      MEDIA_BUCKET: bucket,
+      MEDIA_SIGNING_SECRET: "ab".repeat(32),
+    };
+
+    for (const [name, payload] of [
+      ["saveEventDraft", {}],
+      ["saveFanWorkDraft", {}],
+      ["startKirariUpload", {}],
+    ] as const) {
+      const response = await handler(
+        request(`/callables/${name}`, payload),
+        domainEnv,
+      );
+      expect(response?.status, name).toBe(400);
+      expect(await response?.json()).toMatchObject({ code: "invalid-argument" });
+    }
+  });
 \n  test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
