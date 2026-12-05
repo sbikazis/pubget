@@ -394,7 +394,7 @@ function createKirariR2Bucket(env: CallableEnv) {
     },
   };
 }
-\nfunction defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
+function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
   const economy = createEconomyDomain({ db, FieldValue, HttpsError: CallableError });
   const achievements = createAchievementsDomain({
     db,
