@@ -54,6 +54,69 @@ void main() {
       expect(multipartBody, contains('image'));
     });
 
+    test('presigned PUT then resolveUrl completes a full R2 round-trip', () async {
+      const key = 'groups/g1/alice/a.jpg';
+      const signedPut = 'https://r2.example/upload?sig=abc';
+      const signedGet = 'https://media.example.workers.dev/media/signed?sig=xyz';
+      final seen = <String>[];
+      final client = MockClient((request) async {
+        final uri = request.url;
+        if (request.method == 'GET' && uri.path == '/presign') {
+          seen.add('presign');
+          expect(request.headers['authorization'], 'Bearer test-token');
+          expect(uri.queryParameters['scopeType'], 'groups');
+          expect(uri.queryParameters['scopeId'], 'g1');
+          return http.Response(
+            jsonEncode({
+              'uploadUrl': signedPut,
+              'key': key,
+              'headers': {'x-owner': 'alice'},
+            }),
+            200,
+          );
+        }
+        if (request.method == 'PUT' && uri.toString() == signedPut) {
+          seen.add('put');
+          expect(request.bodyBytes, Uint8List.fromList([1, 2, 3]));
+          expect(request.headers['x-owner'], 'alice');
+          return http.Response('', 200);
+        }
+        if (request.method == 'GET' && uri.path == '/resolve') {
+          seen.add('resolve');
+          expect(request.headers['authorization'], 'Bearer test-token');
+          expect(uri.queryParameters['key'], key);
+          return http.Response(
+            jsonEncode({'url': signedGet, 'expiresAt': 123456}),
+            200,
+          );
+        }
+        return http.Response(
+          'unexpected ${request.method} ${uri.toString()}',
+          500,
+        );
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        directUploadMaxBytes: 1, // force presigned PUT
+      );
+
+      final uploadedKey = await provider.upload(
+        ownerUid: 'alice',
+        kind: MediaKind.image,
+        bytes: Uint8List.fromList([1, 2, 3]),
+        contentType: 'image/jpeg',
+        extension: 'jpg',
+        scopeType: 'groups',
+        scopeId: 'g1',
+      );
+
+      expect(uploadedKey, key);
+      expect(await provider.resolveUrl(uploadedKey), signedGet);
+      expect(seen, <String>['presign', 'put', 'resolve']);
+    });
+
     test('resolves a conversation key using the signed-in identity', () async {
       late Uri requested;
       final client = MockClient((request) async {

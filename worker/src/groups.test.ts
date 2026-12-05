@@ -223,6 +223,36 @@ describe("groups/create worker route", () => {
     expect(fields.seatSource.stringValue).toBe("manual");
   });
 
+  it("commits roleplay reservation, entitled ceiling and achievement event together", async () => {
+    const fake = harness({
+      [`${BASE}/users/founder-1`]: {
+        name: "user",
+        fields: { customMaxMembersLimit: { integerValue: "250" } },
+      },
+    });
+    vi.stubGlobal("fetch", fake.fetchImpl);
+    const result = await handleGroupsRequest(request("/groups/create", {
+      ...publicDraft,
+      type: "openRoleplay",
+      maxMembers: 900,
+      characterKey: "hero",
+      character: { key: "hero", name: "Hero", avatarUrl: "" },
+      idempotencyKey: "rp-1",
+    }), env);
+
+    expect(result?.status).toBe(200);
+    const payload = await result!.json();
+    // The entitled ceiling is applied in the same plan as every other write.
+    expect(payload.group.maxMembers).toBe(250);
+    // One atomic commit: group, founder, roles, lock, character and achievement.
+    expect(fake.commits).toHaveLength(1);
+    const paths = fake.commits[0].map((write) => write.update?.name ?? write.delete ?? "");
+    expect(paths.some((path) => path.includes("/characters/hero"))).toBe(true);
+    expect(paths.some((path) => path.includes("/groupCreateKeys/rp-1"))).toBe(true);
+    expect(paths.some((path) => path.includes("/achievementEvents/"))).toBe(true);
+    expect(paths.filter((path) => path.includes("/roles/")).length).toBe(7);
+  });
+
   it("reuses the group behind an idempotency key without extra writes", async () => {
     const groupName = `${BASE}/groups/existing-group`;
     const fake = harness({
