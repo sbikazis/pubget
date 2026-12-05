@@ -8,7 +8,12 @@ import privateChatModule from "../../functions/src/privateChat.js";
 import socialGraphModule from "../../functions/src/socialGraph.js";
 import groupsDomainModule from "../../functions/src/groupsDomain.js";
 import animeCatalogModule from "../../functions/src/animeCatalogDomain.js";
+import eventsDomainModule from "../../functions/src/eventsDomain.js";
+import fanWorksDomainModule from "../../functions/src/fanWorksDomain.js";
+import kirariDomainModule from "../../functions/src/kirariDomain.js";
 import { createChatMediaRegistrar } from "./chatMedia";
+import { createWorkerFanWorksSigner } from "./fanWorksSigner";
+import { createWorkerKirariBucket } from "./kirariBucket";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -21,6 +26,9 @@ const { createPrivateChat } = privateChatModule as any;
 const { createSocialGraph } = socialGraphModule as any;
 const { createGroupsDomain } = groupsDomainModule as any;
 const { createAnimeCatalogDomain } = animeCatalogModule as any;
+const { createEventsDomain } = eventsDomainModule as any;
+const { createFanWorksDomain } = fanWorksDomainModule as any;
+const { createKirariDomain } = kirariDomainModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -33,6 +41,7 @@ export interface CallableEnv {
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
   MEDIA_BUCKET?: R2Bucket;
+  MEDIA_SIGNING_SECRET?: string;
 }
 
 type VerifiedIdentity = { uid: string; claims?: Record<string, unknown> };
@@ -40,6 +49,7 @@ type CallableFunction = (request: {
   auth: { uid: string; token: Record<string, unknown> };
   data: Record<string, unknown>;
 }) => Promise<unknown>;
+type CallableDomain = Record<string, CallableFunction>;
 
 export interface CallableDependencies {
   verifyToken?: (
@@ -47,7 +57,7 @@ export interface CallableDependencies {
     projectId: string,
   ) => Promise<VerifiedIdentity | null>;
   createDb?: (env: CallableEnv) => Promise<unknown>;
-  createDomains?: (db: unknown, env: CallableEnv) => Record<string, CallableFunction>;
+  createDomains?: (db: unknown, env: CallableEnv) => Record<string, CallableDomain>;
 }
 
 const GROUP_CHAT_ROUTES: Record<string, string> = {
@@ -78,6 +88,71 @@ const PRIVATE_CHAT_ROUTES: Record<string, string> = {
 
 const CHAT_MEDIA_ROUTES: Record<string, string> = {
   registerChatMedia: "register",
+};
+
+const EVENT_ROUTES: Record<string, string> = {
+  saveEventDraft: "saveEventDraft",
+  deleteEventDraft: "deleteEventDraft",
+  previewEvent: "previewEvent",
+  publishEvent: "publishEvent",
+  cancelEvent: "cancelEvent",
+  endEvent: "endEvent",
+  archiveEvent: "archiveEvent",
+  joinEvent: "joinEvent",
+  leaveEvent: "leaveEvent",
+  submitEventResponse: "submitEventResponse",
+  getEventCreationQuota: "getEventCreationQuota",
+  crosspostEvent: "crosspostEvent",
+  reportEvent: "reportEvent",
+  resolveEvent: "resolveEvent",
+  getEventAnalytics: "getEventAnalytics",
+  addEventComment: "addEventComment",
+  reactToEvent: "reactToEvent",
+};
+
+const FAN_WORK_ROUTES: Record<string, string> = {
+  saveFanWorkDraft: "saveFanWorkDraft",
+  deleteFanWorkDraft: "deleteFanWorkDraft",
+  publishFanWork: "publishFanWork",
+  archiveFanWork: "archiveFanWork",
+  startFanWorkMediaUpload: "startFanWorkMediaUpload",
+  confirmFanWorkMedia: "confirmFanWorkMedia",
+  getFanWorkDocumentAccess: "getFanWorkDocumentAccess",
+  saveFanWorkReadingProgress: "saveFanWorkReadingProgress",
+  markFanWorkAsRead: "markFanWorkAsRead",
+  likeFanWork: "likeFanWork",
+  bookmarkFanWork: "bookmarkFanWork",
+  rateFanWork: "rateFanWork",
+  reportFanWork: "reportFanWork",
+  addFanWorkComment: "addFanWorkComment",
+  fanWorkCommentAction: "fanWorkCommentAction",
+  revisePublishedFanWork: "revisePublishedFanWork",
+  requestFanWorkRemoval: "requestFanWorkRemoval",
+};
+
+const KIRARI_ROUTES: Record<string, string> = {
+  getKirariFeed: "getFeed",
+  getKirariHashtagFeed: "getHashtagFeed",
+  getKirariReelsByAudio: "getReelsByAudio",
+  getKirariCreatorReels: "getCreatorReels",
+  getKirariCreatorAnalytics: "getCreatorAnalytics",
+  getKirariReel: "getReel",
+  getSavedKirariReels: "getSavedReels",
+  getKirariModerationQueue: "getModerationQueue",
+  reviewKirariContent: "reviewContent",
+  getKirariAudioLibrary: "getAudioLibrary",
+  getKirariComments: "getComments",
+  addKirariComment: "addComment",
+  kirariCommentAction: "commentAction",
+  setKirariCreatorMute: "setCreatorMute",
+  startKirariUpload: "startUpload",
+  finalizeKirariUpload: "finalizeUpload",
+  retryKirariProcessing: "retryProcessing",
+  cancelKirariUpload: "cancelUpload",
+  kirariAction: "reelAction",
+  startKirariPlayback: "startPlayback",
+  recordKirariPlayback: "recordPlayback",
+  deleteKirariReel: "deleteReel",
 };
 
 const SOCIAL_ROUTES: Record<string, string> = {
@@ -133,6 +208,15 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(CHAT_MEDIA_ROUTES).map(([route, method]) => [route, `chatMedia.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(EVENT_ROUTES).map(([route, method]) => [route, `events.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(FAN_WORK_ROUTES).map(([route, method]) => [route, `fanWorks.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(KIRARI_ROUTES).map(([route, method]) => [route, `kirari.${method}`]),
   ),
 };
 
@@ -243,7 +327,79 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     FieldValue,
     HttpsError: CallableError,
   });
-  return { groupChat, privateChat, social, groups, chatMedia: { register: chatMedia } } as any;
+  const notificationBuilder = { build: async () => ({ created: 0, sent: 0 }) };
+  const events = createEventsDomain({
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    notificationBuilder,
+    economy,
+    achievements,
+  });
+  const fanWorksSigner = createWorkerFanWorksSigner({
+    bucket: env.MEDIA_BUCKET,
+    signingSecret: env.MEDIA_SIGNING_SECRET,
+  });
+  const fanWorks = createFanWorksDomain({
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    notificationBuilder,
+    storage: fanWorksSigner,
+    signer: fanWorksSigner,
+    economy,
+    achievements,
+  });
+  const kirariDomain = createKirariDomain({
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    bucket: createWorkerKirariBucket({
+      bucket: env.MEDIA_BUCKET,
+      signingSecret: env.MEDIA_SIGNING_SECRET,
+    }),
+  });
+  const kirari = {
+    ...kirariDomain,
+    async finalizeUpload(request: any) {
+      const result = await kirariDomain.finalizeUpload(request);
+      if (result?.status === "processing" && typeof request.data?.reelId === "string") {
+        await (db as any).collection("kirariProcessingJobs").doc(request.data.reelId).set({
+          reelId: request.data.reelId,
+          uid: request.auth.uid,
+          status: "pending",
+          attempts: 0,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+      return result;
+    },
+    async retryProcessing(request: any) {
+      const result = await kirariDomain.retryProcessing(request);
+      if (result?.status === "processing" && typeof request.data?.reelId === "string") {
+        await (db as any).collection("kirariProcessingJobs").doc(request.data.reelId).set({
+          reelId: request.data.reelId,
+          uid: request.auth.uid,
+          status: "pending",
+          attempts: 0,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+      return result;
+    },
+  };
+  return {
+    groupChat,
+    privateChat,
+    social,
+    groups,
+    chatMedia: { register: chatMedia },
+    events,
+    fanWorks,
+    kirari,
+  };
 }
 
 /**
