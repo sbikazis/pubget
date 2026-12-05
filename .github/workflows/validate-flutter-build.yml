@@ -102,3 +102,12 @@ jobs:
             tail -n 180 /tmp/flutter-apk-build.log
             exit $status
           fi
+
+      - name: Upload release APKs for device verification
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubget-release-apks
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
