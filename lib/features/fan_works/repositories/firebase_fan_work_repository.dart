@@ -9,6 +9,7 @@ import '../models/fan_work_lifecycle.dart';
 import '../models/fan_work_models.dart';
 import '../services/fan_work_upload_client.dart';
 import 'fan_work_repository.dart';
+import '../../groups/repositories/group_worker_client.dart';
 
 final class FirebaseFanWorkRepository
     implements FanWorkRepository, CharacterFanWorkRepository {
@@ -17,13 +18,12 @@ final class FirebaseFanWorkRepository
   // is no client-side path that could mint a permanent `downloadToken`.
   FirebaseFanWorkRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    GroupWorkerClient? workerClient,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+       _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase();
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final GroupWorkerClient _workerClient;
   FanWorkUploadClient? _activeUploadClient;
 
   CollectionReference<Map<String, dynamic>> get _works =>
@@ -35,10 +35,8 @@ final class FirebaseFanWorkRepository
 
   @override
   Future<Result<String>> saveDraft(FanWorkDraft draft) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('saveFanWorkDraft')
-        .call(draft.toCallableMap());
-    return result.data['workId'] as String;
+    final result = await _workerClient.post('/callables/saveFanWorkDraft', draft.toCallableMap());
+    return result['workId'] as String;
   });
 
   @override
@@ -47,9 +45,7 @@ final class FirebaseFanWorkRepository
 
   @override
   Future<Result<FanWork>> publish(String workId) => _guard(() async {
-    await _functions.httpsCallable('publishFanWork').call(<String, dynamic>{
-      'workId': workId,
-    });
+    await _workerClient.post('/callables/publishFanWork', <String, dynamic>{'workId': workId});
     final snapshot = await _works.doc(workId).get();
     if (!snapshot.exists || snapshot.data() == null) {
       throw FirebaseFunctionsException(
@@ -71,9 +67,7 @@ final class FirebaseFanWorkRepository
     required String contentType,
     String characterId = '',
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('startFanWorkMediaUpload')
-        .call(<String, dynamic>{
+    final data = await _workerClient.post('/callables/startFanWorkMediaUpload', <String, dynamic>{
           'workId': workId,
           'role': role.name,
           'contentType': contentType,
@@ -81,7 +75,6 @@ final class FirebaseFanWorkRepository
           // and the server requires the id before it will mint anything.
           if (characterId.isNotEmpty) 'characterId': characterId,
         });
-    final data = result.data;
     return FanWorkUploadTicket(
       workId: data['workId'] as String,
       mediaId: data['mediaId'] as String,
@@ -176,10 +169,7 @@ final class FirebaseFanWorkRepository
   Future<Result<FanWorkDocumentAccess>> getDocumentAccess({
     required String workId,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('getFanWorkDocumentAccess')
-        .call(<String, dynamic>{'workId': workId});
-    final data = result.data;
+    final data = await _workerClient.post('/callables/getFanWorkDocumentAccess', <String, dynamic>{'workId': workId});
     final expiresAt =
         _millis(data['expiresAt']) ??
         DateTime.now().toUtc().add(const Duration(minutes: 3));
@@ -577,7 +567,7 @@ final class FirebaseFanWorkRepository
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -602,6 +592,16 @@ DateTime? _millis(Object? value) {
 }
 
 Failure _fanWorkFailure(Object error) {
+  if (error is GroupWorkerException) {
+    return switch (error.statusCode) {
+      401 || 403 => PermissionError(error.message),
+      404 => NotFoundError(error.message),
+      400 || 409 => ValidationError(error.message),
+      429 => RateLimitedError(error.message),
+      503 => const NetworkError('Check your connection and try again.'),
+      _ => mapFirebaseFailure(error, message: 'This Fan Work action failed.'),
+    };
+  }
   // A `Failure` raised further down (for example by the resumable upload
   // client, which already classifies HTTP status codes) carries a better
   // message than anything reconstructed here, so it is passed through as-is.
