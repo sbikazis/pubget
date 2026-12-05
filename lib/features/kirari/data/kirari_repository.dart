@@ -952,6 +952,7 @@ class FirebaseKirariRepository implements KirariRepository {
       'hashtags': hashtags,
       'idempotencyKey': idempotencyKey,
       'editSettings': editSettings,
+      'durationSeconds': (editSettings['durationSeconds'] as num?)?.toDouble() ?? 0,
       'allowOriginalAudioReuse': allowOriginalAudioReuse,
       'animeIds': animeIds,
       'characterIds': characterIds,
