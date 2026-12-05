@@ -1288,7 +1288,7 @@ test("free-plan source fallback publishes an unedited R2 source without waiting 
   };
   const bucket = {
     file: (key) => ({
-      exists: async () => [key === coverPath],
+      exists: async () => [key === sourcePath || key === coverPath],
       getMetadata: async () => [{ size: 4096, contentType: "video/mp4" }],
     }),
   };
@@ -1349,8 +1349,8 @@ test("free-plan source fallback refuses edits that require FFmpeg", async () => 
     }),
   };
   const bucket = {
-    file: () => ({
-      exists: async () => [false],
+    file: (key) => ({
+      exists: async () => [key.endsWith("/source.mp4")],
       getMetadata: async () => [{ size: 4096, contentType: "video/mp4" }],
     }),
   };
