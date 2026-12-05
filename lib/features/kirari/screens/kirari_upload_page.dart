@@ -455,9 +455,12 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(KirariCopy.of(context).uploadReceived)),
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _error = KirariCopy.of(context).uploadError);
+        final message = error is HttpException
+            ? error.message
+            : KirariCopy.of(context).uploadError;
+        setState(() => _error = message);
         await _savePendingUpload();
       }
     } finally {
