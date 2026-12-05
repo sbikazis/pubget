@@ -14,18 +14,21 @@ type ChatMediaDependencies = {
 
 const MAX_BYTES: Record<string, number> = {
   image: 10 * 1024 * 1024,
+  gif: 10 * 1024 * 1024,
   video: 100 * 1024 * 1024,
   audio: 10 * 1024 * 1024,
 };
 
 const ALLOWED_TYPES: Record<string, Set<string>> = {
   image: new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]),
+  gif: new Set(["image/gif"]),
   video: new Set(["video/mp4", "video/webm", "video/quicktime"]),
   audio: new Set(["audio/mpeg", "audio/aac", "audio/ogg", "audio/mp4"]),
 };
 
 const MEDIA_KIND: Record<string, string> = {
   image: "image",
+  gif: "image",
   video: "reels",
   audio: "audio",
 };
@@ -57,6 +60,7 @@ export function createChatMediaRegistrar({
     const mediaId = data.mediaId;
     const key = data.key;
     const mediaType = data.mediaType;
+    const storedMediaType = mediaType === "gif" ? "image" : mediaType;
 
     if ((scopeType !== "groups" && scopeType !== "privateChats") ||
         typeof scopeId !== "string" || !/^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) ||
@@ -129,7 +133,7 @@ export function createChatMediaRegistrar({
       if (existing.exists) {
         const saved = existing.data() ?? {};
         if (saved.uploaderId === uid && saved.originalPath === key &&
-            saved.mediaType === mediaType && saved.status === "ready") {
+            saved.mediaType === storedMediaType && saved.status === "ready") {
           return;
         }
         fail(HttpsError, "already-exists", "This media ID is already in use.");
@@ -138,10 +142,10 @@ export function createChatMediaRegistrar({
       transaction.create(mediaRef, {
         mediaId,
         uploaderId: uid,
-        mediaType,
+        mediaType: storedMediaType,
         originalPath: key,
-        thumbnailPath: mediaType === "image" ? key : null,
-        mediumPath: mediaType === "image" ? key : null,
+        thumbnailPath: storedMediaType === "image" ? key : null,
+        mediumPath: storedMediaType === "image" ? key : null,
         status: "ready",
         mediaBackend: "r2",
         contentType,
@@ -155,7 +159,7 @@ export function createChatMediaRegistrar({
       mediaId,
       mediaType,
       mediaUrl: key,
-      thumbnailUrl: mediaType === "image" ? key : null,
+      thumbnailUrl: storedMediaType === "image" ? key : null,
     };
   };
 }
