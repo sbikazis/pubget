@@ -266,9 +266,6 @@ class PubgetApp extends StatelessWidget {
           create: (_) => firebaseState.isReady
               ? FirebaseAnimeHubSocialRepository(
                   firestore: FirebaseFirestore.instance,
-                  functions: FirebaseFunctions.instanceFor(
-                    region: 'us-central1',
-                  ),
                 )
               : UnavailableAnimeHubSocialRepository(
                   firebaseState.message ??
