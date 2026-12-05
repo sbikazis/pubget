@@ -97,7 +97,7 @@ describe("Firestore REST gateway writes", () => {
     ]);
 
     const update = writes[1].update!;
-    expect(writes[1].currentDocument).toBeUndefined();
+    expect(writes[1].currentDocument).toEqual({ exists: true });
     expect(update).not.toHaveProperty("updateMask");
     expect(update).not.toHaveProperty("fieldTransforms");
     expect(writes[1].updateMask?.fieldPaths).toEqual(
