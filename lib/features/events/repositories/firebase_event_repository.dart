@@ -7,27 +7,25 @@ import '../../../core/errors/result.dart';
 import '../../../core/errors/retry.dart';
 import '../models/event_models.dart';
 import 'event_repository.dart';
+import '../../groups/repositories/group_worker_client.dart';
 
 final class FirebaseEventRepository implements EventRepository {
   FirebaseEventRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    GroupWorkerClient? workerClient,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+       _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase();
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final GroupWorkerClient _workerClient;
 
   CollectionReference<Map<String, dynamic>> get _events =>
       _firestore.collection('events');
 
   @override
   Future<Result<String>> saveDraft(EventDraft draft) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('saveEventDraft')
-        .call(draft.toCallableMap());
-    return result.data['eventId'] as String;
+    final result = await _workerClient.post('/callables/saveEventDraft', draft.toCallableMap());
+    return result['eventId'] as String;
   });
 
   @override
@@ -40,7 +38,7 @@ final class FirebaseEventRepository implements EventRepository {
     required DateTime startAt,
     required DateTime endAt,
   }) => _guard(() async {
-    await _functions.httpsCallable('publishEvent').call(<String, dynamic>{
+    await _workerClient.post('/callables/publishEvent', <String, dynamic>{
       'eventId': eventId,
       'startAt': startAt.toUtc().toIso8601String(),
       'endAt': endAt.toUtc().toIso8601String(),
@@ -246,12 +244,8 @@ final class FirebaseEventRepository implements EventRepository {
 
   @override
   Future<Result<EventCreationQuota>> getCreationQuota() => _guard(() async {
-    final result = await _functions
-        .httpsCallable('getEventCreationQuota')
-        .call(<String, dynamic>{});
-    return EventCreationQuota.fromMap(
-      Map<String, dynamic>.from(result.data as Map),
-    );
+    final result = await _workerClient.post('/callables/getEventCreationQuota', <String, dynamic>{});
+    return EventCreationQuota.fromMap(result);
   });
 
   @override
@@ -268,12 +262,8 @@ final class FirebaseEventRepository implements EventRepository {
   @override
   Future<Result<EventPreview>> preview({required String eventId}) =>
       _guard(() async {
-        final result = await _functions
-            .httpsCallable('previewEvent')
-            .call(<String, dynamic>{'eventId': eventId});
-        return EventPreview.fromMap(
-          Map<String, dynamic>.from(result.data as Map),
-        );
+        final result = await _workerClient.post('/callables/previewEvent', <String, dynamic>{'eventId': eventId});
+        return EventPreview.fromMap(result);
       });
 
   @override
@@ -293,9 +283,7 @@ final class FirebaseEventRepository implements EventRepository {
     String? winnerOptionId,
     List<String>? winnerIds,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('resolveEvent')
-        .call(<String, dynamic>{
+    final data = await _workerClient.post('/callables/resolveEvent', <String, dynamic>{
           'eventId': eventId,
           ...?winnerOptionId == null
               ? null
@@ -304,7 +292,6 @@ final class FirebaseEventRepository implements EventRepository {
               ? null
               : <String, dynamic>{'winnerIds': winnerIds},
       });
-    final data = Map<String, dynamic>.from(result.data as Map);
     return EventResult.fromMap(data['result'] is Map
         ? Map<String, dynamic>.from(data['result'] as Map)
         : null);
@@ -313,12 +300,8 @@ final class FirebaseEventRepository implements EventRepository {
   @override
   Future<Result<EventAnalytics>> getAnalytics(String eventId) =>
       _guard(() async {
-        final result = await _functions
-            .httpsCallable('getEventAnalytics')
-            .call(<String, dynamic>{'eventId': eventId});
-        return EventAnalytics.fromMap(
-          Map<String, dynamic>.from(result.data as Map),
-        );
+        final result = await _workerClient.post('/callables/getEventAnalytics', <String, dynamic>{'eventId': eventId});
+        return EventAnalytics.fromMap(result);
       });
 
   @override
@@ -326,10 +309,7 @@ final class FirebaseEventRepository implements EventRepository {
     required String eventId,
     required String text,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('addEventComment')
-        .call(<String, dynamic>{'eventId': eventId, 'text': text});
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post('/callables/addEventComment', <String, dynamic>{'eventId': eventId, 'text': text});
     return data['commentId'] as String? ?? '';
   });
 
@@ -379,7 +359,7 @@ final class FirebaseEventRepository implements EventRepository {
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -394,6 +374,15 @@ final class FirebaseEventRepository implements EventRepository {
 }
 
 Failure _eventFailure(Object error) {
+  if (error is GroupWorkerException) {
+    return switch (error.statusCode) {
+      401 || 403 => PermissionError(error.message),
+      404 => NotFoundError(error.message),
+      400 || 409 => ValidationError(error.message),
+      429 || 503 => NetworkError(error.message),
+      _ => mapFirebaseFailure(error, message: 'This event action failed.'),
+    };
+  }
   if (error is FirebaseFunctionsException) {
     return switch (error.code) {
       'unauthenticated' || 'permission-denied' => PermissionError(
