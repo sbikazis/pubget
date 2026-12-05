@@ -261,7 +261,7 @@ function isFeedCursorAfter(score, id, afterScore, afterId) {
   return score < afterScore || (score === afterScore && String(id).localeCompare(String(afterId)) > 0);
 }
 
-function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo }) {
+function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, sourceFallback = false }) {
   const reels = () => db.collection("kirari");
   const fail = (code, message) => { throw new HttpsError(code, message); };
   function auth(request) {
@@ -381,6 +381,12 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo }
       fail("invalid-argument", "The upload idempotency key has an invalid format.");
     }
     const editSettings = normalizeEditSettings(request.data?.editSettings);
+    const requestedDuration = Number(request.data?.durationSeconds ?? 0);
+    if (!Number.isFinite(requestedDuration) ||
+        (requestedDuration !== 0 && (requestedDuration < KIRARI.minDurationSeconds ||
+          requestedDuration > KIRARI.maxDurationSeconds))) {
+      fail("invalid-argument", "Kirari videos must be between 3 and 60 seconds.");
+    }
     const audioId = request.data?.audioId == null ? null : inputId(request.data.audioId, "audioId");
     const allowOriginalAudioReuse = request.data?.allowOriginalAudioReuse === true;
     let animeIds, characterIds, mentions, contentCategory, groupId, eventId;
@@ -442,7 +448,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo }
         schemaVersion: KIRARI.schemaVersion,
         storagePath, originalStoragePath: storagePath,
         createdAt: FieldValue.serverTimestamp(),
-        durationSeconds: 0, sourceBytes: 0,
+        durationSeconds: requestedDuration, sourceBytes: 0,
         moderationStatus: "pending",
         counters: {
           impressions: 0, views: 0, qualifiedViews: 0,
@@ -500,6 +506,87 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo }
       });
       fail("invalid-argument", "Choose a supported video no larger than 500 MB.");
     }
+
+    if (sourceFallback) {
+      const durationSeconds = Number(reel.durationSeconds || 0);
+      if (durationSeconds < KIRARI.minDurationSeconds ||
+          durationSeconds > KIRARI.maxDurationSeconds) {
+        fail("failed-precondition", "Re-select the video so its duration can be verified before upload.");
+      }
+      const settings = reel.editSettings || {};
+      const trimStart = Number(settings.trimStartSeconds) || 0;
+      const trimEnd = Number(settings.trimEndSeconds) || durationSeconds;
+      const speed = Number(settings.speed) || 1;
+      const originalAudioVolume = Number(settings.originalAudioVolume ?? 1);
+      const hasUnsupportedEdits =
+        trimStart > 0.05 ||
+        trimEnd < durationSeconds - 0.05 ||
+        Math.abs(speed - 1) > 0.001 ||
+        (settings.filter && settings.filter !== "none") ||
+        Boolean(settings.overlayText) ||
+        Math.abs(originalAudioVolume - 1) > 0.001 ||
+        Boolean(reel.audioId) ||
+        reel.allowOriginalAudioReuse === true;
+      if (hasUnsupportedEdits) {
+        fail(
+          "failed-precondition",
+          "The free upload path supports original videos only. Reset trim, speed, filters, text and added music before publishing.",
+        );
+      }
+
+      const coverPath = `kirari/${uid}/${reelId}/cover-source.jpg`;
+      const [hasCustomCover] = await bucket.file(coverPath).exists();
+      const decision = moderateEditCopy({
+        caption: reel.caption,
+        animeTag: (reel.hashtags || []).join(" "),
+      });
+      const moderationStatus = decision.flagged ? "review_pending" : "approved";
+      const patch = {
+        status: "published",
+        mediaBackend: "r2",
+        moderationStatus,
+        rankingScore: 20,
+        velocityScore: 0,
+        durationSeconds,
+        sourceBytes: size,
+        renditions: {
+          "540": {
+            path: reel.originalStoragePath || reel.storagePath,
+            sizeBytes: size,
+            contentType: type,
+            sourceFallback: true,
+          },
+        },
+        publishedAt: FieldValue.serverTimestamp(),
+        processedAt: FieldValue.serverTimestamp(),
+        processingMode: "source-fallback",
+        processingErrorCode: "FFMPEG_UNAVAILABLE",
+        failureReason: FieldValue.delete(),
+        processingLeaseId: FieldValue.delete(),
+        processingLeaseUntil: new Date(0),
+        moderationReason: decision.flagged
+          ? decision.reason || "Content requires moderator review."
+          : FieldValue.delete(),
+        coverPath: hasCustomCover ? coverPath : FieldValue.delete(),
+      };
+      await ref.update(patch);
+      if (decision.flagged) {
+        await db.collection("kirariModerationQueue").doc("reel_" + reelId).set({
+          contentType: "reel",
+          reelId,
+          status: "pending",
+          reason: decision.reason || "The caption requires moderator review.",
+          queuedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+      return {
+        status: "published",
+        reelId,
+        moderationStatus,
+        processingMode: "source-fallback",
+      };
+    }
+
     assertTransition(reel.status, "processing");
     await ref.update({
       status: "processing", sourceBytes: size,
