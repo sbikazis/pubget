@@ -211,7 +211,8 @@ in the same change. This document is versioned with the code.
 2. Every constraint the filter carries MUST be forwarded to the answering
    provider and MUST appear in the request cache key of every tier
    (`_requestKey` in the provider, the search cache keys in both durable
-   wrappers). A constraint absent from one tier is a defect.
+   wrappers). `AnimeSearchFilter.cacheKey` is the shared canonical fragment
+   used by both cached tiers; a constraint absent from one tier is a defect.
 3. Filtering a locally held catalog snapshot
    (`AnimeListProvider.applyFilter` while a catalog is open) MUST pass each
    item through `AnimeSearchFilter.matchesCatalog`; a title whose rating is

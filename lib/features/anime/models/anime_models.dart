@@ -162,6 +162,25 @@ final class AnimeSearchFilter {
   bool get hasScoreRange => minScore != null || maxScore != null;
   bool get hasConstraints => hasQuery || hasNonTextConstraints;
 
+  /// Stable cache-key fragment covering every constraint carried by this filter.
+  ///
+  /// The provider chain contract requires each cache tier to key on the full
+  /// filter. Centralizing the shape here prevents a new constraint from being
+  /// silently omitted by one tier while remaining present in the others.
+  String get cacheKey => <String>[
+    'text=$text',
+    'genre=${genreId ?? ''}',
+    'studio=${studioId ?? ''}',
+    'type=${type?.name ?? ''}',
+    'season=${season?.name ?? ''}',
+    'year=${year ?? ''}',
+    'airing=${airing?.name ?? ''}',
+    'age=${ageRating?.name ?? ''}',
+    'min=${minScore ?? ''}',
+    'max=${maxScore ?? ''}',
+    'sort=${sort.name}',
+  ].join('|');
+
   bool matchesCatalog(Anime anime) {
     if (type != null) {
       final animeType = anime.type?.trim().toLowerCase();
