@@ -189,6 +189,7 @@ describe("authenticated callable bridge", () => {
       ["saveEventDraft", {}],
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
+      ["postCharacterDiscussion", {}],
     ] as const) {
       const response = await handler(
         request(`/callables/${name}`, payload),
@@ -245,6 +246,9 @@ describe("authenticated callable bridge", () => {
       "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
       "getKirariReel", "reviewKirariContent", "getKirariModerationQueue",
       "setKirariCreatorMute",
+      "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
+      "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
+      "getCustomAnimeLists",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
