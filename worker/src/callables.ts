@@ -13,6 +13,8 @@ import eventsDomainModule from "../../functions/src/eventsDomain.js";
 import fanWorksDomainModule from "../../functions/src/fanWorksDomain.js";
 import kirariDomainModule from "../../functions/src/kirariDomain.js";
 import fanWorksStorageModule from "../../functions/src/fanWorksStorage.js";
+import animeHubDomainModule from "../../functions/src/animeHubDomain.js";
+import animeListsDomainModule from "../../functions/src/animeListsDomain.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -29,6 +31,8 @@ const { createEventsDomain } = eventsDomainModule as any;
 const { createFanWorksDomain } = fanWorksDomainModule as any;
 const { createKirariDomain } = kirariDomainModule as any;
 const { buildMediaPath, maxBytesFor, DOCUMENT_MIME } = fanWorksStorageModule as any;
+const { createAnimeHubDomain } = animeHubDomainModule as any;
+const { createAnimeListsDomain } = animeListsDomainModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -195,6 +199,19 @@ const KIRARI_ROUTES: Record<string, string> = {
   getKirariModerationQueue: "getModerationQueue",
   setKirariCreatorMute: "setCreatorMute",
 };
+const ANIME_HUB_ROUTES: Record<string, string> = {
+  upsertAnimeRating: "upsertAnimeRating",
+  deleteAnimeRating: "deleteAnimeRating",
+  reportAnimeReview: "reportAnimeReview",
+  reportAnime: "reportAnime",
+  getAnimeCommunityStats: "getAnimeCommunityStats",
+  postCharacterDiscussion: "postCharacterDiscussion",
+  deleteCharacterDiscussion: "deleteCharacterDiscussion",
+};
+const ANIME_LIST_ROUTES: Record<string, string> = {
+  getCustomAnimeLists: "getCustomAnimeLists",
+};
+
 export const CALLABLE_PATH_PREFIX = "/callables/";
 export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
@@ -211,6 +228,21 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(CHAT_MEDIA_ROUTES).map(([route, method]) => [route, `chatMedia.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(EVENT_ROUTES).map(([route, method]) => [route, `events.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(FAN_WORK_ROUTES).map(([route, method]) => [route, `fanWorks.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(KIRARI_ROUTES).map(([route, method]) => [route, `kirari.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(ANIME_HUB_ROUTES).map(([route, method]) => [route, `animeHub.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(ANIME_LIST_ROUTES).map(([route, method]) => [route, `animeLists.${method}`]),
   ),
 };
 
@@ -436,7 +468,26 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     FieldValue,
     HttpsError: CallableError,
   });
-  return { groupChat, privateChat, social, groups, chatMedia: { register: chatMedia } } as any;
+  const events = createEventsDomain({
+    db, FieldValue, HttpsError: CallableError, economy, achievements,
+  });
+  const fanWorksSigner = createFanWorksSigner(env);
+  const fanWorks = createFanWorksDomain({
+    db, FieldValue, HttpsError: CallableError,
+    storage: fanWorksSigner, signer: fanWorksSigner, economy, achievements,
+  });
+  const kirari = createKirariDomain({
+    db, FieldValue, HttpsError: CallableError,
+    bucket: createKirariR2Bucket(env),
+    // Video processing remains owned by the existing processing trigger.
+    processVideo: null,
+  });
+  const animeHub = createAnimeHubDomain({ db, FieldValue, HttpsError: CallableError });
+  const animeLists = createAnimeListsDomain({ db, FieldValue, HttpsError: CallableError });
+  return {
+    groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
+    events, fanWorks, kirari, animeHub, animeLists,
+  } as any;
 }
 
 /**
