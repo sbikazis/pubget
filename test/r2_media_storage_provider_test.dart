@@ -85,6 +85,73 @@ void main() {
       );
     });
 
+    test('presigned upload keeps Firebase ID token off storage host', () async {
+      final seenAuthorization = <String?>[];
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          expect(request.headers['authorization'], 'Bearer test-token');
+          return http.Response(
+            jsonEncode({
+              'uploadUrl': 'https://r2.example/upload?signature=short-lived',
+              'key': 'images/alice/a.jpg',
+              'headers': <String, String>{},
+            }),
+            200,
+          );
+        }
+        expect(request.method, 'PUT');
+        seenAuthorization.add(request.headers['authorization']);
+        return http.Response('', 200);
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        directUploadMaxBytes: 1,
+      );
+
+      final key = await provider.upload(
+        ownerUid: 'alice',
+        kind: MediaKind.image,
+        bytes: Uint8List.fromList([1, 2, 3]),
+        contentType: 'image/jpeg',
+        extension: 'jpg',
+      );
+
+      expect(key, 'images/alice/a.jpg');
+      expect(seenAuthorization, [isNull]);
+    });
+
+    test('rejects non-HTTPS presigned upload destinations', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'uploadUrl': 'http://r2.example/upload',
+            'key': 'images/alice/a.jpg',
+            'headers': <String, String>{},
+          }),
+          200,
+        );
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        directUploadMaxBytes: 1,
+      );
+
+      await expectLater(
+        provider.upload(
+          ownerUid: 'alice',
+          kind: MediaKind.image,
+          bytes: Uint8List.fromList([1, 2, 3]),
+          contentType: 'image/jpeg',
+          extension: 'jpg',
+        ),
+        throwsA(isA<UnknownError>()),
+      );
+    });
+
     test('presigned PUT 503 is an outage, not a lost connection', () async {
       final client = MockClient((request) async {
         if (request.method == 'GET') {
