@@ -325,6 +325,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   }
 
   Map<String, dynamic> _editorSettings() => <String, dynamic>{
+    'durationSeconds': _duration,
     'trimStartSeconds': _trim.start,
     'trimEndSeconds': _trim.end,
     'speed': _speed,
