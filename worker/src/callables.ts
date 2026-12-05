@@ -195,7 +195,7 @@ const KIRARI_ROUTES: Record<string, string> = {
   getKirariModerationQueue: "getModerationQueue",
   setKirariCreatorMute: "setCreatorMute",
 };
-\nexport const CALLABLE_PATH_PREFIX = "/callables/";
+export const CALLABLE_PATH_PREFIX = "/callables/";
 export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(GROUP_CHAT_ROUTES).map(([route, method]) => [route, `groupChat.${method}`]),
