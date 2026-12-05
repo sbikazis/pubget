@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { CallableError, CALLABLE_ROUTES, createCallableHandler } from "./callables";
+import { FirestoreWriteError } from "./firestoreGateway";
 
 const ORIGIN = "https://pubget-media.pubget.workers.dev";
 const env = {
@@ -96,6 +97,31 @@ describe("authenticated callable bridge", () => {
     expect(await response?.json()).toMatchObject({
       code: "permission-denied",
       error: "Blocked relationship.",
+    });
+  });
+
+  test("maps Firestore REST write rejections to their real HTTP status", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        groupChat: {
+          sendMessage: async () => {
+            throw new FirestoreWriteError(400, "Firestore write failed (400): invalid write shape.");
+          },
+        },
+      }),
+    });
+
+    const response = await handler(
+      request("/callables/sendGroupMessage", { groupId: "g1", messageId: "m1" }),
+      env,
+    );
+
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toEqual({
+      error: "Database operation rejected.",
+      code: "invalid-argument",
     });
   });
 
