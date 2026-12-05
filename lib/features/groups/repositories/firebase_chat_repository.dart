@@ -273,32 +273,15 @@ final class FirebaseChatRepository implements ChatRepository {
     );
     onBytesUploaded?.call();
 
-    // R2 is the source of truth for bytes. Chat media metadata remains in
-    // Firestore, where existing group-member rules control who can read it.
-    // Until an image/video transformation service is configured, original
-    // objects are used as the display rendition; video bubbles use a poster
-    // placeholder and open the original stream in the viewer.
-    final mediaRef = _firestore
-        .collection('groups')
-        .doc(groupId)
-        .collection('media')
-        .doc(mediaId);
-    await mediaRef.set({
+    // Firestore rules make chat media metadata server-owned. The Worker
+    // verifies the R2 object's scope, uploader, MIME and size before creating
+    // the ready metadata document.
+    await _workerClient.post('/callables/registerChatMedia', {
+      'scopeType': 'groups',
+      'scopeId': groupId,
       'mediaId': mediaId,
-      'uploaderId': uid,
-      'mediaType': type == ChatMessageType.video
-          ? 'video'
-          : type == ChatMessageType.audio
-              ? 'audio'
-              : 'image',
-      'originalPath': path,
-      'thumbnailPath': type == ChatMessageType.image ? path : null,
-      'mediumPath': type == ChatMessageType.image ? path : null,
-      'status': 'ready',
-      'mediaBackend': 'r2',
-      'contentType': contentType,
-      'sizeBytes': bytes.length,
-      'createdAt': FieldValue.serverTimestamp(),
+      'key': path,
+      'mediaType': type.name,
     });
     onProgress(1);
     return ChatMediaUpload(
