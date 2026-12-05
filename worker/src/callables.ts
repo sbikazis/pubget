@@ -321,7 +321,7 @@ function createFanWorksSigner(env: CallableEnv) {
         httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" },
       });
       const signature = await signMediaCapability(
-        env, [path, upload.uploadId, maxBytes, expires].join("\\n"),
+        env, [path, upload.uploadId, maxBytes, expires].join("\n"),
       );
       const sessionUri = `${origin}/fanworks/session/${encodeURIComponent(path)}?uploadId=${encodeURIComponent(upload.uploadId)}&size=${maxBytes}&expires=${expires}&signature=${signature}`;
       return { sessionUri, path, mime, maxBytes, expiresAt: expires * 1000 };
@@ -333,7 +333,7 @@ function createFanWorksSigner(env: CallableEnv) {
       const maxBytes = maxBytesFor(mime);
       const expires = Math.floor(Date.now() / 1000) + 900;
       const signature = await signMediaCapability(
-        env, [path, mime, maxBytes, expires].join("\\n"),
+        env, [path, mime, maxBytes, expires].join("\n"),
       );
       const uploadUrl = `${origin}/fanworks/upload/${encodeURIComponent(path)}?contentType=${encodeURIComponent(mime)}&size=${maxBytes}&expires=${expires}&signature=${signature}`;
       return { url: uploadUrl, path, mime, maxBytes, expiresAt: expires * 1000 };
@@ -345,7 +345,7 @@ function createFanWorksSigner(env: CallableEnv) {
       const expires = Math.floor(Date.now() / 1000) + 180;
       const disposition = inline ? "inline" : "attachment";
       const signature = await signMediaCapability(
-        env, [path, "read", expires, disposition].join("\\n"),
+        env, [path, "read", expires, disposition].join("\n"),
       );
       return {
         url: `${origin}/fanworks/read/${encodeURIComponent(path)}?expires=${expires}&disposition=${disposition}&signature=${signature}`,
@@ -382,7 +382,7 @@ function createKirariR2Bucket(env: CallableEnv) {
         },
         async getSignedUrl(options: { action: string; expires: number }) {
           const expires = Math.floor(options.expires / 1000);
-          const signature = await signMediaCapability(env, `${key}\\n${expires}`);
+          const signature = await signMediaCapability(env, `${key}\n${expires}`);
           return [`https://pubget-media.pubget.workers.dev/kirari/asset?key=${encodeURIComponent(key)}&expires=${expires}&signature=${signature}`];
         },
         async setMetadata(_options: { metadata: Record<string, unknown> }) {
