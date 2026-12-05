@@ -40,7 +40,7 @@ export interface CallableEnv {
   FIREBASE_PROJECT_ID: string;
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
-  MEDIA_BUCKET?: R2Bucket;\n  MEDIA_SIGNING_SECRET: string;
+  MEDIA_BUCKET?: R2Bucket;\n  MEDIA_SIGNING_SECRET?: string;
 }
 
 type VerifiedIdentity = { uid: string; claims?: Record<string, unknown> };
@@ -283,7 +283,7 @@ function createGcsLikeBucket(r2: R2Bucket | undefined) {
 // R2 upload/read URLs; the signing secret is never exposed to Firebase clients.
 async function signMediaCapability(env: CallableEnv, message: string): Promise<string> {
   const bytes = Uint8Array.from(
-    env.MEDIA_SIGNING_SECRET.match(/.{2}/g) ?? [],
+    (env.MEDIA_SIGNING_SECRET ?? "").match(/.{2}/g) ?? [],
     (value) => Number.parseInt(value, 16),
   );
   if (bytes.length !== 32) throw new Error("MEDIA_SIGNING_SECRET must be 32-byte hex.");
