@@ -314,7 +314,11 @@ function createFanWorksSigner(env: CallableEnv) {
       const maxBytes = maxBytesFor(mime);
       const expires = Math.floor(Date.now() / 1000) + 900;
       const upload = await env.MEDIA_BUCKET.createMultipartUpload(path, {
-        httpMetadata: { contentType: mime },
+        httpMetadata: { contentType: mime, cacheControl: "private, no-store" },
+        customMetadata: { mediaKind: "fan-work-document", pipeline: "fanworks-r2-v1" },
+      });
+      await env.MEDIA_BUCKET.put(`_fanworks-sessions/${encodeURIComponent(upload.uploadId)}.json`, "[]", {
+        httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" },
       });
       const signature = await signMediaCapability(
         env, [path, upload.uploadId, maxBytes, expires].join("\\n"),
