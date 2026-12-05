@@ -285,7 +285,7 @@ function createGcsLikeBucket(r2: R2Bucket | undefined) {
   };
 }
 
-function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
+function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableDomain> {
   const economy = createEconomyDomain({ db, FieldValue, HttpsError: CallableError });
   const achievements = createAchievementsDomain({
     db,
