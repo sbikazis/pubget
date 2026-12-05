@@ -225,8 +225,6 @@ describe("Kirari R2 multipart routes", () => {
     expect(response.status).toBe(415);
     expect(bucket.puts).toEqual([]);
   });
-});
-
 
   it("resolves a source fallback only after the reel is approved", async () => {
     bucket.objects.set(SOURCE_KEY, { bytes: MP4, contentType: "video/mp4" });
@@ -258,3 +256,4 @@ describe("Kirari R2 multipart routes", () => {
     expect(playback.status).toBe(200);
     expect(new Uint8Array(await playback.arrayBuffer())).toEqual(MP4);
   });
+});
