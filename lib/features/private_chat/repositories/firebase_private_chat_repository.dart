@@ -239,23 +239,14 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository {
       onProgress: onProgress,
     );
 
-    final mediaRef = _chats.doc(chatId).collection('media').doc(mediaId);
-    await mediaRef.set({
+    // Chat media metadata is server-owned by Firestore rules. The Worker
+    // verifies the uploaded R2 object and creates the ready metadata record.
+    await _workerClient.post('/callables/registerChatMedia', {
+      'scopeType': 'privateChats',
+      'scopeId': chatId,
       'mediaId': mediaId,
-      'uploaderId': uid,
-      'mediaType': type == ChatMessageType.video
-          ? 'video'
-          : type == ChatMessageType.audio
-              ? 'audio'
-              : 'image',
-      'originalPath': path,
-      'thumbnailPath': type == ChatMessageType.image ? path : null,
-      'mediumPath': type == ChatMessageType.image ? path : null,
-      'status': 'ready',
-      'mediaBackend': 'r2',
-      'contentType': contentType,
-      'sizeBytes': bytes.length,
-      'createdAt': FieldValue.serverTimestamp(),
+      'key': path,
+      'mediaType': type.name,
     });
     onProgress(1);
 
