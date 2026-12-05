@@ -95,7 +95,7 @@ describe("authenticated callable bridge", () => {
       "promoteGroup", "createGroupInvite", "updateRolePermissions",
       "changeRole", "kickMember", "banMember", "transferOwnership",
       "acceptJoinRequest", "rejectJoinRequest", "unbanMember", "warnMember",
-      "prepareOwnershipTransfer", "reserveRoleplayCharacter",
+      "prepareOwnershipTransfer", "registerChatMedia", "reserveRoleplayCharacter",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
