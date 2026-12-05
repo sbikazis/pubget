@@ -9,6 +9,10 @@ import socialGraphModule from "../../functions/src/socialGraph.js";
 import groupsDomainModule from "../../functions/src/groupsDomain.js";
 import animeCatalogModule from "../../functions/src/animeCatalogDomain.js";
 import { createChatMediaRegistrar } from "./chatMedia";
+import eventsDomainModule from "../../functions/src/eventsDomain.js";
+import fanWorksDomainModule from "../../functions/src/fanWorksDomain.js";
+import kirariDomainModule from "../../functions/src/kirariDomain.js";
+import fanWorksStorageModule from "../../functions/src/fanWorksStorage.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -21,6 +25,10 @@ const { createPrivateChat } = privateChatModule as any;
 const { createSocialGraph } = socialGraphModule as any;
 const { createGroupsDomain } = groupsDomainModule as any;
 const { createAnimeCatalogDomain } = animeCatalogModule as any;
+const { createEventsDomain } = eventsDomainModule as any;
+const { createFanWorksDomain } = fanWorksDomainModule as any;
+const { createKirariDomain } = kirariDomainModule as any;
+const { buildMediaPath, maxBytesFor, DOCUMENT_MIME } = fanWorksStorageModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -32,7 +40,7 @@ export interface CallableEnv {
   FIREBASE_PROJECT_ID: string;
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
-  MEDIA_BUCKET?: R2Bucket;
+  MEDIA_BUCKET?: R2Bucket;\n  MEDIA_SIGNING_SECRET: string;
 }
 
 type VerifiedIdentity = { uid: string; claims?: Record<string, unknown> };
@@ -117,7 +125,76 @@ const GROUP_ADMIN_ROUTES: Record<string, string> = {
   reservedGroupCharacters: "reservedCharacterKeys",
 };
 
-export const CALLABLE_PATH_PREFIX = "/callables/";
+
+// Event lifecycle and interaction callables.
+const EVENT_ROUTES: Record<string, string> = {
+  saveEventDraft: "saveEventDraft",
+  publishEvent: "publishEvent",
+  cancelEvent: "cancelEvent",
+  endEvent: "endEvent",
+  archiveEvent: "archiveEvent",
+  deleteEventDraft: "deleteEventDraft",
+  joinEvent: "joinEvent",
+  leaveEvent: "leaveEvent",
+  submitEventResponse: "submitEventResponse",
+  previewEvent: "previewEvent",
+  resolveEvent: "resolveEvent",
+  getEventAnalytics: "getEventAnalytics",
+  addEventComment: "addEventComment",
+  reactToEvent: "reactToEvent",
+  crosspostEvent: "crosspostEvent",
+  getEventCreationQuota: "getEventCreationQuota",
+  reportEvent: "reportEvent",
+};
+
+// Fan Works lifecycle, media grants and engagement callables.
+const FAN_WORK_ROUTES: Record<string, string> = {
+  saveFanWorkDraft: "saveFanWorkDraft",
+  publishFanWork: "publishFanWork",
+  revisePublishedFanWork: "revisePublishedFanWork",
+  requestFanWorkRemoval: "requestFanWorkRemoval",
+  archiveFanWork: "archiveFanWork",
+  deleteFanWorkDraft: "deleteFanWorkDraft",
+  startFanWorkMediaUpload: "startFanWorkMediaUpload",
+  confirmFanWorkMedia: "confirmFanWorkMedia",
+  getFanWorkDocumentAccess: "getFanWorkDocumentAccess",
+  saveFanWorkReadingProgress: "saveFanWorkReadingProgress",
+  markFanWorkAsRead: "markFanWorkAsRead",
+  likeFanWork: "likeFanWork",
+  bookmarkFanWork: "bookmarkFanWork",
+  reportFanWork: "reportFanWork",
+  rateFanWork: "rateFanWork",
+  addFanWorkComment: "commentFanWork",
+  fanWorkCommentAction: "fanWorkCommentAction",
+};
+
+// Kirari publishing, feed, moderation and engagement callables.
+const KIRARI_ROUTES: Record<string, string> = {
+  startKirariUpload: "startUpload",
+  finalizeKirariUpload: "finalizeUpload",
+  retryKirariProcessing: "retryProcessing",
+  cancelKirariUpload: "cancelUpload",
+  deleteKirariReel: "deleteReel",
+  kirariAction: "action",
+  addKirariComment: "addComment",
+  kirariCommentAction: "commentAction",
+  startKirariPlayback: "startPlayback",
+  recordKirariPlayback: "recordPlayback",
+  getKirariFeed: "getFeed",
+  getKirariHashtagFeed: "getHashtagFeed",
+  getKirariAudioLibrary: "getAudioLibrary",
+  publishKirariAudioTrack: "publishAudioTrack",
+  getKirariComments: "getComments",
+  getKirariReelsByAudio: "getReelsByAudio",
+  getKirariCreatorReels: "getCreatorReels",
+  getKirariCreatorAnalytics: "getCreatorAnalytics",
+  getSavedKirariReels: "getSavedReels",
+  getKirariReel: "getReel",
+  reviewKirariContent: "reviewContent",
+  getKirariModerationQueue: "getModerationQueue",
+  setKirariCreatorMute: "setCreatorMute",
+};
+\nexport const CALLABLE_PATH_PREFIX = "/callables/";
 export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(GROUP_CHAT_ROUTES).map(([route, method]) => [route, `groupChat.${method}`]),
@@ -201,7 +278,118 @@ function createGcsLikeBucket(r2: R2Bucket | undefined) {
   };
 }
 
-function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
+
+// HMAC capabilities stay inside the Worker. Clients receive only short-lived
+// R2 upload/read URLs; the signing secret is never exposed to Firebase clients.
+async function signMediaCapability(env: CallableEnv, message: string): Promise<string> {
+  const bytes = Uint8Array.from(
+    env.MEDIA_SIGNING_SECRET.match(/.{2}/g) ?? [],
+    (value) => Number.parseInt(value, 16),
+  );
+  if (bytes.length !== 32) throw new Error("MEDIA_SIGNING_SECRET must be 32-byte hex.");
+  const key = await crypto.subtle.importKey(
+    "raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)),
+  );
+  return Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+function createFanWorksSigner(env: CallableEnv) {
+  const origin = "https://pubget-media.pubget.workers.dev";
+  return {
+    async metadata(path: string) {
+      const object = await env.MEDIA_BUCKET?.head(path);
+      if (!object) return null;
+      return {
+        contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+        size: object.size,
+      };
+    },
+    async signResumableUpload(input: Record<string, any>) {
+      const path = buildMediaPath(input);
+      if (!path || !env.MEDIA_BUCKET) throw new CallableError("failed-precondition", "Fan Work storage is not configured.");
+      const mime = input.mime || DOCUMENT_MIME;
+      const maxBytes = maxBytesFor(mime);
+      const expires = Math.floor(Date.now() / 1000) + 900;
+      const upload = await env.MEDIA_BUCKET.createMultipartUpload(path, {
+        httpMetadata: { contentType: mime },
+      });
+      const signature = await signMediaCapability(
+        env, [path, upload.uploadId, maxBytes, expires].join("\\n"),
+      );
+      const sessionUri = `${origin}/fanworks/session/${encodeURIComponent(path)}?uploadId=${encodeURIComponent(upload.uploadId)}&size=${maxBytes}&expires=${expires}&signature=${signature}`;
+      return { sessionUri, path, mime, maxBytes, expiresAt: expires * 1000 };
+    },
+    async signWriteUrl(input: Record<string, any>) {
+      const path = buildMediaPath(input);
+      if (!path || !env.MEDIA_BUCKET) throw new CallableError("failed-precondition", "Fan Work storage is not configured.");
+      const mime = String(input.mime || "");
+      const maxBytes = maxBytesFor(mime);
+      const expires = Math.floor(Date.now() / 1000) + 900;
+      const signature = await signMediaCapability(
+        env, [path, mime, maxBytes, expires].join("\\n"),
+      );
+      const uploadUrl = `${origin}/fanworks/upload/${encodeURIComponent(path)}?contentType=${encodeURIComponent(mime)}&size=${maxBytes}&expires=${expires}&signature=${signature}`;
+      return { url: uploadUrl, path, mime, maxBytes, expiresAt: expires * 1000 };
+    },
+    async signReadUrl({ path, inline = true }: { path: string; inline?: boolean }) {
+      if (!path.startsWith("fan_works/") || path.includes("..")) {
+        throw new CallableError("invalid-argument", "Invalid Fan Work read path.");
+      }
+      const expires = Math.floor(Date.now() / 1000) + 180;
+      const disposition = inline ? "inline" : "attachment";
+      const signature = await signMediaCapability(
+        env, [path, "read", expires, disposition].join("\\n"),
+      );
+      return {
+        url: `${origin}/fanworks/read/${encodeURIComponent(path)}?expires=${expires}&disposition=${disposition}&signature=${signature}`,
+        expiresAt: expires * 1000,
+      };
+    },
+  };
+}
+
+function createKirariR2Bucket(env: CallableEnv) {
+  const r2 = env.MEDIA_BUCKET;
+  if (!r2) throw new CallableError("failed-precondition", "Kirari media storage is not configured.");
+  return {
+    file(key: string) {
+      return {
+        async exists() {
+          return [Boolean(await r2.head(key))];
+        },
+        async getMetadata() {
+          const object = await r2.head(key);
+          if (!object) {
+            const error = new Error("Kirari R2 object not found.") as Error & { code?: number };
+            error.code = 404;
+            throw error;
+          }
+          return [{
+            size: String(object.size),
+            contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+            metadata: object.customMetadata ?? {},
+          }];
+        },
+        async delete(_options?: { ignoreNotFound?: boolean }) {
+          await r2.delete(key);
+        },
+        async getSignedUrl(options: { action: string; expires: number }) {
+          const expires = Math.floor(options.expires / 1000);
+          const signature = await signMediaCapability(env, `${key}\\n${expires}`);
+          return [`https://pubget-media.pubget.workers.dev/kirari/asset?key=${encodeURIComponent(key)}&expires=${expires}&signature=${signature}`];
+        },
+        async setMetadata(_options: { metadata: Record<string, unknown> }) {
+          // R2 playback uses short-lived HMAC URLs, not Firebase download tokens.
+          // The signed URL expires quickly; no object rewrite is needed here.
+        },
+      };
+    },
+  };
+}
+\nfunction defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
   const economy = createEconomyDomain({ db, FieldValue, HttpsError: CallableError });
   const achievements = createAchievementsDomain({
     db,
