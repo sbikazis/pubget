@@ -40,7 +40,8 @@ export interface CallableEnv {
   FIREBASE_PROJECT_ID: string;
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
-  MEDIA_BUCKET?: R2Bucket;\n  MEDIA_SIGNING_SECRET?: string;
+  MEDIA_BUCKET?: R2Bucket;
+  MEDIA_SIGNING_SECRET?: string;
 }
 
 type VerifiedIdentity = { uid: string; claims?: Record<string, unknown> };
