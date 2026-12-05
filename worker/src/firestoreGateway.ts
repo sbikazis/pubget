@@ -1,7 +1,7 @@
 import { getGoogleAccessToken } from "./firebaseAuth";
 
 /**
- * Minimal Admin-SDK-shaped Firestore read gateway for callable migrations.
+ * Admin-SDK-shaped Firestore REST gateway for Worker callable migrations.
  *
  * The existing domain modules were written against `firebase-admin`'s `db`
  * object. Reusing them verbatim keeps the Flutter response contract identical;
