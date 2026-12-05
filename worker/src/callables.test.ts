@@ -125,7 +125,48 @@ describe("authenticated callable bridge", () => {
     });
   });
 
-  test("rejects unknown routes and anonymous callers", async () => {
+
+  test("routes Event, Fan Works and Kirari callables to their matching domains", async () => {
+    const saveEventDraft = vi.fn(async () => ({ eventId: "event-1" }));
+    const saveFanWorkDraft = vi.fn(async () => ({ workId: "work-1" }));
+    const startUpload = vi.fn(async () => ({ reelId: "reel-1" }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        events: { saveEventDraft },
+        fanWorks: { saveFanWorkDraft },
+        kirari: { startUpload },
+      }),
+    });
+
+    const eventResponse = await handler(
+      request("/callables/saveEventDraft", { title: "Launch night" }), env,
+    );
+    const fanWorkResponse = await handler(
+      request("/callables/saveFanWorkDraft", { type: "story", title: "Chapter 1" }), env,
+    );
+    const kirariResponse = await handler(
+      request("/callables/startKirariUpload", { caption: "Opening edit" }), env,
+    );
+
+    expect(eventResponse?.status).toBe(200);
+    expect(await eventResponse?.json()).toEqual({ eventId: "event-1" });
+    expect(fanWorkResponse?.status).toBe(200);
+    expect(await fanWorkResponse?.json()).toEqual({ workId: "work-1" });
+    expect(kirariResponse?.status).toBe(200);
+    expect(await kirariResponse?.json()).toEqual({ reelId: "reel-1" });
+    expect(saveEventDraft).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { title: "Launch night" },
+    });
+    expect(saveFanWorkDraft).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { type: "story", title: "Chapter 1" },
+    });
+    expect(startUpload).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { caption: "Opening edit" },
+    });
+  });
+\n  test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
       createDb: async () => ({}),
@@ -155,6 +196,23 @@ describe("authenticated callable bridge", () => {
       "changeRole", "kickMember", "banMember", "transferOwnership",
       "acceptJoinRequest", "rejectJoinRequest", "unbanMember", "warnMember",
       "prepareOwnershipTransfer", "registerChatMedia", "reserveRoleplayCharacter",
+      "saveEventDraft", "publishEvent", "deleteEventDraft", "getEventCreationQuota",
+      "previewEvent", "resolveEvent", "getEventAnalytics", "addEventComment",
+      "reactToEvent", "crosspostEvent", "reportEvent",
+      "saveFanWorkDraft", "publishFanWork", "revisePublishedFanWork",
+      "requestFanWorkRemoval", "archiveFanWork", "deleteFanWorkDraft",
+      "startFanWorkMediaUpload", "confirmFanWorkMedia", "getFanWorkDocumentAccess",
+      "saveFanWorkReadingProgress", "markFanWorkAsRead", "likeFanWork",
+      "bookmarkFanWork", "reportFanWork", "rateFanWork", "addFanWorkComment",
+      "fanWorkCommentAction",
+      "startKirariUpload", "finalizeKirariUpload", "retryKirariProcessing",
+      "cancelKirariUpload", "deleteKirariReel", "kirariAction", "addKirariComment",
+      "kirariCommentAction", "startKirariPlayback", "recordKirariPlayback",
+      "getKirariFeed", "getKirariHashtagFeed", "getKirariAudioLibrary",
+      "publishKirariAudioTrack", "getKirariComments", "getKirariReelsByAudio",
+      "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
+      "getKirariReel", "reviewKirariContent", "getKirariModerationQueue",
+      "setKirariCreatorMute",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
