@@ -166,7 +166,7 @@ describe("authenticated callable bridge", () => {
       auth: { uid: "alice", token: {} }, data: { caption: "Opening edit" },
     });
   });
-\n
+
   test("default Worker domains expose real Event, Fan Work and Kirari handlers", async () => {
     const bucket = {
       head: vi.fn(async () => null),
@@ -199,7 +199,7 @@ describe("authenticated callable bridge", () => {
       expect(await response?.json()).toMatchObject({ code: "invalid-argument" });
     }
   });
-\n  test("rejects unknown routes and anonymous callers", async () => {
+  test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
       createDb: async () => ({}),
