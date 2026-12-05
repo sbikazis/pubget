@@ -675,7 +675,6 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseEventRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseGameRepository(
         firestore: FirebaseFirestore.instance,
@@ -683,7 +682,6 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseFanWorkRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseEconomyRepository(
         functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
