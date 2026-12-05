@@ -132,6 +132,43 @@ describe("server-owned chat media registration", () => {
     expect(db.store.has("groups/group-1/media/media-1")).toBe(true);
   });
 
+  test("stores GIF attachments as image media while preserving the message type", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+    });
+    const bucket = {
+      head: vi.fn(async () => ({
+        size: 4096,
+        httpMetadata: { contentType: "image/gif" },
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "privateChats",
+          scopeId: "chat-1",
+          mediaKind: "image",
+        },
+      })),
+    };
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    const result = await register({
+      ...request(),
+      data: { ...request().data, mediaType: "gif", key: "privateChats/chat-1/alice/animation.gif" },
+    });
+
+    expect(result).toMatchObject({ ok: true, mediaType: "gif" });
+    expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
+      mediaType: "image",
+      contentType: "image/gif",
+      thumbnailPath: "privateChats/chat-1/alice/animation.gif",
+      mediumPath: "privateChats/chat-1/alice/animation.gif",
+    });
+  });
+
   test("rejects a non-participant and does not write metadata", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["bob", "carol"] },
