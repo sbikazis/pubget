@@ -381,7 +381,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
       fail("invalid-argument", "The upload idempotency key has an invalid format.");
     }
     const editSettings = normalizeEditSettings(request.data?.editSettings);
-    const requestedDuration = Number(request.data?.durationSeconds ?? 0);
+    const requestedDuration = Number(request.data?.durationSeconds ?? request.data?.editSettings?.durationSeconds ?? 0);
     if (!Number.isFinite(requestedDuration) ||
         (requestedDuration !== 0 && (requestedDuration < KIRARI.minDurationSeconds ||
           requestedDuration > KIRARI.maxDurationSeconds))) {
