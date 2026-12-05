@@ -276,13 +276,22 @@ final class FirebaseChatRepository implements ChatRepository {
     // Firestore rules make chat media metadata server-owned. The Worker
     // verifies the R2 object's scope, uploader, MIME and size before creating
     // the ready metadata document.
-    await _workerClient.post('/callables/registerChatMedia', {
-      'scopeType': 'groups',
-      'scopeId': groupId,
-      'mediaId': mediaId,
-      'key': path,
-      'mediaType': type.name,
-    });
+    try {
+      await _workerClient.post('/callables/registerChatMedia', {
+        'scopeType': 'groups',
+        'scopeId': groupId,
+        'mediaId': mediaId,
+        'key': path,
+        'mediaType': type.name,
+      });
+    } catch (_) {
+      // Do not leave an unreferenced R2 object when the server rejects the
+      // metadata registration. Cleanup is best-effort during an outage.
+      try {
+        await _mediaStorageProvider.delete(path);
+      } catch (_) {}
+      rethrow;
+    }
     onProgress(1);
     return ChatMediaUpload(
       mediaUrl: path,
