@@ -1,7 +1,7 @@
 import { getGoogleAccessToken } from "./firebaseAuth";
 
 /**
- * Minimal Admin-SDK-shaped Firestore read gateway for callable migrations.
+ * Admin-SDK-shaped Firestore REST gateway for Worker callable migrations.
  *
  * The existing domain modules were written against `firebase-admin`'s `db`
  * object. Reusing them verbatim keeps the Flutter response contract identical;
@@ -52,9 +52,9 @@ type WriteOperation = {
   update?: {
     name: string;
     fields: Record<string, FirestoreValue>;
-    updateMask?: { fieldPaths: string[] };
-    fieldTransforms?: FieldTransform[];
   };
+  updateMask?: { fieldPaths: string[] };
+  updateTransforms?: FieldTransform[];
   delete?: string;
   currentDocument?: { exists?: boolean };
 };
@@ -242,9 +242,12 @@ function buildUpdateWrite({
   }
   const update: WriteOperation["update"] = { name: resourceName, fields };
   const fieldPaths = [...paths];
-  if (fieldPaths.length > 0) update.updateMask = { fieldPaths };
-  if (fieldTransforms.length > 0) update.fieldTransforms = fieldTransforms;
-  return { update, ...(currentDocument ? { currentDocument } : {}) };
+  return {
+    update,
+    ...(fieldPaths.length > 0 ? { updateMask: { fieldPaths } } : {}),
+    ...(fieldTransforms.length > 0 ? { updateTransforms: fieldTransforms } : {}),
+    ...(currentDocument ? { currentDocument } : {}),
+  };
 }
 
 function buildWriteFromData(
@@ -568,10 +571,13 @@ class FirestoreRest {
         ...(transaction ? { transaction } : {}),
       }),
     });
-    if (!response.ok) throw new FirestoreWriteError(
-      response.status,
-      `Firestore write failed (${response.status}).`,
-    );
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 500);
+      throw new FirestoreWriteError(
+        response.status,
+        `Firestore write failed (${response.status}): ${detail}`,
+      );
+    }
   }
 
   async rollback(transaction: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken } from "./firebaseAuth";
-import { createFirestoreGateway, FieldValue } from "./firestoreGateway";
+import { createFirestoreGateway, FieldValue, FirestoreWriteError } from "./firestoreGateway";
 import { CallableError } from "./coreReads";
 import economyModule from "../../functions/src/economyDomain.js";
 import achievementsModule from "../../functions/src/achievementsDomain.js";
@@ -8,6 +8,7 @@ import privateChatModule from "../../functions/src/privateChat.js";
 import socialGraphModule from "../../functions/src/socialGraph.js";
 import groupsDomainModule from "../../functions/src/groupsDomain.js";
 import animeCatalogModule from "../../functions/src/animeCatalogDomain.js";
+import { createChatMediaRegistrar } from "./chatMedia";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -75,6 +76,10 @@ const PRIVATE_CHAT_ROUTES: Record<string, string> = {
   deletePrivateChat: "deleteChat",
 };
 
+const CHAT_MEDIA_ROUTES: Record<string, string> = {
+  registerChatMedia: "register",
+};
+
 const SOCIAL_ROUTES: Record<string, string> = {
   giveRespect: "giveRespect",
   sendFriendRequest: "sendFriendRequest",
@@ -126,6 +131,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(GROUP_ADMIN_ROUTES).map(([route, method]) => [route, `groups.${method}`]),
   ),
+  ...Object.fromEntries(
+    Object.entries(CHAT_MEDIA_ROUTES).map(([route, method]) => [route, `chatMedia.${method}`]),
+  ),
 };
 
 function json(data: unknown, status = 200): Response {
@@ -156,6 +164,26 @@ function statusForCode(code: unknown): number {
     default:
       return 503;
   }
+}
+
+function statusForFirestoreStatus(status: number): number {
+  if (status === 400) return 400;
+  if (status === 401) return 401;
+  if (status === 403) return 403;
+  if (status === 404) return 404;
+  if (status === 409) return 409;
+  if (status === 429) return 429;
+  return 503;
+}
+
+function codeForFirestoreStatus(status: number): string {
+  if (status === 400) return "invalid-argument";
+  if (status === 401) return "unauthenticated";
+  if (status === 403) return "permission-denied";
+  if (status === 404) return "not-found";
+  if (status === 409) return "aborted";
+  if (status === 429) return "resource-exhausted";
+  return "unavailable";
 }
 
 /** GCS-shaped adapter: the domain only needs `file(key).copy(...)`. */
@@ -209,7 +237,13 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     achievements,
     catalog,
   });
-  return { groupChat, privateChat, social, groups };
+  const chatMedia = createChatMediaRegistrar({
+    db,
+    bucket: env.MEDIA_BUCKET,
+    FieldValue,
+    HttpsError: CallableError,
+  });
+  return { groupChat, privateChat, social, groups, chatMedia: { register: chatMedia } } as any;
 }
 
 /**
@@ -285,6 +319,17 @@ export function createCallableHandler(dependencies: CallableDependencies = {}) {
           {
             error: status >= 500 ? "Callable request failed." : error.message,
             code: error.code,
+          },
+          status,
+        );
+      }
+      if (error instanceof FirestoreWriteError) {
+        console.error("Firestore gateway request failed", error.message);
+        const status = statusForFirestoreStatus(error.status);
+        return json(
+          {
+            error: status >= 500 ? "Database service unavailable." : "Database operation rejected.",
+            code: codeForFirestoreStatus(error.status),
           },
           status,
         );
