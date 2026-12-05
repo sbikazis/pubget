@@ -479,8 +479,10 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   const kirari = createKirariDomain({
     db, FieldValue, HttpsError: CallableError,
     bucket: createKirariR2Bucket(env),
-    // Video processing remains owned by the existing processing trigger.
+    // The Firebase FFmpeg trigger cannot deploy on the current Spark plan.
+    // Publish the original R2 source instead; text-flagged uploads enter review.
     processVideo: null,
+    sourceFallback: true,
   });
   const animeHub = createAnimeHubDomain({ db, FieldValue, HttpsError: CallableError });
   const animeLists = createAnimeListsDomain({ db, FieldValue, HttpsError: CallableError });
