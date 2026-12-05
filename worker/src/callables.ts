@@ -8,6 +8,7 @@ import privateChatModule from "../../functions/src/privateChat.js";
 import socialGraphModule from "../../functions/src/socialGraph.js";
 import groupsDomainModule from "../../functions/src/groupsDomain.js";
 import animeCatalogModule from "../../functions/src/animeCatalogDomain.js";
+import { createChatMediaRegistrar } from "./chatMedia";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -75,6 +76,10 @@ const PRIVATE_CHAT_ROUTES: Record<string, string> = {
   deletePrivateChat: "deleteChat",
 };
 
+const CHAT_MEDIA_ROUTES: Record<string, string> = {
+  registerChatMedia: "register",
+};
+
 const SOCIAL_ROUTES: Record<string, string> = {
   giveRespect: "giveRespect",
   sendFriendRequest: "sendFriendRequest",
@@ -125,6 +130,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(GROUP_ADMIN_ROUTES).map(([route, method]) => [route, `groups.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(CHAT_MEDIA_ROUTES).map(([route, method]) => [route, `chatMedia.${method}`]),
   ),
 };
 
@@ -209,7 +217,13 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     achievements,
     catalog,
   });
-  return { groupChat, privateChat, social, groups };
+  const chatMedia = createChatMediaRegistrar({
+    db,
+    bucket: env.MEDIA_BUCKET,
+    FieldValue,
+    HttpsError: CallableError,
+  });
+  return { groupChat, privateChat, social, groups, chatMedia: { register: chatMedia } } as any;
 }
 
 /**
