@@ -32,7 +32,7 @@ Status values: `pending` until real-device evidence exists; `automated` only mea
 | Roleplay reservation | `worker_callables_client_test.dart` covers `reserveRoleplayCharacter` route | Reserve a character during/after creation | reservation is stored and reflected in `reservedGroupCharacters` | group id + character key |
 | Failure copy | `group_creation_worker_test.dart` asserts token and outage mapping | Temporarily revoke the test account token and retry | 401 maps to sign-in required, never a false offline banner | screenshot |
 
-**Known gap:** no automated end-to-end proof that all create-group side effects (achievements, activity score, invite ranks) land together in Firestore. Attach a Firestore snapshot for the first real creation.
+**Covered by deterministic test:** `worker/src/groups.test.ts` now asserts that a roleplay creation commits the entitled ceiling, character reservation, idempotency lock, seven roles and achievement event in one Firestore transaction. A Firestore snapshot for the first real creation is still useful evidence.
 
 ### 2. Profile editing and identity
 
@@ -57,7 +57,7 @@ Status values: `pending` until real-device evidence exists; `automated` only mea
 | Stickers / background / audio | `docs/MEDIA_STORAGE_AUDIT_2026-11-17.md` | Exercise one of each | new writes go to R2; legacy objects still read | screenshot |
 | Legacy read | `test/legacy_media_resolver_test.dart`, `test/media_reference_legacy_bridge_test.dart` | Open an old Storage-backed image | renders without migration or deletion | screenshot |
 
-**Known gap:** no automated test performs a real R2 PUT plus readback with a live account. This checklist is the only current proof path for that hop.
+**Covered by deterministic test:** `test/r2_media_storage_provider_test.dart` now exercises presign → PUT → resolveUrl with a mock transport. A live-account round-trip is still required as production evidence.
 
 ### 4. Chat
 
