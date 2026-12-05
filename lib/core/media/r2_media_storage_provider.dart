@@ -153,10 +153,22 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       );
     }
 
-    final putRequest = http.Request('PUT', Uri.parse(uploadUrl))
+    final destination = Uri.tryParse(uploadUrl);
+    if (destination == null ||
+        destination.scheme != 'https' ||
+        destination.host.isEmpty ||
+        destination.userInfo.isNotEmpty) {
+      throw const UnknownError(
+        'The upload service returned an invalid upload destination.',
+      );
+    }
+
+    // The Firebase ID token authorizes the Worker presign request only.
+    // The resulting URL is already a short-lived bearer capability; never
+    // forward the user's Firebase credential to the object-storage host.
+    final putRequest = http.Request('PUT', destination)
       ..bodyBytes = bytes
-      ..headers['Content-Type'] = contentType
-      ..headers['Authorization'] = 'Bearer $token';
+      ..headers['Content-Type'] = contentType;
     headers?.forEach((name, value) {
       // The signature covers these exact values, so the worker tells the app
       // which ones to send back. `content-length` and `host` are set by the
