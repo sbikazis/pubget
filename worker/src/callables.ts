@@ -1,5 +1,5 @@
 import { verifyFirebaseIdToken } from "./firebaseAuth";
-import { createFirestoreGateway, FieldValue } from "./firestoreGateway";
+import { createFirestoreGateway, FieldValue, FirestoreWriteError } from "./firestoreGateway";
 import { CallableError } from "./coreReads";
 import economyModule from "../../functions/src/economyDomain.js";
 import achievementsModule from "../../functions/src/achievementsDomain.js";
@@ -166,6 +166,26 @@ function statusForCode(code: unknown): number {
   }
 }
 
+function statusForFirestoreStatus(status: number): number {
+  if (status === 400) return 400;
+  if (status === 401) return 401;
+  if (status === 403) return 403;
+  if (status === 404) return 404;
+  if (status === 409) return 409;
+  if (status === 429) return 429;
+  return 503;
+}
+
+function codeForFirestoreStatus(status: number): string {
+  if (status === 400) return "invalid-argument";
+  if (status === 401) return "unauthenticated";
+  if (status === 403) return "permission-denied";
+  if (status === 404) return "not-found";
+  if (status === 409) return "aborted";
+  if (status === 429) return "resource-exhausted";
+  return "unavailable";
+}
+
 /** GCS-shaped adapter: the domain only needs `file(key).copy(...)`. */
 function createGcsLikeBucket(r2: R2Bucket | undefined) {
   if (!r2) return undefined;
@@ -299,6 +319,17 @@ export function createCallableHandler(dependencies: CallableDependencies = {}) {
           {
             error: status >= 500 ? "Callable request failed." : error.message,
             code: error.code,
+          },
+          status,
+        );
+      }
+      if (error instanceof FirestoreWriteError) {
+        console.error("Firestore gateway request failed", error.message);
+        const status = statusForFirestoreStatus(error.status);
+        return json(
+          {
+            error: status >= 500 ? "Database service unavailable." : "Database operation rejected.",
+            code: codeForFirestoreStatus(error.status),
           },
           status,
         );
