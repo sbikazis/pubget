@@ -71,8 +71,11 @@ import '../features/anime/data/anime_http_client.dart';
 import '../features/anime/models/anime_models.dart';
 import '../features/anime/providers/anime_providers.dart';
 import '../features/anime/repositories/anime_repository.dart';
+import '../features/anime/repositories/anilist_anime_repository.dart';
 import '../features/anime/repositories/cached_anime_repository.dart';
+import '../features/anime/repositories/firestore_cached_anime_repository.dart';
 import '../features/anime/repositories/jikan_anime_repository.dart';
+import '../features/anime/repositories/provider_chain_anime_repository.dart';
 import '../features/anime/screens/anime_browse_page.dart';
 import '../features/anime/screens/anime_character_page.dart';
 import '../features/anime/screens/anime_details_page.dart';
@@ -221,12 +224,28 @@ class PubgetApp extends StatelessWidget {
         provider.Provider<AnimeRepository>(
           create: (context) {
             final network = context.read<NetworkService>();
-            return CachedAnimeRepository(
-              inner: JikanAnimeRepository(
-                http: ResilientAnimeHttpClient(inner: PackageAnimeHttpClient()),
-              ),
+            // Contract §3: Jikan primary, AniList fallback, in-memory TTL,
+            // durable Firestore cache as the outermost tier.
+            final chain = ProviderChainAnimeRepository(
+              providers: <AnimeRepository>[
+                JikanAnimeRepository(
+                  http: ResilientAnimeHttpClient(
+                    inner: PackageAnimeHttpClient(),
+                  ),
+                ),
+                AniListAnimeRepository(
+                  http: ResilientAnimeHttpClient(
+                    inner: PackageAnimeHttpClient(),
+                  ),
+                ),
+              ],
+            );
+            final base = CachedAnimeRepository(
+              inner: chain,
               isOnline: () => network.isLikelyOnline,
             );
+            if (!firebaseState.isReady) return base;
+            return FirestoreCachedAnimeRepository(inner: base);
           },
         ),
         provider.Provider<GameRepository>.value(value: repositories.$14),

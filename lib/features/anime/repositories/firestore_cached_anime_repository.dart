@@ -56,7 +56,7 @@ final class FirestoreCachedAnimeRepository implements AnimeRepository {
   }) {
     final resolved = filter ?? AnimeSearchFilter(text: query);
     return _durable(
-      'search:${query.trim().toLowerCase()}:$page:$limit:${resolved.genreId}:${resolved.studioId}:${resolved.type?.name}:${resolved.season?.name}:${resolved.year}:${resolved.sort.name}:${resolved.minScore}:${resolved.maxScore}',
+      'search:${query.trim().toLowerCase()}:$page:$limit:${resolved.cacheKey}',
       AnimeCacheTtl.search,
       () =>
           _inner.searchAnime(query, page: page, limit: limit, filter: resolved),

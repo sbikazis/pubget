@@ -32,7 +32,7 @@ final class CachedAnimeRepository implements AnimeRepository {
     final trimmed = query.trim().toLowerCase();
     final resolved = filter ?? AnimeSearchFilter(text: query);
     return _cachedPage(
-      'search:$trimmed:$page:$limit:${resolved.genreId}:${resolved.studioId}:${resolved.type?.name}:${resolved.season?.name}:${resolved.year}:${resolved.sort.name}:${resolved.minScore}:${resolved.maxScore}',
+      'search:$trimmed:$page:$limit:${resolved.cacheKey}',
       AnimeCacheTtl.search,
       () =>
           _inner.searchAnime(query, page: page, limit: limit, filter: resolved),
