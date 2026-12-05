@@ -20,9 +20,9 @@ type CommitBody = {
     update?: {
       name: string;
       fields: Record<string, any>;
-      updateMask?: { fieldPaths: string[] };
-      fieldTransforms?: any[];
     };
+    updateMask?: { fieldPaths: string[] };
+    updateTransforms?: any[];
     delete?: string;
     currentDocument?: { exists?: boolean };
   }>;
@@ -92,20 +92,20 @@ describe("Firestore REST gateway writes", () => {
     }
 
     expect(writes[0].currentDocument).toEqual({ exists: false });
-    expect(writes[0].update?.fieldTransforms).toEqual([
+    expect(writes[0].updateTransforms).toEqual([
       { fieldPath: "createdAt", setToServerValue: "REQUEST_TIME" },
     ]);
 
     const update = writes[1].update!;
-    expect(update.currentDocument).toBeUndefined();
-    expect(update.updateMask?.fieldPaths).toEqual(
+    expect(writes[1].currentDocument).toBeUndefined();
+    expect(writes[1].updateMask?.fieldPaths).toEqual(
       expect.arrayContaining([
         "hiddenFor.bob",
         "respect",
         "participants.carol.lastReadAt",
       ]),
     );
-    expect(update.fieldTransforms).toEqual([
+    expect(writes[1].updateTransforms).toEqual([
       { fieldPath: "respect", increment: { operand: { integerValue: "2" } } },
       { fieldPath: "participants.carol.lastReadAt", setToServerValue: "REQUEST_TIME" },
     ]);
@@ -148,7 +148,7 @@ describe("Firestore REST gateway writes", () => {
     expect(h.commits[0].writes[0].update?.name).toBe(
       `projects/pubget-test/databases/(default)/documents/users/u1/notifications/${ref.id}`,
     );
-    expect(h.commits[0].writes[1].update?.fieldTransforms).toEqual([
+    expect(h.commits[0].writes[1].updateTransforms).toEqual([
       { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" },
     ]);
   });
