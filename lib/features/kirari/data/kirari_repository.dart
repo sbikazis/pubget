@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -555,20 +554,15 @@ abstract interface class KirariRepository {
 
 class FirebaseKirariRepository implements KirariRepository {
   FirebaseKirariRepository({
-    FirebaseFunctions? functions,
     LegacyMediaResolver? legacyResolver,
     ImagePicker? picker,
     http.Client? httpClient,
     String? workerUrl,
-  }) : _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
-       _legacyResolver = legacyResolver ?? legacyMediaResolver,
+  }) : _legacyResolver = legacyResolver ?? legacyMediaResolver,
        _picker = picker ?? ImagePicker(),
        _httpClient = httpClient ?? http.Client(),
        _workerUrl = (workerUrl ?? resolveMediaBackendConfig().workerUrl)
            .replaceAll(RegExp(r'/+$'), '');
-
-  final FirebaseFunctions _functions;
 
   /// Legacy objects published before R2 are resolved by an authorized server
   /// bridge; this app never talks to the Firebase Storage SDK.
@@ -651,10 +645,32 @@ class FirebaseKirariRepository implements KirariRepository {
     String name,
     Map<String, dynamic> data,
   ) async {
-    final result = await _functions
-        .httpsCallable(name)
-        .call<Map<dynamic, dynamic>>(data);
-    return result.data;
+    final uri = Uri.parse('$_workerUrl/callables/$name');
+    final response = await _httpClient.post(
+      uri,
+      headers: <String, String>{
+        'Authorization': 'Bearer ${await _getIdToken()}',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode(data),
+    );
+    Map<dynamic, dynamic> body;
+    try {
+      final decoded = jsonDecode(response.body);
+      body = decoded is Map ? Map<dynamic, dynamic>.from(decoded) : <dynamic, dynamic>{};
+    } on FormatException {
+      body = <dynamic, dynamic>{};
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(
+        body['error'] as String? ?? 'Kirari request failed.',
+        uri: uri,
+      );
+    }
+    if (body.isEmpty && response.body.isNotEmpty) {
+      throw const FormatException('Kirari returned an invalid response.');
+    }
+    return body;
   }
 
   Future<List<KirariReel>> _resolveReels(dynamic raw) async {
@@ -936,6 +952,7 @@ class FirebaseKirariRepository implements KirariRepository {
       'hashtags': hashtags,
       'idempotencyKey': idempotencyKey,
       'editSettings': editSettings,
+      'durationSeconds': (editSettings['durationSeconds'] as num?)?.toDouble() ?? 0,
       'allowOriginalAudioReuse': allowOriginalAudioReuse,
       'animeIds': animeIds,
       'characterIds': characterIds,

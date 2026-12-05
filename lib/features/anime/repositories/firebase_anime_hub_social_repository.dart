@@ -9,18 +9,18 @@ import '../../../core/errors/retry.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_rating_models.dart';
 import 'anime_hub_social_repository.dart';
+import '../../groups/repositories/group_worker_client.dart';
 
 final class FirebaseAnimeHubSocialRepository
     implements AnimeHubSocialRepository {
   FirebaseAnimeHubSocialRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    GroupWorkerClient? workerClient,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+       _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase();
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final GroupWorkerClient _workerClient;
 
   @override
   Future<Result<AnimeCommunityStats?>> getAnimeStats(String animeId) =>
@@ -72,16 +72,13 @@ final class FirebaseAnimeHubSocialRepository
     String? imageUrl,
     String comment = '',
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('upsertAnimeRating')
-        .call(<String, dynamic>{
+    final data = await _workerClient.post('/callables/upsertAnimeRating', <String, dynamic>{
           'animeId': animeId,
           'criteria': criteria.toMap(),
           'title': title,
           'imageUrl': ?imageUrl,
           'comment': comment,
         });
-    final data = Map<String, dynamic>.from(result.data as Map);
     return AnimeReview(
       animeId: data['animeId'] as String? ?? animeId,
       userId: _uid ?? '',
@@ -99,9 +96,7 @@ final class FirebaseAnimeHubSocialRepository
 
   @override
   Future<Result<void>> deleteRating(String animeId) => _guard(() async {
-    await _functions.httpsCallable('deleteAnimeRating').call(<String, dynamic>{
-      'animeId': animeId,
-    });
+    await _workerClient.post('/callables/deleteAnimeRating', <String, dynamic>{'animeId': animeId});
   });
 
   @override
@@ -111,7 +106,7 @@ final class FirebaseAnimeHubSocialRepository
     required String reason,
     String details = '',
   }) => _guard(() async {
-    await _functions.httpsCallable('reportAnimeReview').call(<String, dynamic>{
+    await _workerClient.post('/callables/reportAnimeReview', <String, dynamic>{
       'animeId': animeId,
       'targetUserId': targetUserId,
       'reason': reason,
@@ -125,7 +120,7 @@ final class FirebaseAnimeHubSocialRepository
     required String reason,
     String details = '',
   }) => _guard(() async {
-    await _functions.httpsCallable('reportAnime').call(<String, dynamic>{
+    await _workerClient.post('/callables/reportAnime', <String, dynamic>{
       'animeId': animeId,
       'category': reason,
       'detail': details,
@@ -170,10 +165,7 @@ final class FirebaseAnimeHubSocialRepository
         if (raw.trim().isNotEmpty) raw.trim(),
     }.toList(growable: false);
     if (ids.isEmpty) return const <AnimeCommunityStats>[];
-    final result = await _functions
-        .httpsCallable('getAnimeCommunityStats')
-        .call(<String, dynamic>{'animeIds': ids});
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post('/callables/getAnimeCommunityStats', <String, dynamic>{'animeIds': ids});
     final raw = data['stats'] as Map? ?? const <String, dynamic>{};
     return <AnimeCommunityStats>[
       for (final entry in raw.entries)
@@ -243,10 +235,7 @@ final class FirebaseAnimeHubSocialRepository
   Future<Result<List<AnimeCustomList>>> listUserCustomAnimeLists(
     String userId,
   ) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('getCustomAnimeLists')
-        .call(<String, dynamic>{'userId': userId});
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post('/callables/getCustomAnimeLists', <String, dynamic>{'userId': userId});
     final raw = data['items'] as List<Object?>? ?? const <Object?>[];
     return raw
         .whereType<Map>()
@@ -296,10 +285,7 @@ final class FirebaseAnimeHubSocialRepository
     required String characterId,
     required String text,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('postCharacterDiscussion')
-        .call(<String, dynamic>{'characterId': characterId, 'text': text});
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post('/callables/postCharacterDiscussion', <String, dynamic>{'characterId': characterId, 'text': text});
     return CharacterDiscussion(
       id: data['id'] as String? ?? '',
       characterId: data['characterId'] as String? ?? characterId,
@@ -315,9 +301,7 @@ final class FirebaseAnimeHubSocialRepository
     required String characterId,
     required String postId,
   }) => _guard(() async {
-    await _functions.httpsCallable('deleteCharacterDiscussion').call(
-      <String, dynamic>{'characterId': characterId, 'postId': postId},
-    );
+    await _workerClient.post('/callables/deleteCharacterDiscussion', <String, dynamic>{'characterId': characterId, 'postId': postId});
   });
 
   Map<String, dynamic> _withDate(Map<String, dynamic> data) {
@@ -342,6 +326,15 @@ final class FirebaseAnimeHubSocialRepository
 }
 
 Failure _fail(Object error) {
+  if (error is GroupWorkerException) {
+    return switch (error.statusCode) {
+      401 || 403 => PermissionError(error.message),
+      404 => NotFoundError(error.message),
+      400 || 409 => ValidationError(error.message),
+      429 || 503 => NetworkError(error.message),
+      _ => mapFirebaseFailure(error, message: 'This community action failed.'),
+    };
+  }
   if (error is FirebaseFunctionsException) {
     return switch (error.code) {
       'unauthenticated' || 'permission-denied' => PermissionError(

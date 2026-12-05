@@ -100,6 +100,7 @@ describe("Kirari R2 multipart routes", () => {
   let jwk: JsonWebKey & { kid?: string };
   let bucket: ReturnType<typeof mockBucket>;
   let env: Env;
+  let reelFields: Record<string, any>;
 
   beforeAll(async () => {
     keyPair = await crypto.subtle.generateKey(
@@ -112,6 +113,11 @@ describe("Kirari R2 multipart routes", () => {
   });
 
   beforeEach(async () => {
+    reelFields = {
+      creatorId: { stringValue: "test-user" },
+      status: { stringValue: "uploading" },
+      originalStoragePath: { stringValue: SOURCE_KEY },
+    };
     const now = Math.floor(Date.now() / 1000);
     const header = base64Url(JSON.stringify({ alg: "RS256", kid: jwk.kid, typ: "JWT" }));
     const claims = base64Url(JSON.stringify({
@@ -136,11 +142,10 @@ describe("Kirari R2 multipart routes", () => {
         });
       }
       if (url.includes("/documents/kirari/reel-1")) {
-        return new Response(JSON.stringify({ fields: {
-          creatorId: { stringValue: "test-user" },
-          status: { stringValue: "uploading" },
-          originalStoragePath: { stringValue: SOURCE_KEY },
-        } }), { status: 200, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ fields: reelFields }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
       }
       throw new Error(`Unexpected network call in Kirari route test: ${url}`);
     });
@@ -219,5 +224,36 @@ describe("Kirari R2 multipart routes", () => {
     }), env);
     expect(response.status).toBe(415);
     expect(bucket.puts).toEqual([]);
+  });
+
+  it("resolves a source fallback only after the reel is approved", async () => {
+    bucket.objects.set(SOURCE_KEY, { bytes: MP4, contentType: "video/mp4" });
+    reelFields = {
+      creatorId: { stringValue: "test-user" },
+      status: { stringValue: "published" },
+      moderationStatus: { stringValue: "review_pending" },
+      renditions: { mapValue: { fields: {
+        "540": { mapValue: { fields: { path: { stringValue: SOURCE_KEY } } } },
+      } } },
+    };
+
+    const pending = await worker.fetch(
+      request(`/kirari/resolve?key=${encodeURIComponent(SOURCE_KEY)}`),
+      env,
+    );
+    expect(pending.status).toBe(403);
+
+    reelFields.moderationStatus = { stringValue: "approved" };
+    const resolved = await worker.fetch(
+      request(`/kirari/resolve?key=${encodeURIComponent(SOURCE_KEY)}`),
+      env,
+    );
+    expect(resolved.status).toBe(200);
+    const payload = await resolved.json() as { url: string };
+    expect(payload.url).toContain("/kirari/asset?");
+
+    const playback = await worker.fetch(new Request(payload.url), env);
+    expect(playback.status).toBe(200);
+    expect(new Uint8Array(await playback.arrayBuffer())).toEqual(MP4);
   });
 });

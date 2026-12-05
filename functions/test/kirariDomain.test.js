@@ -1248,3 +1248,126 @@ test("getComments projects pinned comments first without duplicating them in lat
   assert.equal(pinnedQueries, 2, "later pages still exclude the pinned set from the chronological stream");
   assert.ok(!second.items.some((item) => item.id === "old-pinned"));
 });
+
+
+test("free-plan source fallback publishes an unedited R2 source without waiting for FFmpeg", async () => {
+  const sourcePath = "kirari/alice/reel-1/source.mp4";
+  const coverPath = "kirari/alice/reel-1/cover-source.jpg";
+  const reel = {
+    creatorId: "alice",
+    status: "uploading",
+    originalStoragePath: sourcePath,
+    storagePath: sourcePath,
+    durationSeconds: 12,
+    caption: "My new anime edit",
+    hashtags: ["anime"],
+    editSettings: {
+      trimStartSeconds: 0,
+      trimEndSeconds: 12,
+      speed: 1,
+      filter: "none",
+      overlayText: "",
+      originalAudioVolume: 1,
+    },
+  };
+  const updates = [];
+  const queued = [];
+  const reelRef = {
+    get: async () => ({ exists: true, data: () => reel }),
+    update: async (patch) => {
+      updates.push(patch);
+      Object.assign(reel, patch);
+    },
+  };
+  const db = {
+    collection: (name) => ({
+      doc: (id) => name === "kirari"
+        ? reelRef
+        : { set: async (data) => queued.push({ id, data }) },
+    }),
+  };
+  const bucket = {
+    file: (key) => ({
+      exists: async () => [key === sourcePath || key === coverPath],
+      getMetadata: async () => [{ size: 4096, contentType: "video/mp4" }],
+    }),
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: {
+      serverTimestamp: () => new Date(),
+      delete: () => ({ __fieldValue: "delete" }),
+    },
+    HttpsError: TestHttpsError,
+    bucket,
+    sourceFallback: true,
+  });
+
+  const result = await domain.finalizeUpload({
+    auth: { uid: "alice" },
+    data: { reelId: "reel-1" },
+  });
+
+  assert.equal(result.status, "published");
+  assert.equal(result.moderationStatus, "approved");
+  assert.equal(result.processingMode, "source-fallback");
+  assert.equal(reel.status, "published");
+  assert.equal(reel.mediaBackend, "r2");
+  assert.equal(reel.renditions["540"].path, sourcePath);
+  assert.equal(reel.renditions["540"].sourceFallback, true);
+  assert.equal(reel.coverPath, coverPath);
+  assert.equal(reel.durationSeconds, 12);
+  assert.equal(queued.length, 0);
+  assert.equal(updates.length, 1);
+});
+
+test("free-plan source fallback refuses edits that require FFmpeg", async () => {
+  const reel = {
+    creatorId: "alice",
+    status: "uploading",
+    originalStoragePath: "kirari/alice/reel-2/source.mp4",
+    storagePath: "kirari/alice/reel-2/source.mp4",
+    durationSeconds: 12,
+    caption: "A clean caption",
+    hashtags: [],
+    editSettings: {
+      trimStartSeconds: 0,
+      trimEndSeconds: 12,
+      speed: 1.5,
+      filter: "none",
+      overlayText: "",
+      originalAudioVolume: 1,
+    },
+  };
+  const db = {
+    collection: (name) => ({
+      doc: () => ({
+        get: async () => ({ exists: true, data: () => reel }),
+        update: async () => {},
+        set: async () => {},
+      }),
+    }),
+  };
+  const bucket = {
+    file: (key) => ({
+      exists: async () => [key.endsWith("/source.mp4")],
+      getMetadata: async () => [{ size: 4096, contentType: "video/mp4" }],
+    }),
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: {
+      serverTimestamp: () => new Date(),
+      delete: () => ({ __fieldValue: "delete" }),
+    },
+    HttpsError: TestHttpsError,
+    bucket,
+    sourceFallback: true,
+  });
+
+  await assert.rejects(
+    domain.finalizeUpload({ auth: { uid: "alice" }, data: { reelId: "reel-2" } }),
+    (error) => error.code === "failed-precondition" &&
+      /original videos only/i.test(error.message),
+  );
+});
