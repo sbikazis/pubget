@@ -190,6 +190,8 @@ describe("authenticated callable bridge", () => {
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
       ["postCharacterDiscussion", {}],
+      ["startEditUpload", { caption: "x".repeat(1000) }],
+      ["startReelUpload", { caption: "x".repeat(1000) }],
     ] as const) {
       const response = await handler(
         request(`/callables/${name}`, payload),
