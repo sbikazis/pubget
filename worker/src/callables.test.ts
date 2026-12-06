@@ -227,6 +227,33 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+
+  test("routes premium and economy mutations through the Worker economy domain", async () => {
+    const getPremiumEntitlement = vi.fn(async () => ({ tier: "premium" }));
+    const purchaseStoreItem = vi.fn(async () => ({ ok: true }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: { getPremiumEntitlement, purchaseStoreItem },
+      }),
+    });
+    const premium = await handler(request("/callables/getPremiumEntitlement", {}), env);
+    const purchase = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "profile-frame-1" }), env,
+    );
+    expect(premium?.status).toBe(200);
+    expect(await premium?.json()).toEqual({ tier: "premium" });
+    expect(purchase?.status).toBe(200);
+    expect(await purchase?.json()).toEqual({ ok: true });
+    expect(getPremiumEntitlement).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: {},
+    });
+    expect(purchaseStoreItem).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { itemId: "profile-frame-1" },
+    });
+  });
+
   test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -286,6 +313,8 @@ describe("authenticated callable bridge", () => {
       "repostReel", "deleteReel", "likeReel", "addReelComment",
       "startReelPlayback", "recordReelView", "recordReelSignal",
       "reelCommentAction", "getReelFeed", "reportReel",
+      "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
+      "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
