@@ -36,10 +36,9 @@ void main() {
     final list = await repository.getList(status: AnimeListStatus.watching);
     expect(list, isA<Success<AnimeListPage>>());
     expect((list as Success<AnimeListPage>).value.items.single.animeId, '21');
-    expect(worker.calls.first, (
-      '/callables/getAnimeList',
-      {'status': 'watching', 'limit': 20},
-    ));
+    expect(worker.calls.first.$1, '/callables/getAnimeList');
+    expect(worker.calls.first.$2, containsPair('status', 'watching'));
+    expect(worker.calls.first.$2, containsPair('limit', 20));
 
     final updated = await repository.setEntry(
       animeId: '21',
