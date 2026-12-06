@@ -568,6 +568,7 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     r2Bucket: createEditsR2Bucket(env.MEDIA_BUCKET),
   });
   return {
+    economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits,
   } as any;
