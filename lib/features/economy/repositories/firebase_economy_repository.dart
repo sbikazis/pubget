@@ -1,4 +1,3 @@
-import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
