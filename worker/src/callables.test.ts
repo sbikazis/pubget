@@ -100,6 +100,29 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("maps already-owned economy outcomes to HTTP conflict", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: {
+          purchaseStoreItem: async () => {
+            throw new CallableError("already-exists", "You already own this item.");
+          },
+        },
+      }),
+    });
+    const response = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "frame-1" }),
+      env,
+    );
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({
+      code: "already-exists",
+      error: "You already own this item.",
+    });
+  });
+
   test("maps Firestore REST write rejections to their real HTTP status", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
