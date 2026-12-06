@@ -240,9 +240,6 @@ describe("authenticated callable bridge", () => {
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
       ["postCharacterDiscussion", {}],
-      // Invalid input is rejected by the real default economy domain. A missing
-      // domain would instead return 503 before reaching its validation.
-      ["redeemPremiumCode", { code: "" }],
       ["startEditUpload", { visibility: "invalid" }],
       ["startReelUpload", { visibility: "invalid" }],
     ] as const) {
@@ -253,6 +250,17 @@ describe("authenticated callable bridge", () => {
       expect(response?.status, name).toBe(400);
       expect(await response?.json()).toMatchObject({ code: "invalid-argument" });
     }
+
+    // Invalid input is rejected by the real default economy domain. A missing
+    // domain would instead return 503 before reaching its validation.
+    const premiumCodeResponse = await handler(
+      request("/callables/redeemPremiumCode", { code: "" }),
+      domainEnv,
+    );
+    expect(premiumCodeResponse?.status).toBe(400);
+    expect(await premiumCodeResponse?.json()).toMatchObject({
+      firebaseCode: "invalid-argument",
+    });
   });
 
   test("routes Edit and Reel lifecycle callables through the shared Edits domain", async () => {
