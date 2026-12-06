@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:firebase_core/firebase_core.dart';
 import '../data/edit_r2_uploader.dart';
+import '../../groups/repositories/group_worker_client.dart';
 import '../data/edit_media_resolver.dart';
 
 import '../../../core/errors/failure.dart';
@@ -112,15 +113,14 @@ class FirebaseEditsRepository
     implements EditsRepository, AnimeEditsRepository, CharacterEditsRepository {
   FirebaseEditsRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    GroupWorkerClient? workerClient,
     bool reels = false,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
+       _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase(),
        _reels = reels;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final GroupWorkerClient _workerClient;
   final bool _reels;
   String? _activeEditId;
 
@@ -248,11 +248,12 @@ class FirebaseEditsRepository
       }
       final key = idempotencyKey;
       if (key != null) startPayload['idempotencyKey'] = key;
-      final start = await _functions
-          .httpsCallable(_callable('startEditUpload'))
-          .call(startPayload);
-      path = start.data['videoPath'] as String;
-      editId = _returnedId(start.data);
+      final start = await _workerClient.post(
+        '/callables/${_callable("startEditUpload")}',
+        startPayload,
+      );
+      path = start['videoPath'] as String;
+      editId = _returnedId(start);
       final started = await _firestore.collection(_collection).doc(editId).get();
       final startedData = started.data();
       if (startedData != null && startedData['status'] != 'uploading') {
@@ -290,7 +291,7 @@ class FirebaseEditsRepository
 
   @override
   Future<Result<Edit>> finalizeEditUpload(String editId) => _guard(() async {
-    await _functions.httpsCallable(_callable('finalizeEditUpload')).call({
+    await _workerClient.post('/callables/${_callable("finalizeEditUpload")}', {
       'editId': editId,
     });
     return _readEdit(editId);
@@ -301,7 +302,7 @@ class FirebaseEditsRepository
     final editId = _activeEditId;
     if (editId == null) return const Success<void>(null);
     await cancelEditVideoUpload();
-    await _functions.httpsCallable(_callable('deleteEdit')).call({
+    await _workerClient.post('/callables/${_callable("deleteEdit")}', {
       'editId': editId,
     });
     _activeEditId = null;
@@ -351,10 +352,11 @@ class FirebaseEditsRepository
           if (normalizedHashtag != null && normalizedHashtag.isNotEmpty) {
             payload['hashtag'] = normalizedHashtag;
           }
-          final result = await _functions
-              .httpsCallable(_callable('getEditFeed'))
-              .call(payload);
-          final raw = result.data['items'];
+          final result = await _workerClient.post(
+            '/callables/${_callable("getEditFeed")}',
+            payload,
+          );
+          final raw = result['items'];
           if (raw is List && raw.isNotEmpty) {
             final items = raw
                 .whereType<Map>()
@@ -368,7 +370,7 @@ class FirebaseEditsRepository
                 .toList(growable: false);
             if (items.isNotEmpty) {
               final resolvedItems = await Future.wait(items.map(_resolveEditMedia));
-              return EditPage(resolvedItems, hasMore: result.data['hasMore'] == true);
+              return EditPage(resolvedItems, hasMore: result['hasMore'] == true);
             }
           }
         } on Object {
@@ -585,15 +587,16 @@ class FirebaseEditsRepository
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   @override
   Future<Result<Edit>> repostEdit(String editId) => _guard(() async {
-    final result = await _functions.httpsCallable(_callable('repostEdit')).call(
+    final result = await _workerClient.post(
+      '/callables/${_callable("repostEdit")}',
       {'editId': editId},
     );
-    return (await getEdit(_returnedId(result.data))).valueOrNull!;
+    return (await getEdit(_returnedId(result))).valueOrNull!;
   });
 
   @override
@@ -649,10 +652,11 @@ class FirebaseEditsRepository
 
   @override
   Future<Result<String>> startPlayback(String editId) => _guard(() async {
-    final result = await _functions
-        .httpsCallable(_callable('startEditPlayback'))
-        .call({'editId': editId});
-    return result.data['sessionId'] as String;
+    final result = await _workerClient.post(
+      '/callables/${_callable("startEditPlayback")}',
+      {'editId': editId},
+    );
+    return result['sessionId'] as String;
   });
 
   @override
@@ -728,10 +732,10 @@ class FirebaseEditsRepository
   }) => _guard(() async {
     final payload = <String, dynamic>{'limit': limit};
     if (afterId != null && afterId.isNotEmpty) payload['afterId'] = afterId;
-    final result = await _functions
-        .httpsCallable(_callable('listSavedReels'))
-        .call(payload);
-    final data = result.data;
+    final data = await _workerClient.post(
+      '/callables/${_callable("listSavedReels")}',
+      payload,
+    );
     final raw = (data['items'] as List<dynamic>? ?? const <dynamic>[]);
     final items = raw
         .whereType<Map<dynamic, dynamic>>()
