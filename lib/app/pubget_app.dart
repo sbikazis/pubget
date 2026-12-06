@@ -664,7 +664,6 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseEditsRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebasePrivateChatRepository(
         firestore: FirebaseFirestore.instance,
