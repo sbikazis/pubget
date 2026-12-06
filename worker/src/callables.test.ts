@@ -100,6 +100,33 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("preserves domain detail codes for economy error mapping", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: {
+          purchaseStoreItem: async () => {
+            throw new CallableError(
+              "failed-precondition",
+              "Not enough coins.",
+              { code: "insufficient_funds" },
+            );
+          },
+        },
+      }),
+    });
+    const response = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "frame-1" }),
+      env,
+    );
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: "insufficient_funds",
+      firebaseCode: "failed-precondition",
+    });
+  });
+
   test("maps already-owned economy outcomes to HTTP conflict", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
