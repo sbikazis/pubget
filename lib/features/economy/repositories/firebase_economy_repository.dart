@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
@@ -10,14 +9,8 @@ import '../models/economy_models.dart';
 import 'economy_repository.dart';
 
 final class FirebaseEconomyRepository implements EconomyRepository {
-  FirebaseEconomyRepository({
-    FirebaseFunctions? functions,
-    CoreReadWorkerClient? workerClient,
-  }) : _functions =
-          functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
-       _workerClient = workerClient ?? HttpCoreReadWorkerClient.forFirebase();
-
-  final FirebaseFunctions _functions;
+  FirebaseEconomyRepository({CoreReadWorkerClient? workerClient})
+    : _workerClient = workerClient ?? HttpCoreReadWorkerClient.forFirebase();
   final CoreReadWorkerClient _workerClient;
 
   @override
@@ -45,18 +38,14 @@ final class FirebaseEconomyRepository implements EconomyRepository {
 
   @override
   Future<Result<PremiumEntitlement>> getPremium() => _guard(() async {
-    final result = await _functions
-        .httpsCallable('getPremiumEntitlement')
-        .call();
-    return PremiumEntitlement.fromMap(_map(result.data));
+    final data = await _workerClient.post('/callables/getPremiumEntitlement');
+    return PremiumEntitlement.fromMap(_map(data));
   });
 
   @override
   Future<Result<PremiumEntitlement>> restorePremium() => _guard(() async {
-    final result = await _functions
-        .httpsCallable('restorePremiumPurchases')
-        .call();
-    return PremiumEntitlement.fromMap(_map(result.data));
+    final data = await _workerClient.post('/callables/restorePremiumPurchases');
+    return PremiumEntitlement.fromMap(_map(data));
   });
 
   @override
@@ -78,15 +67,16 @@ final class FirebaseEconomyRepository implements EconomyRepository {
   @override
   Future<Result<PremiumEntitlement>> redeemPremiumCode(String code) =>
       _guard(() async {
-        final result = await _functions
-            .httpsCallable('redeemPremiumCode')
-            .call({'code': code});
-        return PremiumEntitlement.fromMap(_map(result.data));
+        final data = await _workerClient.post(
+          '/callables/redeemPremiumCode',
+          {'code': code},
+        );
+        return PremiumEntitlement.fromMap(_map(data));
       });
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -129,49 +119,39 @@ final class FirebaseEconomyRepository implements EconomyRepository {
 }
 
 Failure _economyFailure(Object error) {
-  if (error is FirebaseFunctionsException) {
-    final detailsCode = _detailsCode(error.details);
-    return switch (detailsCode ?? error.code) {
-      'insufficient_funds' => InsufficientFundsError(
-        error.message ?? 'You do not have enough coins.',
-      ),
-      'already_owned' || 'already-exists' => AlreadyOwnedError(
-        error.message ?? 'You already own this item.',
-      ),
-      'premium_required' => PremiumRequiredError(
-        error.message ?? 'Premium is required for this item.',
-      ),
-      'item_unavailable' => ItemUnavailableError(
-        error.message ?? 'This item is not available.',
-      ),
-      'not_eligible' => NotEligibleError(
-        error.message ?? 'You are not eligible for this action.',
-      ),
-      'rate_limited' || 'resource-exhausted' => RateLimitedError(
-        error.message ?? 'Too many requests. Please wait a moment.',
-      ),
-      'aborted' => TransactionConflictError(
-        error.message ?? 'Please try that purchase again.',
-      ),
-      'unauthenticated' || 'permission-denied' || 'unauthorized' =>
-        PermissionError(error.message ?? "You don't have permission."),
-      'unavailable' || 'deadline-exceeded' => NetworkError(
-        error.message ?? 'Check your connection and try again.',
-      ),
-      'not-found' => NotFoundError(error.message ?? 'Not found.'),
-      _ => mapFirebaseFailure(error, message: 'That economy action failed.'),
-    };
+  if (error is CoreReadWorkerException) {
+    final code = error.code;
+    final message = error.message;
+    if (code != null) {
+      return switch (code) {
+        'insufficient_funds' => InsufficientFundsError(
+          message.isNotEmpty ? message : 'You do not have enough coins.',
+        ),
+        'already_owned' || 'already-exists' => AlreadyOwnedError(
+          message.isNotEmpty ? message : 'You already own this item.',
+        ),
+        'premium_required' => PremiumRequiredError(
+          message.isNotEmpty ? message : 'Premium is required for this item.',
+        ),
+        'item_unavailable' => ItemUnavailableError(
+          message.isNotEmpty ? message : 'This item is not available.',
+        ),
+        'not_eligible' => NotEligibleError(
+          message.isNotEmpty ? message : 'You are not eligible for this action.',
+        ),
+        'rate_limited' || 'resource-exhausted' => RateLimitedError(
+          message.isNotEmpty ? message : 'Too many requests. Please wait a moment.',
+        ),
+        'aborted' => TransactionConflictError(
+          message.isNotEmpty ? message : 'Please try that purchase again.',
+        ),
+        'unauthenticated' || 'permission-denied' || 'unauthorized' =>
+          PermissionError(message.isNotEmpty ? message : "You don't have permission."),
+        'not-found' => NotFoundError(message.isNotEmpty ? message : 'Not found.'),
+        _ => mapFirebaseFailure(error, message: 'That economy action failed.'),
+      };
+    }
   }
-  if (error is FirebaseException &&
-      (error.code == 'unavailable' || error.code == 'deadline-exceeded')) {
-    return const NetworkError('Check your connection and try again.');
-  }
-  return mapFirebaseFailure(error);
+  return mapFirebaseFailure(error, message: 'That economy action failed.');
 }
 
-String? _detailsCode(Object? details) {
-  if (details is Map && details['code'] is String) {
-    return details['code'] as String;
-  }
-  return null;
-}
