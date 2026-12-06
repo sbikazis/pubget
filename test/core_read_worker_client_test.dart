@@ -32,7 +32,7 @@ void main() {
       final client = HttpCoreReadWorkerClient(
         tokenProvider: () async => 'test-token',
         httpClient: MockClient((_) async {
-          return Response(jsonEncode({'error': 'Core read failed.'}), 503);
+          return Response(jsonEncode({'error': 'Purchase failed.', 'code': 'insufficient_funds'}), 409);
         }),
       );
 
@@ -40,7 +40,8 @@ void main() {
         () => client.post('/core/economy'),
         throwsA(
           isA<CoreReadWorkerException>()
-              .having((error) => error.statusCode, 'statusCode', 503),
+              .having((error) => error.statusCode, 'statusCode', 409)
+              .having((error) => error.code, 'code', 'insufficient_funds'),
         ),
       );
     });

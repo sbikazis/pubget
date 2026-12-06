@@ -210,6 +210,16 @@ const ANIME_HUB_ROUTES: Record<string, string> = {
   postCharacterDiscussion: "postCharacterDiscussion",
   deleteCharacterDiscussion: "deleteCharacterDiscussion",
 };
+const ECONOMY_ROUTES: Record<string, string> = {
+  getPremiumEntitlement: "getPremiumEntitlement",
+  restorePremiumPurchases: "restorePremiumPurchases",
+  redeemPremiumCode: "redeemPremiumCode",
+  purchaseStoreItem: "purchaseStoreItem",
+  equipCosmetic: "equipCosmetic",
+  unequipCosmetic: "unequipCosmetic",
+  claimEconomyReward: "claimEconomyReward",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
@@ -290,6 +300,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
     Object.entries(ANIME_LIST_ROUTES).map(([route, method]) => [route, `animeLists.${method}`]),
   ),
   ...Object.fromEntries(
+    Object.entries(ECONOMY_ROUTES).map(([route, method]) => [route, `economy.${method}`]),
+  ),
+  ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
   ),
 };
@@ -310,6 +323,7 @@ function statusForCode(code: unknown): number {
     case "not-found":
       return 404;
     case "aborted":
+    case "already-exists":
       return 409;
     case "resource-exhausted":
     case "quota-exceeded":
@@ -567,6 +581,7 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     r2Bucket: createEditsR2Bucket(env.MEDIA_BUCKET),
   });
   return {
+    economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits,
   } as any;
@@ -641,10 +656,16 @@ export function createCallableHandler(dependencies: CallableDependencies = {}) {
     } catch (error) {
       if (error instanceof CallableError) {
         const status = statusForCode(error.code);
+        const details = error.details;
+        const detailCode = details && typeof details === "object" &&
+          typeof (details as { code?: unknown }).code === "string"
+          ? (details as { code: string }).code
+          : error.code;
         return json(
           {
             error: status >= 500 ? "Callable request failed." : error.message,
-            code: error.code,
+            code: detailCode,
+            firebaseCode: error.code,
           },
           status,
         );
