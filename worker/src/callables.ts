@@ -209,7 +209,19 @@ const ANIME_HUB_ROUTES: Record<string, string> = {
   deleteCharacterDiscussion: "deleteCharacterDiscussion",
 };
 const ANIME_LIST_ROUTES: Record<string, string> = {
+  getAnimeList: "getAnimeList",
+  setAnimeListEntry: "setAnimeListEntry",
+  removeAnimeListEntry: "removeAnimeListEntry",
+  getCharacterFavorites: "getCharacterFavorites",
+  setCharacterFavorite: "setCharacterFavorite",
   getCustomAnimeLists: "getCustomAnimeLists",
+  getCustomAnimeList: "getCustomAnimeList",
+  createCustomAnimeList: "createCustomAnimeList",
+  updateCustomAnimeList: "updateCustomAnimeList",
+  deleteCustomAnimeList: "deleteCustomAnimeList",
+  addAnimeToCustomList: "addAnimeToCustomList",
+  removeAnimeFromCustomList: "removeAnimeFromCustomList",
+  getCustomListsForAnime: "getCustomListsForAnime",
 };
 
 export const CALLABLE_PATH_PREFIX = "/callables/";
