@@ -210,6 +210,16 @@ const ANIME_HUB_ROUTES: Record<string, string> = {
   postCharacterDiscussion: "postCharacterDiscussion",
   deleteCharacterDiscussion: "deleteCharacterDiscussion",
 };
+const ECONOMY_ROUTES: Record<string, string> = {
+  getPremiumEntitlement: "getPremiumEntitlement",
+  restorePremiumPurchases: "restorePremiumPurchases",
+  redeemPremiumCode: "redeemPremiumCode",
+  purchaseStoreItem: "purchaseStoreItem",
+  equipCosmetic: "equipCosmetic",
+  unequipCosmetic: "unequipCosmetic",
+  claimEconomyReward: "claimEconomyReward",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getCustomAnimeLists: "getCustomAnimeLists",
 };
@@ -276,6 +286,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(ANIME_LIST_ROUTES).map(([route, method]) => [route, `animeLists.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(ECONOMY_ROUTES).map(([route, method]) => [route, `economy.${method}`]),
   ),
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
