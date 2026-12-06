@@ -13,10 +13,10 @@ void main() {
         'adFree': true,
       },
       '/callables/redeemPremiumCode': {
-        'userId': 'alice',
-        'status': 'active',
+        'ok': true,
         'tier': 'premium',
-        'adFree': true,
+        'expiresAtMs': 1798761600000,
+        'expiresAt': '2027-01-01T00:00:00.000Z',
       },
     });
     final repository = FirebaseEconomyRepository(workerClient: worker);
