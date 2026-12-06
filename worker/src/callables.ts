@@ -15,6 +15,7 @@ import kirariDomainModule from "../../functions/src/kirariDomain.js";
 import fanWorksStorageModule from "../../functions/src/fanWorksStorage.js";
 import animeHubDomainModule from "../../functions/src/animeHubDomain.js";
 import animeListsDomainModule from "../../functions/src/animeListsDomain.js";
+import editsDomainModule from "../../functions/src/editsDomain.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -33,6 +34,7 @@ const { createKirariDomain } = kirariDomainModule as any;
 const { buildMediaPath, maxBytesFor, DOCUMENT_MIME } = fanWorksStorageModule as any;
 const { createAnimeHubDomain } = animeHubDomainModule as any;
 const { createAnimeListsDomain } = animeListsDomainModule as any;
+const { createEditsDomain } = editsDomainModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -212,6 +214,37 @@ const ANIME_LIST_ROUTES: Record<string, string> = {
   getCustomAnimeLists: "getCustomAnimeLists",
 };
 
+const EDIT_ROUTES: Record<string, string> = {
+  startEditUpload: "startUpload",
+  finalizeEditUpload: "finalizeUpload",
+  retryEditProcessing: "retryProcessing",
+  repostEdit: "repost",
+  deleteEdit: "deleteEdit",
+  likeEdit: "like",
+  addEditComment: "comment",
+  startEditPlayback: "startPlayback",
+  recordEditView: "recordView",
+  recordEditSignal: "signal",
+  editCommentAction: "commentAction",
+  getEditFeed: "getEditFeed",
+  muteReelCreator: "muteReelCreator",
+  listSavedReels: "listSavedReels",
+  reportEdit: "reportEdit",
+  startReelUpload: "startUpload",
+  finalizeReelUpload: "finalizeUpload",
+  retryReelProcessing: "retryProcessing",
+  repostReel: "repost",
+  deleteReel: "deleteEdit",
+  likeReel: "like",
+  addReelComment: "comment",
+  startReelPlayback: "startPlayback",
+  recordReelView: "recordView",
+  recordReelSignal: "signal",
+  reelCommentAction: "commentAction",
+  getReelFeed: "getEditFeed",
+  reportReel: "reportEdit",
+};
+
 export const CALLABLE_PATH_PREFIX = "/callables/";
 export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
@@ -243,6 +276,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(ANIME_LIST_ROUTES).map(([route, method]) => [route, `animeLists.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
   ),
 };
 
@@ -426,6 +462,34 @@ function createKirariR2Bucket(env: CallableEnv) {
     },
   };
 }
+function createEditsR2Bucket(r2: R2Bucket | undefined) {
+  if (!r2) throw new CallableError("failed-precondition", "Edits media storage is not configured.");
+  return {
+    file(key: string) {
+      return {
+        async exists() {
+          return [Boolean(await r2.head(key))];
+        },
+        async getMetadata() {
+          const object = await r2.head(key);
+          if (!object) {
+            const error = new Error("Edits R2 object not found.") as Error & { code?: number };
+            error.code = 404;
+            throw error;
+          }
+          return [{
+            size: String(object.size),
+            contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+          }];
+        },
+        async delete(_options?: { ignoreNotFound?: boolean }) {
+          await r2.delete(key);
+        },
+      };
+    },
+  };
+}
+
 function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
   const economy = createEconomyDomain({ db, FieldValue, HttpsError: CallableError });
   const achievements = createAchievementsDomain({
@@ -486,9 +550,13 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   });
   const animeHub = createAnimeHubDomain({ db, FieldValue, HttpsError: CallableError });
   const animeLists = createAnimeListsDomain({ db, FieldValue, HttpsError: CallableError });
+  const edits = createEditsDomain({
+    db, FieldValue, HttpsError: CallableError, achievements,
+    r2Bucket: createEditsR2Bucket(env.MEDIA_BUCKET),
+  });
   return {
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
-    events, fanWorks, kirari, animeHub, animeLists,
+    events, fanWorks, kirari, animeHub, animeLists, edits,
   } as any;
 }
 
