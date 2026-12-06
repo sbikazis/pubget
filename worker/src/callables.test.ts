@@ -217,7 +217,7 @@ describe("authenticated callable bridge", () => {
     });
   });
 
-  test("default Worker domains expose real Event, Fan Work and Kirari handlers", async () => {
+  test("default Worker domains expose real chat, Event, Fan Work and Kirari handlers", async () => {
     const bucket = {
       head: vi.fn(async () => null),
       get: vi.fn(async () => null),
@@ -236,6 +236,8 @@ describe("authenticated callable bridge", () => {
     };
 
     for (const [name, payload] of [
+      ["sendPrivateMessage", {}],
+      ["registerChatMedia", {}],
       ["saveEventDraft", {}],
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
