@@ -42,7 +42,7 @@ void main() {
       workerClient: _FakeCoreReadWorker(
         const {},
         error: const CoreReadWorkerException(
-          409,
+          400,
           'Not enough coins.',
           code: 'insufficient_funds',
         ),
