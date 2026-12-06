@@ -100,6 +100,56 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("preserves domain detail codes for economy error mapping", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: {
+          purchaseStoreItem: async () => {
+            throw new CallableError(
+              "failed-precondition",
+              "Not enough coins.",
+              { code: "insufficient_funds" },
+            );
+          },
+        },
+      }),
+    });
+    const response = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "frame-1" }),
+      env,
+    );
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: "insufficient_funds",
+      firebaseCode: "failed-precondition",
+    });
+  });
+
+  test("maps already-owned economy outcomes to HTTP conflict", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: {
+          purchaseStoreItem: async () => {
+            throw new CallableError("already-exists", "You already own this item.");
+          },
+        },
+      }),
+    });
+    const response = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "frame-1" }),
+      env,
+    );
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({
+      code: "already-exists",
+      error: "You already own this item.",
+    });
+  });
+
   test("maps Firestore REST write rejections to their real HTTP status", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -167,7 +217,7 @@ describe("authenticated callable bridge", () => {
     });
   });
 
-  test("default Worker domains expose real Event, Fan Work and Kirari handlers", async () => {
+  test("default Worker domains expose real chat, Event, Fan Work and Kirari handlers", async () => {
     const bucket = {
       head: vi.fn(async () => null),
       get: vi.fn(async () => null),
@@ -186,6 +236,8 @@ describe("authenticated callable bridge", () => {
     };
 
     for (const [name, payload] of [
+      ["sendPrivateMessage", {}],
+      ["registerChatMedia", {}],
       ["saveEventDraft", {}],
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
@@ -200,6 +252,17 @@ describe("authenticated callable bridge", () => {
       expect(response?.status, name).toBe(400);
       expect(await response?.json()).toMatchObject({ code: "invalid-argument" });
     }
+
+    // Invalid input is rejected by the real default economy domain. A missing
+    // domain would instead return 503 before reaching its validation.
+    const premiumCodeResponse = await handler(
+      request("/callables/redeemPremiumCode", { code: "" }),
+      domainEnv,
+    );
+    expect(premiumCodeResponse?.status).toBe(400);
+    expect(await premiumCodeResponse?.json()).toMatchObject({
+      firebaseCode: "invalid-argument",
+    });
   });
 
   test("routes Edit and Reel lifecycle callables through the shared Edits domain", async () => {
@@ -224,6 +287,33 @@ describe("authenticated callable bridge", () => {
     expect(startUpload).toHaveBeenCalledTimes(2);
     expect(startUpload).toHaveBeenNthCalledWith(1, {
       auth: { uid: "alice", token: {} }, data: { caption: "test" },
+    });
+  });
+
+
+  test("routes premium and economy mutations through the Worker economy domain", async () => {
+    const getPremiumEntitlement = vi.fn(async () => ({ tier: "premium" }));
+    const purchaseStoreItem = vi.fn(async () => ({ ok: true }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        economy: { getPremiumEntitlement, purchaseStoreItem },
+      }),
+    });
+    const premium = await handler(request("/callables/getPremiumEntitlement", {}), env);
+    const purchase = await handler(
+      request("/callables/purchaseStoreItem", { itemId: "profile-frame-1" }), env,
+    );
+    expect(premium?.status).toBe(200);
+    expect(await premium?.json()).toEqual({ tier: "premium" });
+    expect(purchase?.status).toBe(200);
+    expect(await purchase?.json()).toEqual({ ok: true });
+    expect(getPremiumEntitlement).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: {},
+    });
+    expect(purchaseStoreItem).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { itemId: "profile-frame-1" },
     });
   });
 
@@ -286,6 +376,8 @@ describe("authenticated callable bridge", () => {
       "repostReel", "deleteReel", "likeReel", "addReelComment",
       "startReelPlayback", "recordReelView", "recordReelSignal",
       "reelCommentAction", "getReelFeed", "reportReel",
+      "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
+      "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {

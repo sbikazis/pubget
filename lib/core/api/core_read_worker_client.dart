@@ -11,12 +11,13 @@ import '../media/media_storage_provider.dart';
 /// The HTTP status is authoritative: a 503 is a backend outage, never a lost
 /// internet connection. The shared mapper uses this to show honest UI states.
 class CoreReadWorkerException implements Exception, HttpStatusFailure {
-  const CoreReadWorkerException(this.statusCode, this.message);
+  const CoreReadWorkerException(this.statusCode, this.message, {this.code});
 
   @override
   final int statusCode;
   @override
   final String message;
+  final String? code;
 
   @override
   String toString() => 'CoreReadWorkerException($statusCode): $message';
@@ -96,6 +97,7 @@ final class HttpCoreReadWorkerClient implements CoreReadWorkerClient {
       throw CoreReadWorkerException(
         response.statusCode,
         body['error'] as String? ?? 'Core read request failed.',
+        code: body['code'] as String?,
       );
     }
     return body;
