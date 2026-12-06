@@ -248,7 +248,11 @@ describe("authenticated callable bridge", () => {
       "setKirariCreatorMute",
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
       "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
-      "getCustomAnimeLists",
+      "getAnimeList", "setAnimeListEntry", "removeAnimeListEntry",
+      "getCharacterFavorites", "setCharacterFavorite",
+      "getCustomAnimeLists", "getCustomAnimeList", "createCustomAnimeList",
+      "updateCustomAnimeList", "deleteCustomAnimeList", "addAnimeToCustomList",
+      "removeAnimeFromCustomList", "getCustomListsForAnime",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
