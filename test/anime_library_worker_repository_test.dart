@@ -1,10 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/result.dart';
+import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/features/anime/models/anime_list_models.dart';
 import 'package:pubget/features/anime/repositories/firebase_anime_library_repository.dart';
 import 'package:pubget/features/groups/repositories/group_worker_client.dart';
 
 void main() {
+  test('Worker outages are surfaced as unavailable, not offline', () async {
+    final repository = FirebaseAnimeLibraryRepository(
+      workerClient: _FakeWorker({}, error: const GroupWorkerException(503, 'backend unavailable')),
+    );
+    final result = await repository.getList();
+    expect(result.failureOrNull, isA<UnavailableError>());
+  });
+
   test('anime library reads and writes use authenticated Worker callables', () async {
     final worker = _FakeWorker({
       'getAnimeList': {
@@ -68,7 +77,9 @@ void main() {
 }
 
 final class _FakeWorker implements GroupWorkerClient {
-  _FakeWorker(this.responses);
+  _FakeWorker(this.responses, {this.error});
+
+  final Object? error;
 
   final Map<String, Map<String, dynamic>> responses;
   final List<(String, Map<String, dynamic>)> calls = [];
@@ -79,6 +90,7 @@ final class _FakeWorker implements GroupWorkerClient {
     Map<String, dynamic> payload,
   ) async {
     calls.add((path, payload));
+    if (error != null) throw error!;
     final route = path.split('/').last;
     return responses[route] ?? <String, dynamic>{};
   }
