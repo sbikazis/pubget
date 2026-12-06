@@ -190,6 +190,9 @@ describe("authenticated callable bridge", () => {
       ["saveFanWorkDraft", {}],
       ["startKirariUpload", {}],
       ["postCharacterDiscussion", {}],
+      // Invalid input is rejected by the real default economy domain. A missing
+      // domain would instead return 503 before reaching its validation.
+      ["redeemPremiumCode", { code: "" }],
       ["startEditUpload", { visibility: "invalid" }],
       ["startReelUpload", { visibility: "invalid" }],
     ] as const) {
