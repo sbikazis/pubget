@@ -311,6 +311,7 @@ function statusForCode(code: unknown): number {
     case "not-found":
       return 404;
     case "aborted":
+    case "already-exists":
       return 409;
     case "resource-exhausted":
     case "quota-exceeded":
