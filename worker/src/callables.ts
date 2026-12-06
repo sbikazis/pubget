@@ -644,10 +644,16 @@ export function createCallableHandler(dependencies: CallableDependencies = {}) {
     } catch (error) {
       if (error instanceof CallableError) {
         const status = statusForCode(error.code);
+        const details = error.details;
+        const detailCode = details && typeof details === "object" &&
+          typeof (details as { code?: unknown }).code === "string"
+          ? (details as { code: string }).code
+          : error.code;
         return json(
           {
             error: status >= 500 ? "Callable request failed." : error.message,
-            code: error.code,
+            code: detailCode,
+            firebaseCode: error.code,
           },
           status,
         );
