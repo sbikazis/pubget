@@ -252,11 +252,7 @@ class PubgetApp extends StatelessWidget {
         provider.Provider<FanWorkRepository>.value(value: repositories.$15),
         provider.Provider<AnimeLibraryRepository>(
           create: (_) => firebaseState.isReady
-              ? FirebaseAnimeLibraryRepository(
-                  functions: FirebaseFunctions.instanceFor(
-                    region: 'us-central1',
-                  ),
-                )
+              ? FirebaseAnimeLibraryRepository()
               : UnavailableAnimeLibraryRepository(
                   firebaseState.message ??
                       'Firebase is unavailable in this build.',
