@@ -70,7 +70,12 @@ final class FirebaseEconomyRepository implements EconomyRepository {
           '/callables/redeemPremiumCode',
           {'code': code},
         );
-        return PremiumEntitlement.fromMap(_map(data));
+        final entitlement = _map(data);
+        return PremiumEntitlement.fromMap({
+          ...entitlement,
+          'status': 'active',
+          'adFree': true,
+        });
       });
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
