@@ -1,18 +1,21 @@
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
-
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/errors/retry.dart';
+import '../../groups/repositories/group_worker_client.dart';
 import '../models/anime_list_models.dart';
 import 'anime_library_repository.dart';
 
 final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
-  FirebaseAnimeLibraryRepository({FirebaseFunctions? functions})
-    : _functions =
-          functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+  FirebaseAnimeLibraryRepository({GroupWorkerClient? workerClient})
+    : _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase();
 
-  final FirebaseFunctions _functions;
+  final GroupWorkerClient _workerClient;
+
+  Future<Map<String, dynamic>> _call(
+    String name, [
+    Map<String, dynamic> data = const <String, dynamic>{},
+  ]) => _workerClient.post('/callables/$name', data);
 
   @override
   Future<Result<AnimeListPage>> getList({
@@ -20,14 +23,12 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     String? cursor,
     int limit = 20,
   }) => _guard(() async {
-    final result = await _functions.httpsCallable('getAnimeList').call(
-      <String, dynamic>{
-        'status': ?status?.wireValue,
-        'cursor': ?cursor,
-        'limit': limit,
-      },
-    );
-    return AnimeListPage.fromMap(Map<String, dynamic>.from(result.data as Map));
+    final data = await _call('getAnimeList', <String, dynamic>{
+      'status': ?status?.wireValue,
+      'cursor': ?cursor,
+      'limit': limit,
+    });
+    return AnimeListPage.fromMap(data);
   });
 
   @override
@@ -38,52 +39,36 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     int? rating,
     bool? favorite,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('setAnimeListEntry')
-        .call(<String, dynamic>{
-          'animeId': animeId,
-          'status': status.wireValue,
-          'title': title,
-          'rating': ?rating,
-          'favorite': ?favorite,
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _call('setAnimeListEntry', <String, dynamic>{
+      'animeId': animeId,
+      'status': status.wireValue,
+      'title': title,
+      'rating': ?rating,
+      'favorite': ?favorite,
+    });
     return AnimeListEntry(
       animeId: data['animeId'] as String? ?? animeId,
-      status:
-          AnimeListStatusCodec.tryParse(data['status'] as String?) ?? status,
+      status: AnimeListStatusCodec.tryParse(data['status'] as String?) ?? status,
       title: data['title'] as String? ?? title,
       rating: (data['rating'] as num?)?.toInt() ?? rating,
       favorite: data['favorite'] == true || favorite == true,
-      // The callable writes a server timestamp it does not echo back, so the
-      // local clock stands in until the next read confirms it.
-      updatedAt:
-          readAnimeTimestamp(data['updatedAt']) ?? DateTime.now().toUtc(),
+      updatedAt: readAnimeTimestamp(data['updatedAt']) ?? DateTime.now().toUtc(),
     );
   });
 
   @override
   Future<Result<void>> removeEntry(String animeId) => _guard(() async {
-    await _functions.httpsCallable('removeAnimeListEntry').call(
-      <String, dynamic>{'animeId': animeId},
-    );
+    await _call('removeAnimeListEntry', <String, dynamic>{'animeId': animeId});
   });
 
   @override
   Future<Result<List<CharacterFavorite>>> getCharacterFavorites() =>
       _guard(() async {
-        final result = await _functions
-            .httpsCallable('getCharacterFavorites')
-            .call();
-        final data = Map<String, dynamic>.from(result.data as Map);
+        final data = await _call('getCharacterFavorites');
         final raw = data['items'] as List<Object?>? ?? const <Object?>[];
-        return raw
-            .whereType<Map>()
-            .map(
-              (item) =>
-                  CharacterFavorite.fromMap(Map<String, dynamic>.from(item)),
-            )
-            .toList(growable: false);
+        return raw.whereType<Map>().map((item) =>
+          CharacterFavorite.fromMap(Map<String, dynamic>.from(item)),
+        ).toList(growable: false);
       });
 
   @override
@@ -94,16 +79,13 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     String? imageUrl,
     int? rating,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('setCharacterFavorite')
-        .call(<String, dynamic>{
-          'characterId': characterId,
-          'favorite': favorite,
-          'name': name,
-          'imageUrl': ?imageUrl,
-          'rating': ?rating,
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _call('setCharacterFavorite', <String, dynamic>{
+      'characterId': characterId,
+      'favorite': favorite,
+      'name': name,
+      'imageUrl': ?imageUrl,
+      'rating': ?rating,
+    });
     return CharacterFavorite(
       characterId: data['characterId'] as String? ?? characterId,
       name: name,
@@ -115,18 +97,13 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
   @override
   Future<Result<List<AnimeCustomList>>> getCustomLists({String? userId}) =>
       _guard(() async {
-        final result = await _functions
-            .httpsCallable('getCustomAnimeLists')
-            .call(<String, dynamic>{'userId': ?userId});
-        final data = Map<String, dynamic>.from(result.data as Map);
+        final data = await _call('getCustomAnimeLists', <String, dynamic>{
+          'userId': ?userId,
+        });
         final raw = data['items'] as List<Object?>? ?? const <Object?>[];
-        return raw
-            .whereType<Map>()
-            .map(
-              (item) =>
-                  AnimeCustomList.fromMap(Map<String, dynamic>.from(item)),
-            )
-            .toList(growable: false);
+        return raw.whereType<Map>().map((item) =>
+          AnimeCustomList.fromMap(Map<String, dynamic>.from(item)),
+        ).toList(growable: false);
       });
 
   @override
@@ -134,12 +111,11 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     required String listId,
     String? userId,
   }) => _guard(() async {
-    final result = await _functions.httpsCallable('getCustomAnimeList').call(
-      <String, dynamic>{'listId': listId, 'userId': ?userId},
-    );
-    return AnimeCustomListDetail.fromMap(
-      Map<String, dynamic>.from(result.data as Map),
-    );
+    final data = await _call('getCustomAnimeList', <String, dynamic>{
+      'listId': listId,
+      'userId': ?userId,
+    });
+    return AnimeCustomListDetail.fromMap(data);
   });
 
   @override
@@ -149,15 +125,12 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     bool private = false,
     List<String> animeIds = const <String>[],
   }) => _guard(() async {
-    final result = await _functions.httpsCallable('createCustomAnimeList').call(
-      <String, dynamic>{
-        'name': name,
-        'description': description,
-        'private': private,
-        'animeIds': animeIds,
-      },
-    );
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _call('createCustomAnimeList', <String, dynamic>{
+      'name': name,
+      'description': description,
+      'private': private,
+      'animeIds': animeIds,
+    });
     return AnimeCustomList(
       id: data['id'] as String? ?? '',
       name: name,
@@ -175,21 +148,17 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     String? description,
     bool? private,
   }) => _guard(() async {
-    await _functions.httpsCallable('updateCustomAnimeList').call(
-      <String, dynamic>{
-        'listId': listId,
-        'name': ?name,
-        'description': ?description,
-        'private': ?private,
-      },
-    );
+    await _call('updateCustomAnimeList', <String, dynamic>{
+      'listId': listId,
+      'name': ?name,
+      'description': ?description,
+      'private': ?private,
+    });
   });
 
   @override
   Future<Result<void>> deleteCustomList(String listId) => _guard(() async {
-    await _functions.httpsCallable('deleteCustomAnimeList').call(
-      <String, dynamic>{'listId': listId},
-    );
+    await _call('deleteCustomAnimeList', <String, dynamic>{'listId': listId});
   });
 
   @override
@@ -198,38 +167,35 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
     required String animeId,
     String title = '',
   }) => _guard(() async {
-    await _functions.httpsCallable('addAnimeToCustomList').call(
-      <String, dynamic>{'listId': listId, 'animeId': animeId, 'title': title},
-    );
+    await _call('addAnimeToCustomList', <String, dynamic>{
+      'listId': listId,
+      'animeId': animeId,
+      'title': title,
+    });
   });
 
-  @override
   @override
   Future<Result<void>> removeFromCustomList({
     required String listId,
     required String animeId,
   }) => _guard(() async {
-    await _functions.httpsCallable('removeAnimeFromCustomList').call(
-      <String, dynamic>{'listId': listId, 'animeId': animeId},
-    );
+    await _call('removeAnimeFromCustomList', <String, dynamic>{
+      'listId': listId,
+      'animeId': animeId,
+    });
   });
 
   @override
   Future<Result<List<CustomListMembership>>> getCustomListMembership(
     String animeId,
   ) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('getCustomListsForAnime')
-        .call(<String, dynamic>{'animeId': animeId});
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _call('getCustomListsForAnime', <String, dynamic>{
+      'animeId': animeId,
+    });
     final raw = data['items'] as List<Object?>? ?? const <Object?>[];
-    return raw
-        .whereType<Map>()
-        .map(
-          (item) =>
-              CustomListMembership.fromMap(Map<String, dynamic>.from(item)),
-        )
-        .toList(growable: false);
+    return raw.whereType<Map>().map((item) =>
+      CustomListMembership.fromMap(Map<String, dynamic>.from(item)),
+    ).toList(growable: false);
   });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -241,17 +207,9 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
   }
 }
 
-/// Maps a callable error into the shared failure taxonomy.
-///
-/// Delegates the code table to [mapFirebaseFailure] so an `internal`/`aborted`
-/// backend hiccup becomes an `UnavailableError` and a throttle a
-/// `RateLimitedError`. The old blanket mapping turned both into a
-/// `NetworkError` and told the member to check a connection that was fine.
 Failure _fail(Object error) {
-  if (error is FirebaseFunctionsException && error.code == 'unauthenticated') {
-    return PermissionError(
-      error.message ?? 'Anime lists require a signed-in account.',
-    );
+  if (error is GroupWorkerException && error.statusCode == 401) {
+    return PermissionError('Anime lists require a signed-in account.');
   }
   return mapFirebaseFailure(error, message: 'Anime list update failed.');
 }
