@@ -199,6 +199,32 @@ describe("authenticated callable bridge", () => {
       expect(await response?.json()).toMatchObject({ code: "invalid-argument" });
     }
   });
+
+  test("routes Edit and Reel lifecycle callables through the shared Edits domain", async () => {
+    const startUpload = vi.fn(async () => ({ editId: "edit-1", videoPath: "edits/alice/edit-1.mp4" }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({ edits: { startUpload } }),
+    });
+
+    for (const route of ["startEditUpload", "startReelUpload"]) {
+      const response = await handler(
+        request(`/callables/${route}`, { caption: "test" }),
+        env,
+      );
+      expect(response?.status, route).toBe(200);
+      expect(await response?.json()).toEqual({
+        editId: "edit-1",
+        videoPath: "edits/alice/edit-1.mp4",
+      });
+    }
+    expect(startUpload).toHaveBeenCalledTimes(2);
+    expect(startUpload).toHaveBeenNthCalledWith(1, {
+      auth: { uid: "alice", token: {} }, data: { caption: "test" },
+    });
+  });
+
   test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -249,6 +275,15 @@ describe("authenticated callable bridge", () => {
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
       "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
       "getCustomAnimeLists",
+      "startEditUpload", "finalizeEditUpload", "retryEditProcessing",
+      "repostEdit", "deleteEdit", "likeEdit", "addEditComment",
+      "startEditPlayback", "recordEditView", "recordEditSignal",
+      "editCommentAction", "getEditFeed", "muteReelCreator",
+      "listSavedReels", "reportEdit",
+      "startReelUpload", "finalizeReelUpload", "retryReelProcessing",
+      "repostReel", "deleteReel", "likeReel", "addReelComment",
+      "startReelPlayback", "recordReelView", "recordReelSignal",
+      "reelCommentAction", "getReelFeed", "reportReel",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
       "browseRoleplayCharacters", "reservedGroupCharacters",
     ]) {
