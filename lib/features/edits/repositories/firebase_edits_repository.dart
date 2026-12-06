@@ -6,6 +6,8 @@ import '../../groups/repositories/group_worker_client.dart';
 import '../data/edit_media_resolver.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
+import '../../../core/errors/http_status_failure.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/errors/retry.dart';
 import '../models/edit_models.dart';
@@ -13,6 +15,7 @@ import 'edits_repository.dart';
 
 Failure mapEditException(Object error) {
   if (error is Failure) return error;
+  if (error is HttpStatusFailure) return mapFirebaseFailure(error);
   if (error is FirebaseFunctionsException) {
     return _mapCode(error.code, error.message);
   }
