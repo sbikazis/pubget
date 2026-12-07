@@ -93,6 +93,7 @@ final class AnimeCopy {
   String get ageRatingLabel => _t.ageRatingLabel;
   String get genreLabel => _t.genreLabel;
   String get sourceLabel => _t.sourceLabel;
+  String get backupProviderBanner => _t.backupProviderBanner;
   String get durationLabel => _t.durationLabel;
   String get airedLabel => _t.airedLabel;
   String get studiosLabel => _t.studiosLabel;

@@ -36,12 +36,13 @@ const {
 const MAX_CUSTOM_LISTS = 30;
 const MAX_CUSTOM_LIST_ITEMS = 500;
 const MAX_CUSTOM_LIST_SEED_ITEMS = 200;
+const LIST_WRITE_COOLDOWN_MS = 3000;
 
 function validString(value, max) {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 }
 
-function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
+function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.now() }) {
   function uid(request) {
     if (!request || !request.auth || !request.auth.uid) {
       throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -75,6 +76,27 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
       .collection("items").doc(animeId);
   }
 
+  function listRateRef(userId, action) {
+    return db.collection("users").doc(userId).collection("animeListRate").doc(action);
+  }
+
+  // Contract §20: every write callable enforces a cooldown. Per-action keys
+  // keep an unrelated list edit from blocking a rating, while the timestamp
+  // stays server-authored rather than trusting a client-supplied clock.
+  async function assertListCooldown(userId, action) {
+    const ref = listRateRef(userId, action);
+    const snap = await ref.get();
+    const last = Number(snap.exists ? snap.data()?.lastAt : 0) || 0;
+    const current = now();
+    if (last > 0 && current - last < LIST_WRITE_COOLDOWN_MS) {
+      throw new HttpsError(
+        "resource-exhausted",
+        "Please wait a moment before saving again.",
+      );
+    }
+    await ref.set({ lastAt: current }, { merge: true });
+  }
+
   function ensureOwnedList(tx, meta, userId, listId) {
     if (!meta.exists) {
       throw new HttpsError("not-found", "This list does not exist.");
@@ -104,6 +126,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
       throw new HttpsError("invalid-argument", "Rating must be an integer from 1 to 10.");
     }
     const favorite = request.data && request.data.favorite === true;
+    await assertListCooldown(userId, "entry");
     const ref = entryRef(userId, animeId);
     const stats = statsRef(animeId);
     await db.runTransaction(async (tx) => {
@@ -170,6 +193,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
       ? request.data.animeId.trim()
       : null;
     if (!animeId) throw new HttpsError("invalid-argument", "animeId is required.");
+    await assertListCooldown(userId, "entry");
     const ref = entryRef(userId, animeId);
     const stats = statsRef(animeId);
     await db.runTransaction(async (tx) => {
@@ -249,6 +273,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
     if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
       throw new HttpsError("invalid-argument", "Rating must be an integer from 1 to 10.");
     }
+    await assertListCooldown(userId, "characterFavorite");
     const ref = characterRef(userId, characterId);
     const statsRef = db.collection("character_stats").doc(characterId);
     await db.runTransaction(async (tx) => {
@@ -323,6 +348,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
         .map((value) => (validString(value, 64) ? String(value).trim() : null))
         .filter(Boolean),
     )].slice(0, MAX_CUSTOM_LIST_SEED_ITEMS);
+    await assertListCooldown(userId, "customList");
     const col = db.collection("users").doc(userId).collection("anime_custom_lists");
     const id = col.doc().id;
     const metaRef = customListRef(userId, id);
@@ -386,6 +412,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
       throw new HttpsError("invalid-argument", "Nothing to update.");
     }
     payload.updatedAt = FieldValue.serverTimestamp();
+    await assertListCooldown(userId, "customList");
     const ref = customListRef(userId, listId);
     await db.runTransaction(async (tx) => {
       const doc = await tx.get(ref);
@@ -409,6 +436,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
     if (data.ownerUid && data.ownerUid !== userId) {
       throw new HttpsError("permission-denied", "This list belongs to another account.");
     }
+    await assertListCooldown(userId, "customList");
     const itemsSnap = await ref.collection("items").get();
     await Promise.all(
       (itemsSnap.docs || []).map((doc) => ref.collection("items").doc(doc.id).delete()),
@@ -437,6 +465,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
     const title = validString(request.data && request.data.title, 200)
       ? request.data.title.trim()
       : "";
+    await assertListCooldown(userId, "customListItem");
     const metaRef = customListRef(userId, listId);
     const itemRef = customListItemRef(userId, listId, animeId);
     await db.runTransaction(async (tx) => {
@@ -481,6 +510,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError }) {
     if (!listId || !animeId) {
       throw new HttpsError("invalid-argument", "listId and animeId are required.");
     }
+    await assertListCooldown(userId, "customListItem");
     const metaRef = customListRef(userId, listId);
     const itemRef = customListItemRef(userId, listId, animeId);
     await db.runTransaction(async (tx) => {

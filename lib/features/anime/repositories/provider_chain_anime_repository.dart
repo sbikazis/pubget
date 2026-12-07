@@ -5,6 +5,7 @@ import '../../../core/errors/result.dart';
 import '../models/anime_models.dart';
 import 'anime_repository.dart';
 
+/// The provider that actually answered the most recent catalog request.
 enum AnimeProviderStatus { primary, secondary }
 
 /// Tries a list of [AnimeRepository] providers in order. A permanent failure
@@ -14,15 +15,17 @@ enum AnimeProviderStatus { primary, secondary }
 /// the primary catalog source is down. The active status is exposed through
 /// [status] so the UI can hint that the backup provider is serving data.
 final class ProviderChainAnimeRepository implements AnimeRepository {
-  ProviderChainAnimeRepository({required List<AnimeRepository> providers})
-    : assert(providers.isNotEmpty),
-      _providers = List<AnimeRepository>.unmodifiable(providers);
+  ProviderChainAnimeRepository({
+    required List<AnimeRepository> providers,
+    ValueNotifier<AnimeProviderStatus>? status,
+  }) : assert(providers.isNotEmpty),
+       _providers = List<AnimeRepository>.unmodifiable(providers),
+       status = status ?? ValueNotifier(AnimeProviderStatus.primary);
 
   final List<AnimeRepository> _providers;
 
-  final ValueNotifier<AnimeProviderStatus> status = ValueNotifier(
-    AnimeProviderStatus.primary,
-  );
+  /// Shared with the DI layer when the UI needs to observe fallback state.
+  final ValueNotifier<AnimeProviderStatus> status;
 
   Failure? get lastFailure => _lastFailure;
   Failure? _lastFailure;

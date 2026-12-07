@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +13,7 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../models/anime_models.dart';
+import '../repositories/provider_chain_anime_repository.dart';
 import 'anime_hub_widgets.dart';
 import '../models/anime_rating_models.dart';
 import '../providers/anime_hub_social_provider.dart';
@@ -264,7 +266,9 @@ class AnimeResultTile extends StatelessWidget {
         imageUrl: anime.images.thumbnailUrl ?? anime.images.largeUrl ?? '',
         year: anime.year,
         subtitle: copy.meta(anime),
-        rating: stats != null && stats.averageScore > 0 ? (stats.averageScore * 10).round() : null,
+        rating: stats != null && stats.averageScore > 0
+            ? (stats.averageScore * 10).round()
+            : null,
         heroTag: animePosterHeroTag(anime.id),
         onTap: () => AnimeLinks.openDetails(context, anime.id),
       );
@@ -552,7 +556,9 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
     super.initState();
     _controller.addListener(_maybeAutoFill);
     widget.list.addListener(_refreshCommunityStats);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshCommunityStats());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _refreshCommunityStats(),
+    );
   }
 
   @override
@@ -608,6 +614,7 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
 
   @override
   Widget build(BuildContext context) {
+    final providerStatus = context.watch<ValueNotifier<AnimeProviderStatus>>();
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.metrics.pixels >
@@ -628,6 +635,28 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
                 offline: list.state == LoadingState.offline,
               ),
             ),
+          SliverToBoxAdapter(
+            child: ValueListenableBuilder<AnimeProviderStatus>(
+              valueListenable: providerStatus,
+              builder: (context, status, _) {
+                if (status != AnimeProviderStatus.secondary) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Text(
+                    AnimeCopy.of(context).backupProviderBanner,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             // A custom item builder means a row-shaped card, which cannot live

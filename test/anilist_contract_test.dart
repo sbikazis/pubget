@@ -1,0 +1,102 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/features/anime/data/anime_http_client.dart';
+import 'package:pubget/features/anime/repositories/anilist_anime_repository.dart';
+
+final class _QueueHttpClient implements AnimeHttpClient {
+  _QueueHttpClient(this.bodies);
+
+  final List<String> bodies;
+  final List<Map<String, Object?>> payloads = <Map<String, Object?>>[];
+
+  @override
+  Future<AnimeHttpResponse> post(
+    Uri uri, {
+    Object? body,
+    Duration? timeout,
+    AnimeRequestPriority priority = AnimeRequestPriority.catalog,
+  }) async {
+    payloads.add(Map<String, Object?>.from(body as Map<String, Object?>));
+    final index = payloads.length - 1;
+    return AnimeHttpResponse(
+      statusCode: 200,
+      body: bodies[index < bodies.length ? index : bodies.length - 1],
+    );
+  }
+
+  @override
+  Future<AnimeHttpResponse> get(
+    Uri uri, {
+    Duration? timeout,
+    AnimeRequestPriority priority = AnimeRequestPriority.catalog,
+  }) async => throw UnimplementedError();
+
+  String get query => payloads.first['query'] as String;
+}
+
+void main() {
+  test(
+    'summaries resolve both canonical id spaces with the full manifest',
+    () async {
+      final http = _QueueHttpClient(<String>[
+        '{"data":{"Page":{"media":[]}}}',
+        '{"data":{"Page":{"media":[{"id":987,"title":{"romaji":"Native only"}}]}}}',
+      ]);
+      final repository = AniListAnimeRepository(http: http);
+
+      final result = await repository.getAnimeSummaries(<String>['987']);
+
+      expect(result.valueOrNull?.single.id, '987');
+      expect(http.payloads, hasLength(2));
+      expect(http.payloads.first['query'], contains('idMal_in'));
+      expect(http.payloads.last['query'], contains('id_in'));
+      for (final payload in http.payloads) {
+        final query = payload['query'] as String;
+        expect(query, contains('productionCompanies'));
+        expect(query, contains('relations'));
+        expect(query, contains('isAdult'));
+      }
+    },
+  );
+
+  test('a malformed summary payload becomes MalformedDataError', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"media":"not-a-list"}}}',
+      '{"data":{"Page":{"media":[]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getAnimeSummaries(<String>['987']);
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
+  test('characters query requests animeography and maps it', () async {
+    final http = _QueueHttpClient(<String>[
+      '''
+{"data":{"Media":{"characters":{"nodes":[{"id":42,"name":{"full":"Luffy"},"media":{"nodes":[{"id":30013,"idMal":30013,"type":"ANIME","title":{"romaji":"One Piece"},"coverImage":{"large":"https://example.test/cover.jpg"}}]}}]}}}}''',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getCharacters('30013');
+
+    expect(result.valueOrNull?.single.animeography.single.id, '30013');
+    expect(http.query, contains('media(page: 1, perPage: 20'));
+  });
+
+  test('details falls through to the native id after a MAL miss', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Media":null}}',
+      '{"data":{"Media":{"id":987,"title":{"romaji":"Native only"}}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getAnimeDetails('987');
+
+    expect(result.valueOrNull?.id, '987');
+    expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 987});
+    expect(http.payloads.last['variables'], <String, Object?>{'_id': 987});
+  });
+}

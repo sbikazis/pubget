@@ -178,42 +178,28 @@ isAdult''';
         index,
         (index + size).clamp(0, idsList.length),
       );
-      final query =
-          '''
-query Summaries(\$_ids: [Int]) {
-  Page(perPage: ${chunk.length}) {
-    media(idMal_in: \$_ids, type: ANIME) {
-      id
-      idMal
-      title { romaji english native }
-      format
-      status
-      season
-      seasonYear
-      averageScore
-      popularity
-      episodes
-      genres
-      coverImage { extraLarge large medium }
-      bannerImage
-      trailer { site id }
-    }
-  }
-}''';
-      final result = await _graphQl(query, <String, dynamic>{'ids': chunk});
-      result.fold(
-        onSuccess: (json) {
-          try {
-            final media = _map(_map(json['data'])?['Page'])?['media'];
-            collected.addAll(
-              mapAniListAnimeList(media as List<Object?>? ?? const <Object?>[]),
-            );
-          } on Object catch (error) {
-            firstFailure.add(NetworkError('$error'));
-          }
-        },
-        onFailure: (failure) => firstFailure.add(failure),
+      // Canonical ids are MAL ids whenever the provider supplies one, but
+      // §4.3 permits an AniList native id as the fallback. A single `idMal_in`
+      // lookup can never resolve those titles, so ask both id spaces and let
+      // the mapper apply the canonical rule to every returned node.
+      await _collectSummaries(
+        chunk,
+        argument: 'idMal_in',
+        collected: collected,
+        firstFailure: firstFailure,
       );
+      final unresolved = <int>[
+        for (final id in chunk)
+          if (!collected.any((anime) => anime.id == '$id')) id,
+      ];
+      if (unresolved.isNotEmpty) {
+        await _collectSummaries(
+          unresolved,
+          argument: 'id_in',
+          collected: collected,
+          firstFailure: firstFailure,
+        );
+      }
     }
     if (collected.isEmpty && firstFailure.isNotEmpty) {
       return FailureResult<List<Anime>>(firstFailure.first);
@@ -241,16 +227,25 @@ query Characters(\$_id: Int, \$_idMal: Int) {
         voiceActors(sort: [RELEVANCE]) {
           nodes { id name { full } language image { medium } }
         }
+        media(page: 1, perPage: 20, sort: [FAVOURITES_DESC]) {
+          nodes {
+            id
+            idMal
+            type
+            title { romaji english native }
+            coverImage { large medium }
+          }
+        }
       }
     }
   }
 }''';
-    final payload = await _graphQl(query, _idVariables(normalized));
+    final payload = await _mediaPayload(query, normalized);
     return payload.fold(
-      onSuccess: (json) {
+      onSuccess: (media) {
         try {
           final characters = mapAniListCharacters(
-            _nodesOf(_map(_map(json['data'])?['Media'])?['characters']),
+            _nodesOf(_map(media)?['characters']),
           );
           return Success<List<AnimeCharacter>>(
             List<AnimeCharacter>.unmodifiable(characters),
@@ -284,11 +279,11 @@ query Staff(\$_id: Int, \$_idMal: Int) {
     }
   }
 }''';
-    final payload = await _graphQl(query, _idVariables(normalized));
+    final payload = await _mediaPayload(query, normalized);
     return payload.fold(
-      onSuccess: (json) {
+      onSuccess: (media) {
         try {
-          final connection = _map(_map(json['data'])?['Media'])?['staff'];
+          final connection = _map(media)?['staff'];
           final edges = connection?['edges'] as List? ?? const <Object?>[];
           return Success<List<AnimeStaff>>(
             List<AnimeStaff>.unmodifiable(mapAniListStaff(edges)),
@@ -540,6 +535,41 @@ query MediaPage(\$search: String, \$page: Int, \$perPage: Int, \$season: MediaSe
     );
   }
 
+  /// Requests one batch of summaries in the selected id space. The mapper
+  /// consumes the full media manifest (§12); a narrower projection silently
+  /// drops synopsis, studios, dates, relations and age rating.
+  Future<void> _collectSummaries(
+    List<int> ids, {
+    required String argument,
+    required List<Anime> collected,
+    required List<Failure> firstFailure,
+  }) async {
+    final query =
+        '''
+query Summaries(\$_ids: [Int]) {
+  Page(perPage: ${ids.length}) {
+    media($argument: \$_ids, type: ANIME) {
+$mediaFields
+    }
+  }
+}''';
+    final result = await _graphQl(query, <String, dynamic>{'ids': ids});
+    result.fold(
+      onSuccess: (json) {
+        try {
+          final media = _map(_map(json['data'])?['Page'])?['media'];
+          collected.addAll(
+            mapAniListAnimeList(media as List<Object?>? ?? const <Object?>[]),
+          );
+        } on Object catch (error) {
+          // A decode/mapper defect is malformed data, not a lost connection.
+          firstFailure.add(animeFailureFromError(error));
+        }
+      },
+      onFailure: (failure) => firstFailure.add(failure),
+    );
+  }
+
   Future<Result<Anime>> _object(String id) async {
     final query =
         '''
@@ -548,33 +578,74 @@ query Media(\$_id: Int, \$_idMal: Int) {
     $mediaFields
   }
 }''';
-    return (await _graphQl(query, _idVariables(id))).fold(
-      onSuccess: (json) {
-        try {
-          final map = _map(_map(json['data'])?['Media']);
-          final item = map == null ? null : mapAniListAnime(map);
-          if (item == null) {
-            return const FailureResult(
-              NotFoundError('This anime could not be found.'),
-            );
+    for (final variables in _idVariableOptions(id)) {
+      final result = await _graphQl(query, variables);
+      final decoded = result.fold<Result<Anime?>>(
+        onSuccess: (json) {
+          try {
+            final map = _map(_map(json['data'])?['Media']);
+            if (map == null) {
+              return const Success<Anime?>(null);
+            }
+            return Success<Anime?>(mapAniListAnime(map));
+          } on Object catch (error) {
+            return FailureResult<Anime?>(animeFailureFromError(error));
           }
-          return Success<Anime>(item);
-        } on Object catch (error) {
-          return animeHttpFailure<Anime>(error);
-        }
-      },
-      onFailure: FailureResult<Anime>.new,
-    );
+        },
+        onFailure: FailureResult<Anime?>.new,
+      );
+      final failure = decoded.failureOrNull;
+      if (failure != null) {
+        // Only a genuine miss may fall through to the other id space.
+        if (failure is NotFoundError) continue;
+        return FailureResult<Anime>(failure);
+      }
+      final anime = decoded.valueOrNull;
+      if (anime != null) return Success<Anime>(anime);
+    }
+    return const FailureResult(NotFoundError('This anime could not be found.'));
   }
 
-  /// Resolves a canonical (MyAnimeList) id through AniList's `idMal`
-  /// argument. Non-numeric ids cannot exist for anime, and sending a null
-  /// `_id` is an invalid GraphQL variable, so anything non-numeric resolves
-  /// to no argument at all (the query then returns null -> NotFound) rather
-  /// than the former `{'_id': null}` shape.
+  /// Canonical ids are usually MAL ids, but an AniList-native id is legal when
+  /// the answering provider had no `idMal` (§4.3). Try the MAL space first,
+  /// then the native space, without ever sending both at once: AniList's
+  /// `Media(id:, idMal:)` arguments are conjunctive, so supplying both would
+  /// exclude every title whose two ids differ.
+  List<Map<String, Object?>> _idVariableOptions(String id) {
+    final numeric = int.tryParse(id.trim());
+    if (numeric == null) return const <Map<String, Object?>>[];
+    return <Map<String, Object?>>[
+      <String, Object?>{'_idMal': numeric},
+      <String, Object?>{'_id': numeric},
+    ];
+  }
+
+  /// Same id-space fallback for the MAL-single-map call sites: the canonical
+  /// id normally resolves through `idMal`, and the native id is only tried
+  /// when that lookup finds nothing.
   Map<String, Object?> _idVariables(String id) {
     final numeric = int.tryParse(id.trim());
     return <String, Object?>{'_idMal': ?numeric};
+  }
+
+  Future<Result<Map<String, dynamic>?>> _mediaPayload(
+    String query,
+    String id,
+  ) async {
+    for (final variables in _idVariableOptions(id)) {
+      final result = await _graphQl(query, variables);
+      final decoded = result.fold<Result<Map<String, dynamic>?>>(
+        onSuccess: (json) => Success(_map(_map(json['data'])?['Media'])),
+        onFailure: FailureResult<Map<String, dynamic>?>.new,
+      );
+      final media = decoded.valueOrNull;
+      if (media != null) return Success<Map<String, dynamic>?>(media);
+      final failure = decoded.failureOrNull;
+      if (failure != null && failure is! NotFoundError) {
+        return FailureResult<Map<String, dynamic>?>(failure);
+      }
+    }
+    return const Success<Map<String, dynamic>?>(null);
   }
 
   Map<String, Object?> _searchFilters(AnimeSearchFilter filter) {
@@ -592,8 +663,12 @@ query Media(\$_id: Int, \$_idMal: Int) {
       if (filter.genreId != null && filter.genreId!.isNotEmpty)
         'genre_in': <String>[filter.genreId!],
       'studioId': ?studioId,
-      'averageScore_greater': ?(minScore == null ? null : (minScore * 10).round()),
-      'averageScore_lesser': ?(maxScore == null ? null : (maxScore * 10).round()),
+      'averageScore_greater': ?(minScore == null
+          ? null
+          : (minScore * 10).round()),
+      'averageScore_lesser': ?(maxScore == null
+          ? null
+          : (maxScore * 10).round()),
     };
   }
 

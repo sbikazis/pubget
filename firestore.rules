@@ -676,6 +676,9 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
       match /animeHubRate/{id} { allow read, write: if false; }
+      // The cooldown timestamp is server-authored; a client that can write it
+      // would erase its own rate limit.
+      match /animeListRate/{id} { allow read, write: if false; }
     }
 
     match /storeCatalog/{itemId} {
@@ -690,10 +693,10 @@ service cloud.firestore {
         allow write: if false;
         match /reports/{reportId} {
           allow read: if isAdmin() || isModerator();
-          allow create: if signedIn() &&
-            request.auth.uid == request.resource.data.reporterId &&
-            reportId == request.auth.uid;
-          allow update, delete: if false;
+          // reportAnimeReview is the only writer: it also increments
+          // reportsCount, flags the review and opens a moderation case.
+          // A direct client write would skip all three side effects.
+          allow write: if false;
         }
       }
     }

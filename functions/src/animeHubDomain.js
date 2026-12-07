@@ -520,6 +520,12 @@ function createAnimeHubDomain({ db, FieldValue, HttpsError }) {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    // The discussion counter is server-authored so home/discovery sections
+    // can read it without a client-side write path (contract §21).
+    await db.collection("character_stats").doc(characterId).set(
+      { discussionCount: FieldValue.increment(1) },
+      { merge: true },
+    );
     return { id: ref.id, characterId, userId, username, text };
   }
 
@@ -549,6 +555,10 @@ function createAnimeHubDomain({ db, FieldValue, HttpsError }) {
       );
     }
     await ref.delete();
+    await db.collection("character_stats").doc(characterId).set(
+      { discussionCount: FieldValue.increment(-1) },
+      { merge: true },
+    );
     return { ok: true };
   }
 
