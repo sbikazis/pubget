@@ -1605,6 +1605,14 @@ test("anime hub aggregates are readable but never client-writable", async () => 
   await assertFails(db("alice").doc("users/alice/animeHubRate/write").set({
     lastAt: new Date(),
   }));
+  await assertFails(db("alice").doc("users/alice/animeListRate/entry").set({
+    lastAt: Date.now(),
+  }));
+  await assertFails(db("alice").doc("anime_stats/16498/reviews/alice/reports/alice").set({
+    reporterId: "alice",
+    reason: "spam",
+    createdAt: new Date(),
+  }));
 });
 
 test("a client cannot forge the score distribution or the five-state breakdown", async () => {

@@ -183,6 +183,9 @@ class PubgetApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repositories = _createRepositories();
+    // Contract §6: one notifier shared by the provider chain and the UI so a
+    // fallback to AniList is visible instead of silently changing catalogs.
+    final animeProviderStatus = ValueNotifier(AnimeProviderStatus.primary);
 
     return provider.MultiProvider(
       providers: [
@@ -221,12 +224,16 @@ class PubgetApp extends StatelessWidget {
         ),
         provider.Provider<PrivateChatRepository>.value(value: repositories.$12),
         provider.Provider<EventRepository>.value(value: repositories.$13),
+        provider.Provider<ValueNotifier<AnimeProviderStatus>>.value(
+          value: animeProviderStatus,
+        ),
         provider.Provider<AnimeRepository>(
           create: (context) {
             final network = context.read<NetworkService>();
             // Contract §3: Jikan primary, AniList fallback, in-memory TTL,
             // durable Firestore cache as the outermost tier.
             final chain = ProviderChainAnimeRepository(
+              status: animeProviderStatus,
               providers: <AnimeRepository>[
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
@@ -662,9 +669,7 @@ class PubgetApp extends StatelessWidget {
         functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
         messaging: FirebaseMessaging.instance,
       ),
-      FirebaseHomeRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseHomeRepository(firestore: FirebaseFirestore.instance),
       FirebaseEditsRepository(
         firestore: FirebaseFirestore.instance,
         functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
@@ -692,9 +697,7 @@ class PubgetApp extends StatelessWidget {
         firestore: FirebaseFirestore.instance,
         functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
-      FirebaseAchievementRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseAchievementRepository(firestore: FirebaseFirestore.instance),
     );
   }
 }

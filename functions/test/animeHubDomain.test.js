@@ -11,7 +11,10 @@ class TestHttpsError extends Error {
   }
 }
 
-const FieldValue = { serverTimestamp: () => ({ _ts: true }) };
+const FieldValue = {
+  serverTimestamp: () => ({ _ts: true }),
+  increment: (by) => ({ _increment: by }),
+};
 
 const fullCriteria = {
   story: 8,
@@ -341,6 +344,7 @@ test("character discussion posts are authored by the caller", async () => {
   const stored = db.store.get(`character_discussions/luffy/posts/${result.id}`);
   assert.equal(stored.text, "Future pirate king.");
   assert.equal(stored.userId, "alice");
+  assert.equal(db.store.get("character_stats/luffy").discussionCount._increment, 1);
 });
 
 test("character discussion rejects empty, banned, and unauthenticated posts", async () => {

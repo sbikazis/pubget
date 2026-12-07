@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
@@ -8,9 +9,9 @@ import 'package:pubget/features/anime/repositories/provider_chain_anime_reposito
 import 'anime_test_support.dart';
 
 void main() {
-  final page = AnimePage(items: <Anime>[
-    const Anime(id: '1', title: 'A'),
-  ]);
+  final page = AnimePage(
+    items: <Anime>[const Anime(id: '1', title: 'A')],
+  );
 
   test('uses the primary provider on success', () async {
     final primary = FakeAnimeRepository(page: page);
@@ -23,10 +24,23 @@ void main() {
     expect(chain.status.value, AnimeProviderStatus.primary);
   });
 
-  test('falls back to the secondary provider on a transient failure', () async {
-    final primary = FakeAnimeRepository(
-      failure: const TimeoutError(),
+  test('an injected status notifier is shared with the UI layer', () async {
+    final shared = ValueNotifier(AnimeProviderStatus.primary);
+    addTearDown(shared.dispose);
+    final chain = ProviderChainAnimeRepository(
+      providers: <AnimeRepository>[
+        FakeAnimeRepository(failure: const TimeoutError()),
+        FakeAnimeRepository(page: page),
+      ],
+      status: shared,
     );
+    await chain.getPopular();
+    expect(shared.value, AnimeProviderStatus.secondary);
+    expect(chain.status, same(shared));
+  });
+
+  test('falls back to the secondary provider on a transient failure', () async {
+    final primary = FakeAnimeRepository(failure: const TimeoutError());
     final secondary = FakeAnimeRepository(page: page);
     final chain = ProviderChainAnimeRepository(
       providers: <AnimeRepository>[primary, secondary],
@@ -38,35 +52,35 @@ void main() {
     expect(chain.lastFailure, isA<TimeoutError>());
   });
 
-  test('does not contact the secondary provider on a permanent failure',
-      () async {
-    final primary = FakeAnimeRepository(
-      detailsFailure: const NotFoundError(),
-    );
-    final secondary = FakeAnimeRepository(details: const Anime(id: '9', title: 'B'));
-    final chain = ProviderChainAnimeRepository(
-      providers: <AnimeRepository>[primary, secondary],
-    );
-    final result = await chain.getAnimeDetails('404-anime');
-    expect(result, isA<FailureResult<dynamic>>());
-    expect((result as FailureResult).failure, isA<NotFoundError>());
-    expect(chain.status.value, AnimeProviderStatus.primary);
-    expect(secondary.detailsCalls, 0);
-  });
+  test(
+    'does not contact the secondary provider on a permanent failure',
+    () async {
+      final primary = FakeAnimeRepository(
+        detailsFailure: const NotFoundError(),
+      );
+      final secondary = FakeAnimeRepository(
+        details: const Anime(id: '9', title: 'B'),
+      );
+      final chain = ProviderChainAnimeRepository(
+        providers: <AnimeRepository>[primary, secondary],
+      );
+      final result = await chain.getAnimeDetails('404-anime');
+      expect(result, isA<FailureResult<dynamic>>());
+      expect((result as FailureResult).failure, isA<NotFoundError>());
+      expect(chain.status.value, AnimeProviderStatus.primary);
+      expect(secondary.detailsCalls, 0);
+    },
+  );
 
   test('recovers to primary once it starts succeeding again', () async {
     var calls = 0;
-    final primary = _FlakyRepository(
-      () {
-        calls += 1;
-        return calls == 1
-            ? const FailureResult<AnimePage>(UnavailableError())
-            : Success(page);
-      },
-    );
-    final secondary = FakeAnimeRepository(
-      failure: const UnavailableError(),
-    );
+    final primary = _FlakyRepository(() {
+      calls += 1;
+      return calls == 1
+          ? const FailureResult<AnimePage>(UnavailableError())
+          : Success(page);
+    });
+    final secondary = FakeAnimeRepository(failure: const UnavailableError());
     final chain = ProviderChainAnimeRepository(
       providers: <AnimeRepository>[primary, secondary],
     );
@@ -100,8 +114,7 @@ final class _FlakyRepository implements AnimeRepository {
     int page = 1,
     int limit = 20,
     AnimeSearchFilter? filter,
-  }) =>
-      _missing();
+  }) => _missing();
 
   @override
   Future<Result<Anime>> getAnimeDetails(String id) => _missing();
@@ -130,8 +143,7 @@ final class _FlakyRepository implements AnimeRepository {
   Future<Result<List<Anime>>> getAnimeSummaries(
     List<String> ids, {
     int chunkSize = 100,
-  }) =>
-      _missing();
+  }) => _missing();
 
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) =>
@@ -152,8 +164,7 @@ final class _FlakyRepository implements AnimeRepository {
     String genreId, {
     int page = 1,
     int limit = 20,
-  }) =>
-      _missing();
+  }) => _missing();
 
   @override
   Future<Result<List<AnimeStudio>>> getStudios({int limit = 25}) => _missing();
@@ -163,8 +174,7 @@ final class _FlakyRepository implements AnimeRepository {
     String studioId, {
     int page = 1,
     int limit = 20,
-  }) =>
-      _missing();
+  }) => _missing();
 
   @override
   Future<Result<List<AnimeSeasonYear>>> getAvailableSeasons() => _missing();
@@ -175,6 +185,5 @@ final class _FlakyRepository implements AnimeRepository {
     required AnimeSeason season,
     int page = 1,
     int limit = 20,
-  }) =>
-      _missing();
+  }) => _missing();
 }

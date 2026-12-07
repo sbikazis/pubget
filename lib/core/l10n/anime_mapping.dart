@@ -681,6 +681,10 @@ final class AppTranslationMapping {
   String get studiosLabel => pick('Studios', 'الاستوديو');
   String get producersLabel => pick('Producers', 'الإنتاج');
   String get sourceLabel => pick('Source', 'المصدر');
+  String get backupProviderBanner => pick(
+    'Showing titles from the backup catalog while the main source recovers.',
+    'عرض عناوين من الكتالوج الاحتياطي حتى يعود المصدر الرئيسي.',
+  );
   String get typeLabel => pick('Type', 'النوع');
   String get genreLabel => pick('Genre', 'التصنيف');
   String get statusLabel => pick('Status', 'الحالة');

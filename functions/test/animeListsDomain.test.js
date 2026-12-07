@@ -65,9 +65,10 @@ function pathOf(ref) {
   return ref.path || `users/unknown/anime_lists/${ref.id}`;
 }
 
-function domain() {
+function domain({ now } = {}) {
   const db = createFakeDb();
   let autoId = 0;
+  let clock = 0;
   db.collection = (basePath) => {
     function wrapCollection(path) {
       return {
@@ -117,7 +118,15 @@ function domain() {
   };
   return {
     db,
-    lists: createAnimeListsDomain({ db, FieldValue, HttpsError: TestHttpsError }),
+    lists: createAnimeListsDomain({
+      db,
+      FieldValue,
+      HttpsError: TestHttpsError,
+      // Most tests perform several writes in one scenario; advance the
+      // server clock past the cooldown between them. Cooldown-specific tests
+      // inject their own clock.
+      now: now ?? (() => ++clock * 10000),
+    }),
   };
 }
 
@@ -141,6 +150,30 @@ test("anime list entries are upserted once per anime and reject forged ratings",
       data: { animeId: "21", status: "watching", rating: 99 },
     }),
     (error) => error.code === "invalid-argument",
+  );
+});
+
+test("list writes are cooldown limited on the server clock", async () => {
+  let time = 1000;
+  const { lists } = domain({ now: () => time });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "16498", status: "watching" },
+  });
+  await assert.rejects(
+    lists.removeAnimeListEntry({
+      auth: { uid: "alice" },
+      data: { animeId: "16498" },
+    }),
+    (error) => error.code === "resource-exhausted",
+  );
+  time += 3001;
+  assert.deepEqual(
+    await lists.removeAnimeListEntry({
+      auth: { uid: "alice" },
+      data: { animeId: "16498" },
+    }),
+    { ok: true },
   );
 });
 
