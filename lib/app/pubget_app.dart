@@ -224,7 +224,7 @@ class PubgetApp extends StatelessWidget {
         ),
         provider.Provider<PrivateChatRepository>.value(value: repositories.$12),
         provider.Provider<EventRepository>.value(value: repositories.$13),
-        provider.Provider<ValueNotifier<AnimeProviderStatus>>.value(
+        provider.ChangeNotifierProvider<ValueNotifier<AnimeProviderStatus>>.value(
           value: animeProviderStatus,
         ),
         provider.Provider<AnimeRepository>(

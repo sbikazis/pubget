@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,7 @@ import 'package:pubget/core/theme/app_theme.dart';
 import 'package:pubget/core/widgets/pubget_design_system.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/repositories/provider_chain_anime_repository.dart';
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
@@ -319,6 +321,9 @@ Widget _harness({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<NetworkService>.value(value: network),
+      ChangeNotifierProvider<ValueNotifier<AnimeProviderStatus>>.value(
+        value: ValueNotifier(AnimeProviderStatus.primary),
+      ),
       ChangeNotifierProvider<AnimeHubProvider>.value(value: hub),
       ChangeNotifierProvider<AnimeHubCatalogProvider>.value(
         value: hubCatalogs,
