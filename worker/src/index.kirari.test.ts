@@ -14,6 +14,18 @@ function base64Url(value: Uint8Array | string): string {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+function base64(value: Uint8Array): string {
+  let binary = "";
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+async function privateKeyPem(pair: CryptoKeyPair): Promise<string> {
+  const exported = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const chunks = base64(exported).match(/.{1,64}/g) ?? [];
+  return `-----BEGIN PRIVATE KEY-----\n${chunks.join("\n")}\n-----END PRIVATE KEY-----\n`;
+}
+
 function mockBucket() {
   const objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
   const puts: string[] = [];
@@ -97,6 +109,7 @@ function mockBucket() {
 describe("Kirari R2 multipart routes", () => {
   let token: string;
   let keyPair: CryptoKeyPair;
+  let serviceKey: string;
   let jwk: JsonWebKey & { kid?: string };
   let bucket: ReturnType<typeof mockBucket>;
   let env: Env;
@@ -110,6 +123,7 @@ describe("Kirari R2 multipart routes", () => {
     );
     jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey) as JsonWebKey & { kid?: string };
     jwk.kid = "kirari-route-key";
+    serviceKey = await privateKeyPem(keyPair);
   });
 
   beforeEach(async () => {
@@ -135,6 +149,11 @@ describe("Kirari R2 multipart routes", () => {
     token = `${input}.${base64Url(signature)}`;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "https://oauth2.googleapis.com/token") {
+        return new Response(JSON.stringify({
+          access_token: "service-token", expires_in: 3600, token_type: "Bearer",
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
       if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
         return new Response(JSON.stringify({ keys: [jwk] }), {
           status: 200,
@@ -157,7 +176,7 @@ describe("Kirari R2 multipart routes", () => {
       KIRARI_R2_SERVICE_ACCOUNT_EMAIL: "runner@developer.gserviceaccount.com",
       KIRARI_R2_SERVICE_AUDIENCE: ORIGIN,
       FIRESTORE_SERVICE_ACCOUNT_EMAIL: "runner@developer.gserviceaccount.com",
-      FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: "unused",
+      FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: serviceKey,
     } as unknown as Env;
   });
 
@@ -255,5 +274,25 @@ describe("Kirari R2 multipart routes", () => {
     const playback = await worker.fetch(new Request(payload.url), env);
     expect(playback.status).toBe(200);
     expect(new Uint8Array(await playback.arrayBuffer())).toEqual(MP4);
+  });
+
+  it("resolves published media for guests without a Firebase token", async () => {
+    bucket.objects.set(SOURCE_KEY, { bytes: MP4, contentType: "video/mp4" });
+    reelFields = {
+      creatorId: { stringValue: "test-user" },
+      status: { stringValue: "published" },
+      moderationStatus: { stringValue: "approved" },
+      renditions: { mapValue: { fields: {
+        "540": { mapValue: { fields: { path: { stringValue: SOURCE_KEY } } } },
+      } } },
+    };
+
+    const resolved = await worker.fetch(
+      new Request(`${ORIGIN}/kirari/resolve?key=${encodeURIComponent(SOURCE_KEY)}`),
+      env,
+    );
+    expect(resolved.status).toBe(200);
+    const payload = await resolved.json() as { url: string };
+    expect(payload.url).toContain("/kirari/asset?");
   });
 });

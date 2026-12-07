@@ -453,6 +453,14 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     String kind, {
     int? index,
   }) async {
+    if (context.read<AuthProvider>().currentUser == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).signInRequired)),
+        );
+      }
+      return;
+    }
     KirariReel? previous;
     var actionKind = kind;
     if (index != null && index >= 0 && index < _items.length) {

@@ -1736,6 +1736,14 @@ test("Kirari seen markers are server-only", async () => {
 });
 
 test("Kirari exposes only approved public reels and approved audio metadata", async () => {
+  const guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(guest.doc("kirari/reel-public").get());
+  await assertFails(guest.doc("kirari/reel-review").get());
+  await assertSucceeds(guest.doc("kirari/reel-public/comments/comment-public").get());
+  await assertSucceeds(guest.doc("kirariAudio/track-approved").get());
+  await assertFails(guest.doc("kirariAudio/track-pending").get());
+  await assertFails(guest.doc("kirari/reel-public").update({ likesCount: 999 }));
+
   await assertSucceeds(db("bob").doc("kirari/reel-public").get());
   await assertFails(db("bob").doc("kirari/reel-review").get());
   await assertSucceeds(db("alice").doc("kirari/reel-review").get());

@@ -9,6 +9,18 @@ import '../../../core/media/legacy_media_resolver.dart';
 import '../../../core/media/media_storage_provider.dart';
 import 'r2_kirari_source_uploader.dart';
 
+/// Kept in sync with the Worker's public callable allowlist. Guests can read
+/// published Kirari content but never call write or private-read routes.
+const Set<String> _publicKirariReads = <String>{
+  'getKirariFeed',
+  'getKirariHashtagFeed',
+  'getKirariReel',
+  'getKirariReelsByAudio',
+  'getKirariCreatorReels',
+  'getKirariAudioLibrary',
+  'getKirariComments',
+};
+
 class KirariReel {
   const KirariReel({
     required this.id,
@@ -558,9 +570,11 @@ class FirebaseKirariRepository implements KirariRepository {
     ImagePicker? picker,
     http.Client? httpClient,
     String? workerUrl,
+    Future<String?> Function()? idTokenProvider,
   }) : _legacyResolver = legacyResolver ?? legacyMediaResolver,
        _picker = picker ?? ImagePicker(),
        _httpClient = httpClient ?? http.Client(),
+       _idTokenProvider = idTokenProvider,
        _workerUrl = (workerUrl ?? resolveMediaBackendConfig().workerUrl)
            .replaceAll(RegExp(r'/+$'), '');
 
@@ -569,6 +583,7 @@ class FirebaseKirariRepository implements KirariRepository {
   final LegacyMediaResolver _legacyResolver;
   final ImagePicker _picker;
   final http.Client _httpClient;
+  final Future<String?> Function()? _idTokenProvider;
   final String _workerUrl;
   late final R2KirariSourceUploader _sourceUploader = R2KirariSourceUploader(
     workerUrl: _workerUrl,
@@ -577,14 +592,32 @@ class FirebaseKirariRepository implements KirariRepository {
   );
   final Map<String, _SignedUrl> _resolvedUrlCache = <String, _SignedUrl>{};
 
+  Future<String?> _tokenOrNull() async {
+    final token = await (_idTokenProvider ?? () async {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return null;
+      return user.getIdToken();
+    })();
+    return token == null || token.isEmpty ? null : token;
+  }
+
   Future<String> _getIdToken() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw StateError('Sign in before using Kirari media.');
-    final token = await user.getIdToken();
-    if (token == null || token.isEmpty) {
-      throw StateError('Unable to refresh the Firebase sign-in token.');
+    final token = await _tokenOrNull();
+    if (token == null) {
+      throw StateError('Sign in before using Kirari media.');
     }
     return token;
+  }
+
+  Future<Map<String, String>> _authHeaders([
+    Map<String, String> extra = const <String, String>{},
+    bool includeToken = true,
+  ]) async {
+    final token = includeToken ? await _tokenOrNull() : null;
+    return <String, String>{
+      if (token != null) 'Authorization': 'Bearer $token',
+      ...extra,
+    };
   }
 
   /// R2 playback links are short-lived bearer URLs. Cache them only until
@@ -600,9 +633,7 @@ class FirebaseKirariRepository implements KirariRepository {
     ).replace(queryParameters: <String, String>{'key': storagePath});
     final response = await _httpClient.get(
       uri,
-      headers: <String, String>{
-        'Authorization': 'Bearer ${await _getIdToken()}',
-      },
+      headers: await _authHeaders(),
     );
     if (response.statusCode != 200) {
       throw HttpException(
@@ -646,12 +677,16 @@ class FirebaseKirariRepository implements KirariRepository {
     Map<String, dynamic> data,
   ) async {
     final uri = Uri.parse('$_workerUrl/callables/$name');
+    final isPublicRead = _publicKirariReads.contains(name);
+    final headers = await _authHeaders(const <String, String>{
+      'Content-Type': 'application/json',
+    }, !isPublicRead);
+    if (!isPublicRead && !headers.containsKey('Authorization')) {
+      throw StateError('Sign in before using this Kirari action.');
+    }
     final response = await _httpClient.post(
       uri,
-      headers: <String, String>{
-        'Authorization': 'Bearer ${await _getIdToken()}',
-        'Content-Type': 'application/json',
-      },
+      headers: headers,
       body: jsonEncode(data),
     );
     Map<dynamic, dynamic> body;

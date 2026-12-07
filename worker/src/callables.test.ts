@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
-import { CallableError, CALLABLE_ROUTES, createCallableHandler } from "./callables";
+import {
+  CallableError, CALLABLE_ROUTES, createCallableHandler, PUBLIC_CALLABLE_ROUTES,
+} from "./callables";
 import { FirestoreWriteError } from "./firestoreGateway";
+import kirariDomainModule from "../../functions/src/kirariDomain.js";
 
 const ORIGIN = "https://pubget-media.pubget.workers.dev";
 const env = {
@@ -215,6 +218,46 @@ describe("authenticated callable bridge", () => {
     expect(startUpload).toHaveBeenCalledWith({
       auth: { uid: "alice", token: {} }, data: { caption: "Opening edit" },
     });
+  });
+
+  test("allows only public Kirari reads without a Firebase token", async () => {
+    const getFeed = vi.fn(async () => ({ items: [] }));
+    const startUpload = vi.fn(async () => ({ reelId: "reel-1" }));
+    const verifyToken = vi.fn(async () => ({ uid: "alice" }));
+    const handler = createCallableHandler({
+      verifyToken,
+      createDb: async () => ({}),
+      createDomains: () => ({ kirari: { getFeed, startUpload } }),
+    });
+
+    const guest = await handler(
+      request("/callables/getKirariFeed", { type: "forYou" }, ""), env,
+    );
+    expect(guest?.status).toBe(200);
+    expect(await guest?.json()).toEqual({ items: [] });
+    expect(getFeed).toHaveBeenCalledWith({
+      auth: { uid: "", token: {} },
+      data: { type: "forYou" },
+    });
+    expect(verifyToken).not.toHaveBeenCalled();
+
+    const privateWrite = await handler(
+      request("/callables/startKirariUpload", {}, ""), env,
+    );
+    expect(privateWrite?.status).toBe(401);
+    expect(startUpload).not.toHaveBeenCalled();
+  });
+
+  test("Worker public route allowlist matches the Kirari domain public reads", () => {
+    const publicMethods = new Set<string>(kirariDomainModule.KIRARI_PUBLIC_READS);
+    const publicRoutes = new Set(
+      Object.entries(CALLABLE_ROUTES)
+        .filter(([, method]) => method.startsWith("kirari.") &&
+          publicMethods.has(method.slice("kirari.".length)))
+        .map(([route]) => route),
+    );
+    expect([...PUBLIC_CALLABLE_ROUTES].sort()).toEqual([...publicRoutes].sort());
+    expect(PUBLIC_CALLABLE_ROUTES.has("startKirariUpload")).toBe(false);
   });
 
   test("default Worker domains expose real chat, Event, Fan Work and Kirari handlers", async () => {

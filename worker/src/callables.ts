@@ -268,6 +268,20 @@ const EDIT_ROUTES: Record<string, string> = {
 };
 
 export const CALLABLE_PATH_PREFIX = "/callables/";
+
+// Public Kirari reads are the only callable routes that may run without a
+// Firebase identity. The domain still applies publication, privacy and
+// block/mute visibility rules; writes and private reads stay authenticated.
+export const PUBLIC_CALLABLE_ROUTES = new Set([
+  "getKirariFeed",
+  "getKirariHashtagFeed",
+  "getKirariReel",
+  "getKirariReelsByAudio",
+  "getKirariCreatorReels",
+  "getKirariAudioLibrary",
+  "getKirariComments",
+]);
+
 export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(GROUP_CHAT_ROUTES).map(([route, method]) => [route, `groupChat.${method}`]),
@@ -613,17 +627,21 @@ export function createCallableHandler(dependencies: CallableDependencies = {}) {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
     const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!token) {
-      return json({ error: "Authentication required.", code: "unauthenticated" }, 401);
-    }
     let identity: VerifiedIdentity | null;
-    try {
-      identity = await verifyToken(token, env.FIREBASE_PROJECT_ID);
-    } catch {
-      return json({ error: "Authentication could not be verified." }, 503);
-    }
-    if (!identity?.uid) {
-      return json({ error: "Authentication required.", code: "unauthenticated" }, 401);
+    if (!token) {
+      if (!PUBLIC_CALLABLE_ROUTES.has(name)) {
+        return json({ error: "Authentication required.", code: "unauthenticated" }, 401);
+      }
+      identity = { uid: "", token: {} };
+    } else {
+      try {
+        identity = await verifyToken(token, env.FIREBASE_PROJECT_ID);
+      } catch {
+        return json({ error: "Authentication could not be verified." }, 503);
+      }
+      if (!identity?.uid) {
+        return json({ error: "Authentication required.", code: "unauthenticated" }, 401);
+      }
     }
 
     let payload: Record<string, unknown> = {};

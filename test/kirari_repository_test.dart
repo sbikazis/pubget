@@ -1,5 +1,26 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:pubget/core/media/legacy_media_resolver.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
+
+class _RecordingClient extends http.BaseClient {
+  _RecordingClient(this.body);
+
+  final String body;
+  http.BaseRequest? lastRequest;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    lastRequest = request;
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode(body)),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+  }
+}
 
 void main() {
   group('Kirari data contracts', () {
@@ -67,6 +88,39 @@ void main() {
       expect(page.hasMore, isTrue);
       expect(page.nextCursor?['afterId'], 'reel-8');
       expect(page.nextCursor?['afterScore'], 77.5);
+    });
+
+    test('guest public reads omit credentials and never request a token', () async {
+      final client = _RecordingClient('{"items":[]}');
+      final repository = FirebaseKirariRepository(
+        legacyResolver: LegacyMediaResolver(
+          call: (data) async => throw StateError('legacy resolver must not be used'),
+        ),
+        httpClient: client,
+        workerUrl: 'https://worker.test',
+        idTokenProvider: () async => throw StateError('guest must not request a token'),
+      );
+
+      final tracks = await repository.getAudioLibrary();
+      expect(tracks, isEmpty);
+      expect(client.lastRequest, isNotNull);
+      expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
+      expect(client.lastRequest!.url.path, '/callables/getKirariAudioLibrary');
+    });
+
+    test('private reads fail locally when no identity is available', () async {
+      final client = _RecordingClient('{"items":[]}');
+      final repository = FirebaseKirariRepository(
+        legacyResolver: LegacyMediaResolver(
+          call: (data) async => throw StateError('legacy resolver must not be used'),
+        ),
+        httpClient: client,
+        workerUrl: 'https://worker.test',
+        idTokenProvider: () async => null,
+      );
+
+      await expectLater(repository.getSavedReels(), throwsStateError);
+      expect(client.lastRequest, isNull);
     });
   });
 }

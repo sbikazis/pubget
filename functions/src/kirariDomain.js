@@ -23,6 +23,17 @@ const KIRARI = Object.freeze({
 
 const PINNED_COMMENT_LIMIT = 3;
 
+// Public reads are allowed without an account. Writes, private reads and
+// personalized feeds always require an authenticated viewer.
+const KIRARI_PUBLIC_READS = new Set([
+  "getFeed", "getHashtagFeed", "getReel", "getReelsByAudio",
+  "getCreatorReels", "getAudioLibrary", "getComments",
+]);
+
+const DIVERSITY_CAPS = Object.freeze({
+  creator: 2, anime: 2, character: 3, audio: 2, hashtag: 3,
+});
+
 const TERMINAL = new Set(["published", "failed", "rejected", "deleted"]);
 const TRANSITIONS = Object.freeze({
   uploading: new Set(["processing", "failed", "rejected", "deleted"]),
@@ -188,46 +199,84 @@ function rankKirari(item, profile, now = Date.now()) {
   );
 }
 
+function diversityKeys(item) {
+  return {
+    creator: item.creatorId || item.id,
+    anime: item.animeId || (item.animeIds || [])[0] || null,
+    character: (item.characterIds || [])[0] || null,
+    audio: item.audioId || null,
+    hashtag: (item.hashtags || [])[0] || null,
+  };
+}
+
 function diversifyKirari(items, limit, explorationRatio = KIRARI.explorationRatio) {
-  const pool = [...items];
-  const relevant = pool.filter((item) => item._relevant === true);
-  const explore = pool.filter((item) => item._relevant !== true);
-  const exploreCount = Math.min(limit, Math.max(0, Math.round(limit * explorationRatio)));
-  const targets = [
-    ...relevant.slice(0, Math.max(0, limit - exploreCount)),
-    ...explore.slice(0, exploreCount),
-  ];
+  if (!(limit > 0)) return [];
+  // The locked spec allows a calibrated 10-30% exploration band, not a binary
+  // on/off switch. Clamp callers into that band so a single tuning value
+  // cannot silently turn discovery into pure exploitation.
+  const ratio = clamp(explorationRatio, 0.1, 0.3);
+  const sorted = [...items].sort((a, b) =>
+    (Number(b._rank) || 0) - (Number(a._rank) || 0) ||
+    String(a.id).localeCompare(String(b.id)));
+  const relevant = sorted.filter((item) => item._relevant === true);
+  const explore = sorted.filter((item) => item._relevant !== true);
+  const exploreTarget = Math.min(limit, Math.max(1, Math.round(limit * ratio)));
+  const exploitTarget = limit - exploreTarget;
   const selected = [];
-  const creatorCounts = new Map();
-  const animeCounts = new Map();
-  const deferred = [];
-  for (const item of targets) {
-    const creator = item.creatorId || item.id;
-    const anime = item.animeId || (item.animeIds || [])[0] || null;
-    if ((creatorCounts.get(creator) || 0) >= 2 ||
-        (anime && (animeCounts.get(anime) || 0) >= 2)) {
-      deferred.push(item);
-      continue;
-    }
+  const counts = new Map();
+  const selectedIds = new Set();
+
+  const canAdd = (item) => Object.entries(diversityKeys(item)).every(([dimension, value]) =>
+    !value || (counts.get(`${dimension}:${value}`) || 0) < DIVERSITY_CAPS[dimension]);
+  const add = (item) => {
     selected.push(item);
-    creatorCounts.set(creator, (creatorCounts.get(creator) || 0) + 1);
-    if (anime) animeCounts.set(anime, (animeCounts.get(anime) || 0) + 1);
-    if (selected.length >= limit) break;
-  }
-  if (selected.length < limit) {
-    for (const item of [...deferred, ...pool]) {
-      if (selected.some((entry) => entry.id === item.id)) continue;
-      const creator = item.creatorId || item.id;
-      const anime = item.animeId || (item.animeIds || [])[0] || null;
-      if ((creatorCounts.get(creator) || 0) >= 2 ||
-          (anime && (animeCounts.get(anime) || 0) >= 2)) continue;
-      selected.push(item);
-      creatorCounts.set(creator, (creatorCounts.get(creator) || 0) + 1);
-      if (anime) animeCounts.set(anime, (animeCounts.get(anime) || 0) + 1);
-      if (selected.length >= limit) break;
+    selectedIds.add(item.id);
+    for (const [dimension, value] of Object.entries(diversityKeys(item))) {
+      if (!value) continue;
+      const key = `${dimension}:${value}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
     }
+  };
+  const fill = (pool, target) => {
+    let added = 0;
+    for (const item of pool) {
+      if (added >= target || selected.length >= limit) break;
+      if (selectedIds.has(item.id) || !canAdd(item)) continue;
+      add(item);
+      added += 1;
+    }
+  };
+
+  fill(relevant, exploitTarget);
+  fill(explore, exploreTarget);
+  // Backfill only with candidates that still respect every diversity cap.
+  // Dropping a cap here is what previously allowed long runs from one anime
+  // or creator when a pool was thin.
+  for (const item of sorted) {
+    if (selected.length >= limit) break;
+    if (selectedIds.has(item.id) || !canAdd(item)) continue;
+    add(item);
   }
   return selected;
+}
+
+function trendingScore(item, now = Date.now()) {
+  const base = clamp(Number(item.velocityScore) || 0, 0, 1000000000);
+  const updated = typeof item.velocityUpdatedAt?.toMillis === "function"
+    ? item.velocityUpdatedAt.toMillis()
+    : Number(item.velocityUpdatedAt) || 0;
+  const ageHours = updated > 0 ? Math.max(0, (now - updated) / 3600000) : 0;
+  // 24-hour half-life: absolute lifetime engagement can no longer keep an old
+  // reel on Trending forever.
+  const decay = Math.pow(0.5, ageHours / 24);
+  const views = Math.max(0, Number(item.qualifiedViewsCount) || 0);
+  const completions = Math.max(0, Number(item.completionCount) || 0);
+  const negatives = Math.max(0, Number(item.negativeFeedbackCount) || 0);
+  const quality = clamp(
+    0.6 + 0.4 * (completions / Math.max(5, views)) - 0.5 * (negatives / Math.max(5, views)),
+    0.2, 1,
+  );
+  return base * decay * quality;
 }
 function shouldCountEarlySkip({
   viewerId, uid, qualified, skipCounted, creditedSeconds,
@@ -268,6 +317,15 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
     if (!request.auth || !request.auth.uid) fail("unauthenticated", "Sign in to continue.");
     return request.auth.uid;
   }
+  function optionalAuth(request) {
+    return request?.auth?.uid || null;
+  }
+  function velocityPatch(amount) {
+    return {
+      velocityScore: FieldValue.increment(amount),
+      velocityUpdatedAt: FieldValue.serverTimestamp(),
+    };
+  }
   function inputString(value, max, field) {
     try {
       return cleanString(value, max, field);
@@ -286,6 +344,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
 
   async function attachViewerState(items, uid) {
     const creatorProfiles = new Map();
+    const noAction = { exists: false };
     return Promise.all(items.map(async (item) => {
       const itemRef = reels().doc(item.id);
       const creatorId = item.creatorId;
@@ -296,23 +355,25 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
             profilePromise = db.collection("public_profiles")
               .doc(creatorId).get().catch(() => null);
           } catch (_) {
-            // Lightweight test doubles and unavailable profile projections
-            // must not break an otherwise valid published video feed.
+            // Lightweight test doubles may omit the projection collection.
           }
         }
         creatorProfiles.set(creatorId, profilePromise);
       }
-      const noAction = { exists: false };
+      // Guests have no private action documents. Never fabricate a sign-in by
+      // reading a uid-less action path.
       let likedPromise = Promise.resolve(noAction);
       let savedPromise = Promise.resolve(noAction);
-      try {
-        likedPromise = itemRef.collection("actions")
-          .doc(uid + "_like").get().catch(() => noAction);
-        savedPromise = itemRef.collection("actions")
-          .doc(uid + "_save").get().catch(() => noAction);
-      } catch (_) {
-        // If a lightweight data adapter omits subcollection reads, return the
-        // public reel without viewer flags rather than failing the whole feed.
+      if (uid) {
+        try {
+          likedPromise = itemRef.collection("actions")
+            .doc(uid + "_like").get().catch(() => noAction);
+          savedPromise = itemRef.collection("actions")
+            .doc(uid + "_save").get().catch(() => noAction);
+        } catch (_) {
+          // A lightweight adapter may omit subcollections; public content
+          // still renders without viewer flags.
+        }
       }
       const [liked, saved, creator] = await Promise.all([
         likedPromise,
@@ -337,7 +398,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
   }
 
   async function isBlockedPair(uid, otherUid) {
-    if (!otherUid || uid === otherUid) return false;
+    if (!uid || !otherUid || uid === otherUid) return false;
     const [userA, userB] = [uid, otherUid].sort();
     const refs = [
       db.collection("friendships").doc(userA.length + ":" + userA + userB.length + ":" + userB),
@@ -350,6 +411,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
   }
 
   async function excludedCreatorIds(uid) {
+    if (!uid) return new Set();
     // Privacy filters are security decisions, not optional personalization.
     // If any source is unavailable, reject the request rather than return an
     // unfiltered feed.
@@ -547,6 +609,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
         moderationStatus,
         rankingScore: 20,
         velocityScore: 0,
+        velocityUpdatedAt: FieldValue.serverTimestamp(),
         durationSeconds,
         sourceBytes: size,
         renditions: {
@@ -851,7 +914,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
         [counter]: FieldValue.increment(amount),
         [`counters.${counter.replace("Count", "").toLowerCase()}`]: FieldValue.increment(amount),
         rankingScore: FieldValue.increment(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2),
-        velocityScore: FieldValue.increment(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2),
+        ...velocityPatch(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2),
       });
     });
     if (kind === "report") {
@@ -901,7 +964,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
         commentsCount: FieldValue.increment(1),
         "counters.comments": FieldValue.increment(1),
         rankingScore: FieldValue.increment(3),
-        velocityScore: FieldValue.increment(3),
+        ...velocityPatch(3),
       });
       tx.set(rateRef, { lastCommentAt: FieldValue.serverTimestamp() }, { merge: true });
     });
@@ -1025,7 +1088,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
             });
             tx.update(previousRef, {
               earlySkipCount: FieldValue.increment(1),
-              velocityScore: FieldValue.increment(-0.25),
+              ...velocityPatch(-0.25),
             });
           }
         }
@@ -1121,7 +1184,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
             viewsCount: FieldValue.increment(1),
             "counters.qualifiedViews": FieldValue.increment(1),
             "counters.views": FieldValue.increment(1),
-            velocityScore: FieldValue.increment(1),
+            ...velocityPatch(1),
           } : {}),
           totalQualifiedWatchSeconds: FieldValue.increment(creditedDelta),
         });
@@ -1130,14 +1193,14 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
         tx.update(ref, {
           completionCount: FieldValue.increment(1),
           "counters.completions": FieldValue.increment(1),
-          velocityScore: FieldValue.increment(2),
+          ...velocityPatch(2),
         });
       }
       if (replayed) {
         tx.update(ref, {
           replayCount: FieldValue.increment(1),
           "counters.replays": FieldValue.increment(1),
-          velocityScore: FieldValue.increment(1),
+          ...velocityPatch(1),
         });
       }
       if (qualified || completed) {
@@ -1262,14 +1325,31 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
   }
 
   async function getCreatorReels(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const creatorId = inputId(request.data?.creatorId || uid, "creatorId");
+    if (!creatorId) fail("invalid-argument", "Creator id is required.");
     if (creatorId !== uid) {
       const profile = await db.collection("public_profiles").doc(creatorId).get();
       if (!profile.exists || profile.data()?.sectionPrivacy?.works === false) {
         fail("permission-denied", "This creator's works are private.");
       }
       if (await isBlockedPair(uid, creatorId)) fail("not-found", "Creator not found.");
+      // A creator profile visit is a server-observed interest signal. Record
+      // it at most once per day per creator so feed ranking can use it
+      // without trusting a client-supplied score.
+      if (uid) {
+        try {
+          const interestRef = db.collection("users").doc(uid)
+            .collection("kirariInterests").doc(`creator:${creatorId}`);
+          const interest = await interestRef.get();
+          const last = interest.data()?.createdAt?.toMillis?.() || 0;
+          if (Date.now() - last >= 24 * 60 * 60 * 1000) {
+            await interestRef.set({ createdAt: FieldValue.serverTimestamp() }, { merge: true });
+          }
+        } catch (_) {
+          // Personalization is best-effort; it must never hide public works.
+        }
+      }
     }
     const limit = Math.round(clamp(request.data?.limit || 20, 1, 40));
     const snap = await reels().where("creatorId", "==", creatorId)
@@ -1285,7 +1365,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
   }
 
   async function getAudioLibrary(request) {
-    auth(request);
+    optionalAuth(request);
     const limit = Math.round(clamp(request.data?.limit || 30, 1, 50));
     const snap = await db.collection("kirariAudio")
       .where("status", "==", "approved")
@@ -1570,7 +1650,7 @@ async function getSavedReels(request) {
   }
 
   async function getReel(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const reelId = inputId(request.data?.reelId, "reelId");
     const snap = await reelRef(reelId).get();
     if (!snap.exists) fail("not-found", "Kirari video not found.");
@@ -1586,7 +1666,7 @@ async function getSavedReels(request) {
   }
 
   async function getReelsByAudio(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const audioId = inputId(request.data?.audioId, "audioId");
     const limit = Math.round(clamp(request.data?.limit || 24, 1, 50));
     const snap = await reels().where("status", "==", "published")
@@ -1600,7 +1680,7 @@ async function getSavedReels(request) {
   }
 
   async function getComments(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
     const limit = Math.round(clamp(request.data?.limit || 30, 1, 50));
     const ref = reelRef(reelId);
@@ -1639,11 +1719,13 @@ async function getSavedReels(request) {
     const items = await Promise.all(
       [...projectedPinned, ...docs.filter((doc) => !pinnedIds.has(doc.id))]
         .map(async (doc) => {
-          const like = await doc.ref.collection("likes").doc(uid).get();
+          const like = uid
+            ? await doc.ref.collection("likes").doc(uid).get()
+            : null;
           return {
             id: doc.id,
             ...doc.data(),
-            viewerLiked: like.exists,
+            viewerLiked: like?.exists === true,
           };
         }),
     );
@@ -1666,7 +1748,7 @@ async function getSavedReels(request) {
   }
 
   async function getHashtagFeed(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const hashtag = inputString(request.data?.hashtag, 40, "hashtag").replace(/^#/, "").toLowerCase();
     if (!hashtag) fail("invalid-argument", "Hashtag is required.");
     const limit = Math.round(clamp(request.data?.limit || KIRARI.feedPageSize, 1, 12));
@@ -1685,7 +1767,7 @@ async function getSavedReels(request) {
   }
 
   async function getFeed(request) {
-    const uid = auth(request);
+    const uid = optionalAuth(request);
     const type = request.data?.type || "forYou";
     if (!["forYou", "following", "trending"].includes(type)) {
       fail("invalid-argument", "Unknown Kirari feed.");
@@ -1693,9 +1775,14 @@ async function getSavedReels(request) {
     const limit = Math.round(clamp(request.data?.limit || KIRARI.feedPageSize, 1, 12));
     const cursorValue = request.data?.scanAfterId || request.data?.afterId || null;
     const cursorId = cursorValue ? inputId(cursorValue, "scanAfterId") : null;
-    const userRef = db.collection("users").doc(uid);
+    // Following is a relationship feed; guests get the public discovery feeds.
+    if (type === "following" && !uid) {
+      return { items: [], hasMore: false, nextCursor: null };
+    }
+    const emptySnapshot = { exists: false, docs: [], data: () => ({}) };
+    const userRef = uid ? db.collection("users").doc(uid) : null;
     const [profileSnap, blockedByA, blockedByB, blockedByLegacy, interests, follows, muted, notInterested] =
-      await Promise.all([
+      uid ? await Promise.all([
         userRef.get(),
         db.collection("friendships").where("userA", "==", uid).limit(1000).get(),
         db.collection("friendships").where("userB", "==", uid).limit(1000).get(),
@@ -1704,7 +1791,7 @@ async function getSavedReels(request) {
         db.collection("respects").where("fromUserId", "==", uid).limit(1000).get(),
         userRef.collection("kirariMutedCreators").limit(1000).get(),
         userRef.collection("kirariNotInterested").limit(1000).get(),
-      ]);
+      ]) : Array(8).fill(emptySnapshot);
 
     // Never silently truncate a privacy or relationship source: doing so can
     // expose blocked/muted creators or omit followed creators from the feed.
@@ -1819,6 +1906,13 @@ async function getSavedReels(request) {
       ...(interests.docs || []).map((doc) => doc.id),
       ...(Array.isArray(profile.favoriteAnimeIds) ? profile.favoriteAnimeIds.slice(0, 500) : []),
     ])];
+    // Profile visits are recorded server-side as `creator:<uid>` interest
+    // markers. They influence relevance without turning a visit into a
+    // Follow relationship.
+    const visitedCreatorIds = interestIds
+      .filter((id) => id.startsWith("creator:"))
+      .map((id) => id.slice("creator:".length));
+    const contentInterestIds = interestIds.filter((id) => !id.startsWith("creator:"));
 
     // Scan the indexed candidate stream in bounded chunks. Privacy, mute,
     // not-interested and following filters are applied before a page is
@@ -1835,7 +1929,10 @@ async function getSavedReels(request) {
     }
 
     const now = Date.now();
-    const profileData = { interests: interestIds, creatorIds: [...creatorIds] };
+    const profileData = {
+      interests: contentInterestIds,
+      creatorIds: [...creatorIds, ...visitedCreatorIds],
+    };
     const accepted = [];
     let scanAfterId = cursorId || null;
     let exhausted = false;
@@ -1858,7 +1955,7 @@ async function getSavedReels(request) {
           item.creatorId !== uid &&
           (type !== "following" || creatorIds.has(item.creatorId)));
       const seenIds = new Set();
-      if (type === "forYou" && candidates.length) {
+      if (type === "forYou" && uid && candidates.length) {
         const seenSnaps = await Promise.all(candidates.map(({ item }) =>
           userRef.collection("kirariSeen").doc(item.id).get()));
         for (const seen of seenSnaps) if (seen.exists) seenIds.add(seen.id);
@@ -1880,7 +1977,8 @@ async function getSavedReels(request) {
               ...(item.hashtags || []), ...(item.animeIds || []),
               ...(item.characterIds || []), item.animeId, item.audioId,
             ].filter(Boolean);
-            const relevant = interestIds.length > 0 && tags.some((tag) => interestIds.includes(tag));
+            const relevant = contentInterestIds.length > 0 &&
+              tags.some((tag) => contentInterestIds.includes(tag));
             accepted.push({
               ...item, _relevant: relevant, _rank: rankKirari(item, profileData, now),
             });
@@ -1888,7 +1986,7 @@ async function getSavedReels(request) {
             accepted.push({
               ...item,
               _rank: type === "trending"
-                ? clamp(item.velocityScore, 0, 1000000000)
+                ? trendingScore(item, now)
                 : clamp(item.rankingScore, 0, 100),
             });
           }
@@ -1945,7 +2043,8 @@ async function getSavedReels(request) {
 }
 
 module.exports = {
-  KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings,
+  KIRARI, KIRARI_PUBLIC_READS, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings,
   normalizeEntityIds, normalizeMentions, normalizeCatalogMetadata, rankKirari,
-  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari, createKirariDomain,
+  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
+  trendingScore, createKirariDomain,
 };

@@ -9,12 +9,15 @@
 - Canonical `/audio/:id` pages include Kirari reuse attribution and videos using that track.
 - Canonical `/hashtag/:tag` pages include Kirari videos.
 - Feed and detail surfaces link to creator profiles, audio pages and shareable reel URLs.
+- Public reels, comments, audio metadata, hashtag pages and the For You/Trending feeds are readable by guests. Interactions, Following, saved reels, uploads and analytics still require a Firebase account.
 
 ## Editor and processing
 
 The Flutter editor stores trim start/end, speed (0.5×–2×), one of five color looks, optional text overlay (80 characters maximum), cover timestamp, caption, hashtags and an optional licensed audio track. The server revalidates editor settings and renders 360p, 540p and 720p vertical MP4 renditions with FFmpeg. It generates the cover frame server-side.
 
 When a track is selected, the server mixes it with source audio (source at 25%, selected track at 85%) when the source contains audio; otherwise the selected track becomes the output audio. Speed changes are applied to both audio streams. The selected track's title, artist, license, attribution and source creator are copied into the published reel's `audioAttribution` field.
+
+**Deployment caveat:** the full FFmpeg pipeline is registered in `functions/index.js`. The deployed Worker currently sets `sourceFallback: true` because the Firebase project has been on the Spark plan; that path publishes the original object as a single 540p rendition and refuses edits that require rendering. It is a deliberate degraded availability path, **not** proof that the locked 360/540/720 rendering contract is live. Production acceptance requires a runtime capable of running `kirariPipeline` (Blaze/Cloud Run or an equivalent Worker-side renderer) and a verified publish from that path.
 
 ## Curated audio catalog
 
@@ -33,7 +36,7 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 - Upload idempotency keys are format-validated. Canceling an upload releases its active lock, idempotency key and quota slot.
 - Duplicate storage-finalize processing is guarded by a ten-minute processing lease.
 - Comments are rate-limited to one every two seconds per account.
-- Interactions and counters are server-authoritative. A playback session is bound to the authenticated viewer; heartbeat credit is capped by elapsed server time. A qualified view requires at least three seconds; completion is recorded at 95%.
+- Interactions and counters are server-authoritative. Guests can watch but cannot earn playback credit or write counters; a playback session is bound to the authenticated viewer, heartbeat credit is capped by elapsed server time. A qualified view requires at least three seconds; completion is recorded at 95%.
 - A user can mute creators or mark videos not interested. Blocked creators, muted creators and negative-feedback videos are excluded from For You.
 - Three unique reports queue a reel or comment for review. Admin-only `getKirariModerationQueue` and `reviewKirariContent` support approve/reject decisions. Storage playback is gated on approved publication.
 
@@ -41,13 +44,11 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 
 ## Playback and upload recovery
 
-- Feed playback measures a small HTTP byte-range sample, chooses 360p/540p/720p using measured throughput, and caches the estimate for five minutes.
+- Feed playback measures a small HTTP byte-range sample, chooses 360p/540p/720p using measured throughput, and caches the estimate for five minutes. The chosen source must be a published rendition; the Worker signs short-lived URLs without exposing the R2 bucket.
 - At most one next-video controller is prefetched; it is disposed when the active item changes.
-- Upload source files are copied into application support storage. The app persists the local path, idempotency key, reel/storage session and editor settings before and during upload.
-- Android stores Firebase Storage's resumable session URI and a source-file fingerprint in private app preferences. On retry after process death, the Firebase Storage SDK receives the saved session URI and resumes the server-managed transfer.
-- iOS persists the resumable session URL and source fingerprint in SharedPreferences. On every retry it queries Firebase Storage's committed byte range and sends only the remaining chunks.
-- Both paths retain the same reel ID, idempotency key and object path. A completed object is detected before uploading again, so a crash between transfer completion and callable finalization does not duplicate the media transfer.
-- A changed/missing source file or an expired server session cannot safely continue the old transfer; the client starts a new resumable session. This is foreground-resumable recovery, not an OS-managed background transfer while the app is terminated.
+- Source bytes are uploaded to R2 through authenticated Worker multipart endpoints. The client persists the upload ID, confirmed part numbers/ETags, local source fingerprint, reel ID, idempotency key and editor settings. After process death it resumes from the first unconfirmed part.
+- A `HEAD /kirari/multipart/:reelId` check detects an already-completed object so a crash between transfer completion and callable finalization does not duplicate the media transfer.
+- A changed/missing source file or an expired multipart upload cannot safely continue; the client aborts and starts a fresh session for the same reel ID and object path. This is foreground-resumable recovery, not an OS-managed background transfer while the app is terminated.
 
 ## Server-managed moderation and audio operations
 
