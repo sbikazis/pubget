@@ -63,6 +63,7 @@ jobs:
           attempts=5
           delay=20
           log_file="$(mktemp)"
+          all_log="$(mktemp)"
           for i in $(seq 1 "$attempts"); do
             echo "Firebase functions deploy attempt ${i}/${attempts}..."
             if firebase deploy --only functions --force --debug --token "$FIREBASE_TOKEN" >"$log_file" 2>&1; then
@@ -71,18 +72,19 @@ jobs:
               status=$?
             fi
             cat "$log_file"
+            cat "$log_file" >> "$all_log"
             if [ "$status" -eq 0 ]; then
               echo "Deploy succeeded on attempt ${i}."
               exit 0
             fi
             if [ "$i" -eq "$attempts" ]; then
               # Surface the actual CLI error in a public check annotation.
-              # Raw job logs require repo sign-in, which makes anonymous CI
-              # diagnosis impossible; annotations are readable via the API.
-              sanitized="$(tail -n 60 "$log_file" \
-                | sed -e "s/${FIREBASE_TOKEN}/***/g" -e 's/%/%25/g' -e 's/\r//g' \
-                | tr '\n' ' ' | cut -c1-3000)"
-              echo "::error::Firebase functions deploy failed after ${attempts} attempts (exit ${status}). Last output: ${sanitized}"
+              # Raw job logs require repo sign-in, so anonymous CI diagnosis
+              # is impossible. Node is used instead of sed because the token
+              # can contain sed metacharacters, which would abort this
+              # command substitution under `set -e` before the annotation is
+              # emitted. GitHub masks secret values in annotations.
+              node -e 'const fs=require("fs"); const raw=fs.readFileSync(process.argv[1],"utf8").split("\n").slice(-80).join(" ").replace(/\r/g,"").replace(/%/g,"%25").slice(0,3000); process.stdout.write("::error::Firebase functions deploy failed after "+process.argv[2]+" attempts (exit "+process.argv[3]+"). Last output: "+raw+"\n")' "$all_log" "$attempts" "$status" || true
               echo "Deploy failed after ${attempts} attempts (last exit ${status})."
               exit "$status"
             fi
