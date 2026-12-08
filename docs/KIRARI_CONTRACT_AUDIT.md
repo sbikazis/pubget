@@ -61,7 +61,7 @@ Local gates executed on this branch:
 
 - `functions`: `node --check src/kirariDomain.js`, `node --check src/kirariPipeline.js` — pass.
 - `functions`: `node --test test/kirariDomain.test.js` — 42/42 pass.
-- `functions`: `npm test` full unit suite — CI-authoritative on this branch.
+- `functions`: `npm test` full unit suite — 698/698 pass.
 - Flutter: `flutter test` across the Kirari repository, social state, video cache, analytics, pinned comments and R2 uploader suites — 22/22 pass.
 - Flutter: targeted `flutter analyze lib/features/kirari test/kirari_repository_test.dart` — no errors or warnings; 7 pre-existing info-level lints only.
 - Worker: `npx vitest@3.2.4 run worker/src/...` could not collect tests on this Windows workstation, including the untouched baseline `worker/src/index.test.ts`. CI remains authoritative for the Worker gate.

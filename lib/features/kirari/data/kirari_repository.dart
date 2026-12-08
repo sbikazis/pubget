@@ -905,17 +905,13 @@ class FirebaseKirariRepository implements KirariRepository {
       payload['evidenceUrl'] = evidenceUrl;
     }
     final result = await _call('submitKirariAppeal', payload);
-    return result is Map
-        ? Map<String, dynamic>.from(result)
-        : <String, dynamic>{'status': 'pending'};
+    return Map<String, dynamic>.from(result);
   }
 
   @override
   Future<Map<String, dynamic>> getKirariAppealStatus(String reelId) async {
     final result = await _call('getKirariAppealStatus', {'reelId': reelId});
-    return result is Map
-        ? Map<String, dynamic>.from(result)
-        : <String, dynamic>{'status': 'none'};
+    return Map<String, dynamic>.from(result);
   }
 
   @override
