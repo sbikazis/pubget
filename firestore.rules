@@ -1385,15 +1385,13 @@ service cloud.firestore {
     // server-authoritative; clients can only read published content (or their
     // own drafts) and their own private interaction/session records.
     match /kirari/{reelId} {
-      allow read: if signedIn() &&
-        (resource.data.creatorId == request.auth.uid ||
-         (resource.data.status == 'published' &&
-          resource.data.moderationStatus == 'approved'));
+      allow read: if (resource.data.status == 'published' &&
+          resource.data.moderationStatus == 'approved') ||
+        (signedIn() && resource.data.creatorId == request.auth.uid);
       allow create, update, delete: if false;
 
       match /comments/{commentId} {
-        allow read: if signedIn() &&
-          resource.data.status == 'published' &&
+        allow read: if resource.data.status == 'published' &&
           get(/databases/$(database)/documents/kirari/$(reelId)).data.status == 'published' &&
           get(/databases/$(database)/documents/kirari/$(reelId)).data.moderationStatus == 'approved';
         allow create, update, delete: if false;
@@ -1421,7 +1419,7 @@ service cloud.firestore {
       }
     }
     match /kirariAudio/{audioId} {
-      allow read: if signedIn() && resource.data.status == 'approved' && resource.data.allowReuse == true;
+      allow read: if resource.data.status == 'approved' && resource.data.allowReuse == true;
       allow create, update, delete: if false;
     }
 

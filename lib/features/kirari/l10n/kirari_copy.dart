@@ -110,6 +110,7 @@ final class KirariCopy {
     'هذا الريل غير متاح',
   );
   String get actionError => _strings.pick('Could not save that action. Please retry.', 'تعذّر حفظ هذا الإجراء. حاول مجددًا.');
+  String get signInRequired => _strings.pick('Sign in to interact with Reels.', 'سجّل الدخول للتفاعل مع الريلز.');
   String get uploadError => _strings.pick(
     'Upload failed. Check your connection and retry.',
     'فشل رفع الفيديو. تحقق من الاتصال وحاول مجددًا.',

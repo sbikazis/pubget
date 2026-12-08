@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
   KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings, rankKirari,
-  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari, createKirariDomain,
+  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
+  trendingScore, createKirariDomain,
 } = require("../src/kirariDomain");
 
 class TestHttpsError extends Error {
@@ -81,7 +82,7 @@ test("Kirari ranking is bounded and reacts to relevance and negative feedback", 
   assert.ok(relevant >= 0 && relevant <= 100);
 });
 
-test("all Kirari callables reject unauthenticated requests before touching Firestore", async () => {
+test("private Kirari callables reject unauthenticated requests before touching Firestore", async () => {
   const domain = createKirariDomain({
     db: { collection() { throw new Error("database must not be touched"); } },
     FieldValue: {},
@@ -95,25 +96,26 @@ test("all Kirari callables reject unauthenticated requests before touching Fires
     ["cancelUpload", { reelId: "r1" }],
     ["deleteReel", { reelId: "r1" }],
     ["setCreatorMute", { creatorId: "bob" }],
-    ["getHashtagFeed", { hashtag: "anime" }],
-    ["getAudioLibrary", {}],
-    ["getComments", { reelId: "r1" }],
-    ["getReelsByAudio", { audioId: "a1" }],
-    ["getCreatorReels", { creatorId: "bob" }],
     ["getCreatorAnalytics", {}],
-    ["getReel", { reelId: "r1" }],
+    ["getSavedReels", {}],
     ["action", { reelId: "r1", kind: "like" }],
     ["addComment", { reelId: "r1", text: "hi" }],
     ["commentAction", { reelId: "r1", commentId: "c1", kind: "like" }],
     ["startPlayback", { reelId: "r1" }],
     ["recordPlayback", { reelId: "r1", sessionId: "s1", eventId: "e1" }],
-    ["getFeed", {}],
   ]) {
     await assert.rejects(
       domain[name]({ data }),
       (error) => error.code === "unauthenticated",
     );
   }
+});
+
+test("public Kirari reads are explicitly allowlisted for guests", () => {
+  assert.deepEqual([...require("../src/kirariDomain").KIRARI_PUBLIC_READS].sort(), [
+    "getAudioLibrary", "getComments", "getCreatorReels", "getFeed",
+    "getHashtagFeed", "getReel", "getReelsByAudio",
+  ]);
 });
 
 test("editor settings are bounded and unsafe filter values fall back to original", () => {
@@ -1370,4 +1372,104 @@ test("free-plan source fallback refuses edits that require FFmpeg", async () => 
     (error) => error.code === "failed-precondition" &&
       /original videos only/i.test(error.message),
   );
+});
+
+test("guest audio catalog reads do not require a Firebase identity", async () => {
+  const query = {
+    where: () => query,
+    orderBy: () => query,
+    limit: () => query,
+    get: async () => ({ docs: [] }),
+  };
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        if (name === "kirariAudio") return query;
+        throw new Error("guest read touched a private collection: " + name);
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const result = await domain.getAudioLibrary({ data: { limit: 5 } });
+  assert.deepEqual(result, { items: [] });
+});
+
+test("guest For You feed reads only the public reel stream", async () => {
+  const reelQuery = {
+    where: () => reelQuery,
+    orderBy: () => reelQuery,
+    startAfter: () => reelQuery,
+    limit: () => reelQuery,
+    get: async () => ({ docs: [] }),
+  };
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        if (name === "kirari") return reelQuery;
+        throw new Error("guest feed touched a private collection: " + name);
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const page = await domain.getFeed({ data: { type: "forYou" } });
+  assert.deepEqual(page, { items: [], hasMore: false, nextCursor: null });
+});
+
+test("Trending uses decayed server velocity and quality rather than lifetime totals", () => {
+  const now = Date.now();
+  const base = {
+    velocityScore: 100,
+    qualifiedViewsCount: 20,
+    completionCount: 15,
+    negativeFeedbackCount: 0,
+  };
+  const recent = trendingScore({
+    ...base, velocityUpdatedAt: { toMillis: () => now - 60 * 60 * 1000 },
+  }, now);
+  const stale = trendingScore({
+    ...base, velocityUpdatedAt: { toMillis: () => now - 72 * 60 * 60 * 1000 },
+  }, now);
+  const reported = trendingScore({
+    ...base,
+    velocityUpdatedAt: { toMillis: () => now - 60 * 60 * 1000 },
+    negativeFeedbackCount: 60,
+  }, now);
+  assert.ok(recent > stale, "recent engagement should outrank the same lifetime total");
+  assert.ok(recent > reported, "negative feedback should reduce Trending rank");
+  assert.ok(recent > 0 && stale >= 0);
+});
+
+test("For You diversity caps character, audio and hashtag runs as well as creator and anime", () => {
+  const favourites = Array.from({ length: 12 }, (_, index) => ({
+    id: "f" + index,
+    creatorId: "same-creator",
+    animeId: "same-anime",
+    characterIds: ["same-character"],
+    audioId: "same-audio",
+    hashtags: ["same-tag"],
+    _rank: 100 - index,
+    _relevant: true,
+  }));
+  const explorers = Array.from({ length: 4 }, (_, index) => ({
+    id: "e" + index,
+    creatorId: "explorer-" + index,
+    animeId: "new-anime-" + index,
+    characterIds: ["new-character-" + index],
+    audioId: "new-audio-" + index,
+    hashtags: ["new-tag-" + index],
+    _rank: 50 - index,
+    _relevant: false,
+  }));
+  const page = diversifyKirari([...favourites, ...explorers], 8, 0.2);
+  assert.equal(page.length, 6, "a narrow pool should shrink rather than break a diversity cap");
+  assert.ok(page.filter((item) => item._relevant === false).length >= 2);
+  assert.ok(page.filter((item) => item.creatorId === "same-creator").length <= 2);
+  assert.ok(page.filter((item) => item.animeId === "same-anime").length <= 2);
+  assert.ok(page.filter((item) => (item.characterIds || []).includes("same-character")).length <= 3);
+  assert.ok(page.filter((item) => item.audioId === "same-audio").length <= 2);
+  assert.ok(page.filter((item) => (item.hashtags || []).includes("same-tag")).length <= 3);
 });

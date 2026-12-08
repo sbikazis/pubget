@@ -1,5 +1,5 @@
 import { authenticateKirariService } from "./kirariServiceAuth.cjs";
-import { verifyFirebaseIdToken } from "./firebaseAuth";
+import { getGoogleAccessToken, verifyFirebaseIdToken } from "./firebaseAuth";
 import { handleIdentityRequest } from "./identity";
 import { handleStorageMigrationRequest, isVerifiedMigratedObject } from "./storageMigration";
 import { createAchievementCoinRewardEffectHandler } from "./achievementCoinReward";
@@ -538,14 +538,23 @@ export default {
     }
 
     // Resolve a published Kirari object to a short-lived signed playback URL.
+    // Public, published media is available to guests; the Worker uses its own
+    // least-scope Firestore identity for that check and never exposes it.
     if (url.pathname === "/kirari/resolve" && request.method === "GET") {
-      const uid = await authenticate(request, env.FIREBASE_PROJECT_ID);
-      if (!uid) return json({ error: "Authentication required." }, 401);
+      const callerToken = request.headers.get("authorization") ?? "";
+      if (callerToken) {
+        const uid = await authenticate(request, env.FIREBASE_PROJECT_ID);
+        if (!uid) return json({ error: "Authentication required." }, 401);
+      }
       const key = url.searchParams.get("key") ?? "";
       if (!validKirariServiceKey(key)) {
         return json({ error: "Invalid playback key." }, 400);
       }
-      const token = request.headers.get("authorization") ?? "";
+      const token = callerToken || `Bearer ${await getGoogleAccessToken(
+        env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
+        env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        ["https://www.googleapis.com/auth/datastore"],
+      )}`;
       const parts = key.split("/");
       let permitted = false;
       if (parts[0] === "kirari-processed" && parts.length === 4) {

@@ -395,6 +395,7 @@ function createKirariPipeline({ db, bucket }) {
         moderationStatus: decision.flagged ? "review_pending" : "approved",
         rankingScore: 20,
         velocityScore: 0,
+        velocityUpdatedAt: new Date(),
         renditions: variants,
         coverPath,
         editSettings: { ...settings, trimStartSeconds: trimStart, trimEndSeconds: trimEnd, speed, coverTimeSeconds: coverTime },
