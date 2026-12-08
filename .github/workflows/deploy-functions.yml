@@ -12,19 +12,19 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Restore the exact toolchain of the last green deploy (b4383d2):
+      # checkout/setup-node v3, Node 20, and firebase-tools 15.38.1, which was
+      # the latest published CLI on 2026-12-05 when that deploy succeeded.
+      # A "restore" that keeps v4 actions or pins an older CLI (15.30.0) is
+      # not a restoration of the known-good configuration.
+      - uses: actions/checkout@v3
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v3
         with:
-          # The last green production deploy (b4383d2) ran the CLI on Node 20.
-          # Moving the CLI to Node 22 correlated with repeated deploy failures,
-          # so keep the runtime pinned to the known-good toolchain.
           node-version: '20'
 
       - name: Install Firebase CLI
-        # Pin to the version already locked in functions/package-lock.json:
-        # a floating global CLI makes production deploys non-reproducible.
-        run: npm install -g firebase-tools@15.30.0
+        run: npm install -g firebase-tools@15.38.1
 
       - name: Install dependencies
         run: cd functions && npm ci
@@ -62,15 +62,27 @@ jobs:
           set -euo pipefail
           attempts=5
           delay=20
+          log_file="$(mktemp)"
           for i in $(seq 1 "$attempts"); do
             echo "Firebase functions deploy attempt ${i}/${attempts}..."
-            if firebase deploy --only functions --force --debug --token "$FIREBASE_TOKEN"; then
-              echo "Deploy succeeded on attempt ${i}."
-              exit 0
+            if firebase deploy --only functions --force --debug --token "$FIREBASE_TOKEN" >"$log_file" 2>&1; then
+              status=0
             else
               status=$?
             fi
+            cat "$log_file"
+            if [ "$status" -eq 0 ]; then
+              echo "Deploy succeeded on attempt ${i}."
+              exit 0
+            fi
             if [ "$i" -eq "$attempts" ]; then
+              # Surface the actual CLI error in a public check annotation.
+              # Raw job logs require repo sign-in, which makes anonymous CI
+              # diagnosis impossible; annotations are readable via the API.
+              sanitized="$(tail -n 60 "$log_file" \
+                | sed -e "s/${FIREBASE_TOKEN}/***/g" -e 's/%/%25/g' -e 's/\r//g' \
+                | tr '\n' ' ' | cut -c1-3000)"
+              echo "::error::Firebase functions deploy failed after ${attempts} attempts (exit ${status}). Last output: ${sanitized}"
               echo "Deploy failed after ${attempts} attempts (last exit ${status})."
               exit "$status"
             fi

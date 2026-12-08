@@ -488,6 +488,18 @@ exports.setKirariCreatorMute = onCall(
   { region: "us-central1" },
   kirariDomain.setCreatorMute,
 );
+exports.submitKirariAppeal = onCall(
+  { region: "us-central1" },
+  kirariDomain.submitKirariAppeal,
+);
+exports.getKirariAppealStatus = onCall(
+  { region: "us-central1" },
+  kirariDomain.getKirariAppealStatus,
+);
+exports.resolveKirariAppeal = onCall(
+  { region: "us-central1" },
+  kirariDomain.resolveKirariAppeal,
+);
 // R2 has no onObjectFinalized. A transition into `processing` is the single
 // wake-up signal, whether it came from finalizeUpload or retryProcessing.
 // The pipeline sets a lease in the same transition, so its own status writes

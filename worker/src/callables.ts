@@ -200,6 +200,9 @@ const KIRARI_ROUTES: Record<string, string> = {
   reviewKirariContent: "reviewContent",
   getKirariModerationQueue: "getModerationQueue",
   setKirariCreatorMute: "setCreatorMute",
+  submitKirariAppeal: "submitKirariAppeal",
+  getKirariAppealStatus: "getKirariAppealStatus",
+  resolveKirariAppeal: "resolveKirariAppeal",
 };
 const ANIME_HUB_ROUTES: Record<string, string> = {
   upsertAnimeRating: "upsertAnimeRating",

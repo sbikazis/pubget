@@ -19,6 +19,9 @@ const KIRARI = Object.freeze({
   playbackSessionMs: 10 * 60 * 1000,
   maxWatchEventSeconds: 10,
   explorationRatio: 0.2,
+  hashtagContextScan: 100,
+  feedScanLimit: 1000,
+  maxFeedScanLimit: 5000,
 });
 
 const PINNED_COMMENT_LIMIT = 3;
@@ -278,6 +281,61 @@ function trendingScore(item, now = Date.now()) {
   );
   return base * decay * quality;
 }
+
+// The locked state names are exposed as one canonical projection while the
+// stored document keeps the orthogonal `status` and `moderationStatus`
+// fields. This avoids a destructive data migration and still gives clients
+// a single, honest state value.
+function kirariState(reel) {
+  const status = String(reel?.status || "");
+  const moderation = String(reel?.moderationStatus || "");
+  if (status === "deleted" || moderation === "removed") return "removed";
+  if (status === "archived" || moderation === "archived") return "archived";
+  if (moderation === "restricted") return "restricted";
+  if (status === "published" && moderation === "approved") return "published";
+  if (moderation === "review_pending" || moderation === "pending") return "moderation_pending";
+  if (status === "preparing") return "ready";
+  return status || "unknown";
+}
+
+// Hashtag context is derived only from approved, published reels. Counts are
+// bounded so a large hashtag cannot turn a page request into an unbounded
+// scan; the response never claims completeness beyond the scanned window.
+function hashtagContextFromReels(items, hashtag, scanned) {
+  const tags = new Map();
+  const anime = new Map();
+  const characters = new Map();
+  const bump = (map, key, label) => {
+    if (!key) return;
+    const current = map.get(key) || { id: key, label, count: 0 };
+    current.count += 1;
+    map.set(key, current);
+  };
+  for (const item of items) {
+    for (const tag of item.hashtags || []) {
+      if (tag !== hashtag) bump(tags, tag, tag);
+    }
+    for (const entry of item.animeMetadata || []) {
+      if (entry?.id) bump(anime, entry.id, entry.title || entry.id);
+    }
+    for (const entry of item.characterMetadata || []) {
+      if (entry?.id) bump(characters, entry.id, entry.name || entry.id);
+    }
+  }
+  const top = (map) => [...map.values()]
+    .sort((a, b) => b.count - a.count || String(a.id).localeCompare(String(b.id)))
+    .slice(0, 8);
+  return {
+    hashtag,
+    reelCount: items.length,
+    scanned,
+    complete: scanned === items.length,
+    relatedHashtags: top(tags),
+    anime: top(anime),
+    characters: top(characters),
+  };
+}
+
 function shouldCountEarlySkip({
   viewerId, uid, qualified, skipCounted, creditedSeconds,
   lastHeartbeatAt, creatorId, reelStatus, now = Date.now(),
@@ -310,7 +368,10 @@ function isFeedCursorAfter(score, id, afterScore, afterId) {
   return score < afterScore || (score === afterScore && String(id).localeCompare(String(afterId)) > 0);
 }
 
-function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, sourceFallback = false }) {
+function createKirariDomain({
+  db, FieldValue, HttpsError, bucket, processVideo, sourceFallback = false,
+  feedScanLimit = KIRARI.feedScanLimit,
+}) {
   const reels = () => db.collection("kirari");
   const fail = (code, message) => { throw new HttpsError(code, message); };
   function auth(request) {
@@ -383,6 +444,7 @@ function createKirariDomain({ db, FieldValue, HttpsError, bucket, processVideo, 
       const creatorData = creator && creator.exists ? creator.data() || {} : {};
       return {
         ...item,
+        state: kirariState(item),
         viewerLiked: liked.exists === true,
         viewerSaved: saved.exists === true,
         creatorUsername: creatorData.username || creatorData.displayName || "",
@@ -1747,6 +1809,114 @@ async function getSavedReels(request) {
     return { ok: true, muted };
   }
 
+  const APPEALABLE_MODERATION = new Set(["review_pending", "removed", "restricted"]);
+  const APPEAL_REOPEN_MS = 7 * 24 * 60 * 60 * 1000;
+
+  async function submitKirariAppeal(request) {
+    const uid = auth(request);
+    const reelId = inputId(request.data?.reelId, "reelId");
+    const reason = inputString(request.data?.reason || "", 1000, "reason");
+    if (!reason) fail("invalid-argument", "An appeal reason is required.");
+    const evidenceUrl = request.data?.evidenceUrl == null
+      ? null : inputString(request.data.evidenceUrl, 500, "evidenceUrl");
+    if (evidenceUrl && !/^https:\/\/\S+$/.test(evidenceUrl)) {
+      fail("invalid-argument", "Evidence must be an https URL.");
+    }
+    const reelSnap = await reelRef(reelId).get();
+    if (!reelSnap.exists || reelSnap.data()?.creatorId !== uid) {
+      fail("not-found", "Kirari video not found.");
+    }
+    const reel = reelSnap.data();
+    if (!APPEALABLE_MODERATION.has(String(reel.moderationStatus || "")) &&
+        reel.status !== "rejected") {
+      fail("failed-precondition", "This reel is not eligible for an appeal.");
+    }
+    const ref = db.collection("kirariAppeals").doc(`${reelId}_${uid}`);
+    const snap = await ref.get();
+    if (snap.exists) {
+      const existing = snap.data();
+      if (existing.status === "pending") {
+        return { appealId: ref.id, status: "pending", reused: true };
+      }
+      const resolvedAt = existing.resolvedAt?.toMillis?.() || Number(existing.resolvedAtMs) || 0;
+      if (Date.now() - resolvedAt < APPEAL_REOPEN_MS) {
+        fail("resource-exhausted", "A resolved appeal can be reopened after seven days.");
+      }
+    }
+    await ref.set({
+      reelId, uid, reason, evidenceUrl,
+      status: "pending",
+      moderationStatusAtSubmission: reel.moderationStatus || null,
+      submittedAt: FieldValue.serverTimestamp(),
+      resolvedAt: null,
+      reviewNote: null,
+    }, { merge: true });
+    return { appealId: ref.id, status: "pending", reused: false };
+  }
+
+  async function getKirariAppealStatus(request) {
+    const uid = auth(request);
+    const reelId = inputId(request.data?.reelId, "reelId");
+    const snap = await db.collection("kirariAppeals").doc(`${reelId}_${uid}`).get();
+    if (!snap.exists) return { reelId, status: "none", reviewNote: "" };
+    const data = snap.data();
+    return {
+      reelId,
+      status: data.status || "none",
+      reviewNote: data.reviewNote || "",
+      submittedAt: data.submittedAt || null,
+      resolvedAt: data.resolvedAt || null,
+    };
+  }
+
+  async function resolveKirariAppeal(request) {
+    auth(request);
+    if (request.auth.token?.admin !== true) {
+      fail("permission-denied", "Only moderators can resolve appeals.");
+    }
+    // Appeal IDs are `<reelId>_<uid>`; Firebase UIDs can contain dots and
+    // other characters that the generic reel-ID validator rejects.
+    const appealId = inputString(request.data?.appealId, 300, "appealId");
+    if (!/^[A-Za-z0-9_.:@-]+$/.test(appealId)) {
+      fail("invalid-argument", "appealId contains unsupported characters.");
+    }
+    const decision = request.data?.decision;
+    if (decision !== "approved" && decision !== "rejected") {
+      fail("invalid-argument", "Appeal decision must be approved or rejected.");
+    }
+    const note = inputString(request.data?.note || "", 1000, "note");
+    const ref = db.collection("kirariAppeals").doc(appealId);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data()?.status !== "pending") {
+      fail("failed-precondition", "This appeal is not pending.");
+    }
+    const appeal = snap.data();
+    if (decision === "approved") {
+      const reel = reelRef(appeal.reelId);
+      const reelSnap = await reel.get();
+      if (reelSnap.exists) {
+        await reel.update({
+          moderationStatus: "approved",
+          moderationReason: FieldValue.delete(),
+          state: "published",
+        });
+      }
+    }
+    await ref.update({
+      status: decision,
+      reviewNote: note,
+      resolvedAt: FieldValue.serverTimestamp(),
+      resolvedBy: request.auth.uid,
+    });
+    await db.collection("kirariModerationQueue").doc("reel_" + appeal.reelId).set({
+      status: decision === "approved" ? "resolved" : "rejected",
+      appealId,
+      reviewedAt: FieldValue.serverTimestamp(),
+      reviewNote: note,
+    }, { merge: true });
+    return { appealId, status: decision };
+  }
+
   async function getHashtagFeed(request) {
     const uid = optionalAuth(request);
     const hashtag = inputString(request.data?.hashtag, 40, "hashtag").replace(/^#/, "").toLowerCase();
@@ -1760,9 +1930,23 @@ async function getSavedReels(request) {
     const excluded = await excludedCreatorIds(uid);
     const items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
       .filter((item) => !excluded.has(item.creatorId));
+    // Related-tag and catalog aggregates are derived from the same approved
+    // population as the feed, with an explicit bounded scan window.
+    const contextSnap = await reels()
+      .where("status", "==", "published")
+      .where("moderationStatus", "==", "approved")
+      .where("hashtags", "array-contains", hashtag)
+      .orderBy("rankingScore", "desc").orderBy("publishedAt", "desc")
+      .limit(KIRARI.hashtagContextScan).get();
+    const contextDocs = contextSnap.docs || [];
     return {
       items: await attachViewerState(items.slice(0, limit), uid),
       hasMore: items.length > limit,
+      context: hashtagContextFromReels(
+        contextDocs.map((doc) => doc.data()),
+        hashtag,
+        contextDocs.length,
+      ),
     };
   }
 
@@ -1939,7 +2123,9 @@ async function getSavedReels(request) {
     let stoppedWithMore = false;
     let scanned = 0;
     const scanPageSize = 100;
-    const maxScan = 1000;
+    // Operators may raise the bounded scan window, but never beyond the
+    // envelope the feed contract was tested against.
+    const maxScan = Math.round(clamp(feedScanLimit, KIRARI.feedScanLimit, KIRARI.maxFeedScanLimit));
 
     while (scanned < maxScan && !exhausted) {
       const requestSize = Math.min(scanPageSize, maxScan - scanned);
@@ -2039,6 +2225,9 @@ async function getSavedReels(request) {
   return {
     startUpload, finalizeUpload, retryProcessing, cancelUpload, deleteReel, action, addComment, commentAction,
     startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
+    submitKirariAppeal: submitKirariAppeal,
+    getKirariAppealStatus: getKirariAppealStatus,
+    resolveKirariAppeal: resolveKirariAppeal,
   };
 }
 
@@ -2046,5 +2235,5 @@ module.exports = {
   KIRARI, KIRARI_PUBLIC_READS, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings,
   normalizeEntityIds, normalizeMentions, normalizeCatalogMetadata, rankKirari,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
-  trendingScore, createKirariDomain,
+  trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
 };

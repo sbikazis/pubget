@@ -5,7 +5,7 @@ const test = require("node:test");
 const {
   KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings, rankKirari,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
-  trendingScore, createKirariDomain,
+  trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
 } = require("../src/kirariDomain");
 
 class TestHttpsError extends Error {
@@ -103,6 +103,9 @@ test("private Kirari callables reject unauthenticated requests before touching F
     ["commentAction", { reelId: "r1", commentId: "c1", kind: "like" }],
     ["startPlayback", { reelId: "r1" }],
     ["recordPlayback", { reelId: "r1", sessionId: "s1", eventId: "e1" }],
+    ["submitKirariAppeal", { reelId: "r1", reason: "please review" }],
+    ["getKirariAppealStatus", { reelId: "r1" }],
+    ["resolveKirariAppeal", { appealId: "a1", decision: "approved" }],
   ]) {
     await assert.rejects(
       domain[name]({ data }),
@@ -1472,4 +1475,96 @@ test("For You diversity caps character, audio and hashtag runs as well as creato
   assert.ok(page.filter((item) => (item.characterIds || []).includes("same-character")).length <= 3);
   assert.ok(page.filter((item) => item.audioId === "same-audio").length <= 2);
   assert.ok(page.filter((item) => (item.hashtags || []).includes("same-tag")).length <= 3);
+});
+
+test("canonical Kirari state projects the locked state names", () => {
+  assert.equal(kirariState({ status: "published", moderationStatus: "approved" }), "published");
+  assert.equal(kirariState({ status: "published", moderationStatus: "review_pending" }), "moderation_pending");
+  assert.equal(kirariState({ status: "published", moderationStatus: "restricted" }), "restricted");
+  assert.equal(kirariState({ status: "published", moderationStatus: "removed" }), "removed");
+  assert.equal(kirariState({ status: "preparing", moderationStatus: "pending" }), "moderation_pending");
+  assert.equal(kirariState({ status: "archived" }), "archived");
+});
+
+test("hashtag context derives related tags and catalog aggregates from approved reels only", () => {
+  const context = hashtagContextFromReels([
+    {
+      hashtags: ["one_piece", "luffy"],
+      animeMetadata: [{ id: "jikan:21", title: "One Piece" }],
+      characterMetadata: [{ id: "anilist:1", name: "Luffy" }],
+    },
+    {
+      hashtags: ["one_piece", "luffy", "zoro"],
+      animeMetadata: [{ id: "jikan:21", title: "One Piece" }],
+      characterMetadata: [{ id: "anilist:2", name: "Zoro" }],
+    },
+  ], "one_piece", 2);
+  assert.equal(context.reelCount, 2);
+  assert.equal(context.complete, true);
+  assert.deepEqual(context.relatedHashtags[0], { id: "luffy", label: "luffy", count: 2 });
+  assert.deepEqual(context.anime[0], { id: "jikan:21", label: "One Piece", count: 2 });
+  assert.equal(context.characters.length, 2);
+  const bounded = hashtagContextFromReels([{ hashtags: ["one_piece"] }], "one_piece", 100);
+  assert.equal(bounded.complete, false, "a truncated scan must not claim complete aggregates");
+});
+
+test("creator appeals are idempotent, owner-only and moderator-resolved", async () => {
+  const values = new Map([
+    ["kirari/reel-1", {
+      creatorId: "alice", status: "published", moderationStatus: "review_pending",
+    }],
+  ]);
+  const makeRef = (path) => ({
+    path,
+    id: path.split("/").pop(),
+    async get() {
+      const value = values.get(path);
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    async set(data, options) {
+      const merged = options?.merge ? { ...(values.get(path) || {}), ...data } : { ...data };
+      values.set(path, merged);
+    },
+    async update(patch) {
+      values.set(path, { ...(values.get(path) || {}), ...patch });
+    },
+  });
+  const domain = createKirariDomain({
+    db: { collection: (name) => ({ doc: (id) => makeRef(`${name}/${id}`) }) },
+    FieldValue: { serverTimestamp: () => "now", delete: () => "__delete__" },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+
+  await assert.rejects(
+    domain.submitKirariAppeal({ auth: { uid: "bob" }, data: { reelId: "reel-1", reason: "please" } }),
+    (error) => error.code === "not-found",
+  );
+  const first = await domain.submitKirariAppeal({
+    auth: { uid: "alice" }, data: { reelId: "reel-1", reason: "please review" },
+  });
+  assert.equal(first.status, "pending");
+  assert.equal(first.reused, false);
+  const second = await domain.submitKirariAppeal({
+    auth: { uid: "alice" }, data: { reelId: "reel-1", reason: "again" },
+  });
+  assert.equal(second.reused, true, "repeated appeals must not create a second case");
+
+  const status = await domain.getKirariAppealStatus({
+    auth: { uid: "alice" }, data: { reelId: "reel-1" },
+  });
+  assert.equal(status.status, "pending");
+  await assert.rejects(
+    domain.resolveKirariAppeal({
+      auth: { uid: "alice" }, data: { appealId: first.appealId, decision: "approved" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  const resolved = await domain.resolveKirariAppeal({
+    auth: { uid: "mod", token: { admin: true } },
+    data: { appealId: first.appealId, decision: "approved", note: "caption was misflagged" },
+  });
+  assert.equal(resolved.status, "approved");
+  assert.equal(values.get("kirari/reel-1").moderationStatus, "approved");
+  assert.equal(values.get("kirariAppeals/reel-1_alice").reviewNote, "caption was misflagged");
 });

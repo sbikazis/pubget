@@ -1432,6 +1432,15 @@ service cloud.firestore {
     match /kirariUploadKeys/{keyId} {
       allow read, write: if false;
     }
+    // Appeals are submitted through the server callable: the creator can read
+    // only their own appeal, and no client can forge a moderation decision.
+    match /kirariAppeals/{appealId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+    match /kirariModerationQueue/{queueId} {
+      allow read, write: if false;
+    }
     match /users/{uid}/kirariSeen/{reelId} {
       allow read: if self(uid);
       // Seen-ring writes are server-owned and occur only after qualified playback.
