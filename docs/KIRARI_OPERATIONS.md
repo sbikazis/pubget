@@ -39,8 +39,9 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 - Interactions and counters are server-authoritative. Guests can watch but cannot earn playback credit or write counters; a playback session is bound to the authenticated viewer, heartbeat credit is capped by elapsed server time. A qualified view requires at least three seconds; completion is recorded at 95%.
 - A user can mute creators or mark videos not interested. Blocked creators, muted creators and negative-feedback videos are excluded from For You.
 - Three unique reports queue a reel or comment for review. Admin-only `getKirariModerationQueue` and `reviewKirariContent` support approve/reject decisions. Storage playback is gated on approved publication.
+- An owner whose reel is in review, restricted or removed can submit one active appeal through `submitKirariAppeal` with a bounded reason and optional https evidence URL. `getKirariAppealStatus` is private to the owner; a resolved appeal cannot be reopened for seven days. `resolveKirariAppeal` requires `admin: true`, restores an approved reel to the canonical `published` state and records the review note.
 
-**Moderation limitation:** the current automated moderation is text-based. The admin route provides a basic manual review queue, but there is not yet automated visual/audio classification or a creator appeal workflow.
+**Moderation limitation:** automated moderation is still text-based with a manual admin queue. There is no automated visual/audio classification yet; the appeal path is server-side and does not by itself provide a polished creator UI.
 
 ## Playback and upload recovery
 
@@ -52,7 +53,9 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 
 ## Server-managed moderation and audio operations
 
-The `/admin/kirari-moderation` route provides the review screen. Queue previews use five-minute signed URLs returned only to an admin caller. Both `publishKirariAudioTrack`, `getKirariModerationQueue` and `reviewKirariContent` require the Firebase Auth custom claim `admin: true`. Grant that claim only to trusted operators. The functions do not grant admin privileges themselves.
+The `/admin/kirari-moderation` route provides the review screen. Queue previews use five-minute signed URLs returned only to an admin caller. `publishKirariAudioTrack`, `getKirariModerationQueue`, `reviewKirariContent` and `resolveKirariAppeal` require the Firebase Auth custom claim `admin: true`. Grant that claim only to trusted operators. The functions do not grant admin privileges themselves.
+
+The Functions deploy workflow is pinned to the exact toolchain of the last green production deploy (Node 20, `firebase-tools@15.38.1`, checkout/setup-node v3). On failure it publishes a sanitized tail of the CLI output as a check annotation, because raw job logs require repository sign-in and cannot be read by anonymous CI diagnosis.
 
 ## CI scope and known repository baseline
 

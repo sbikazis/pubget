@@ -524,6 +524,17 @@ abstract interface class KirariRepository {
     String? commentId,
     required String decision,
   });
+  Future<Map<String, dynamic>> submitKirariAppeal({
+    required String reelId,
+    required String reason,
+    String? evidenceUrl,
+  });
+  Future<Map<String, dynamic>> getKirariAppealStatus(String reelId);
+  Future<void> resolveKirariAppeal({
+    required String appealId,
+    required String decision,
+    String? note,
+  });
   Future<KirariUploadSession> startUpload({
     required String caption,
     required List<String> hashtags,
@@ -884,6 +895,43 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> submitKirariAppeal({
+    required String reelId,
+    required String reason,
+    String? evidenceUrl,
+  }) async {
+    final payload = <String, dynamic>{'reelId': reelId, 'reason': reason};
+    if (evidenceUrl != null && evidenceUrl.isNotEmpty) {
+      payload['evidenceUrl'] = evidenceUrl;
+    }
+    final result = await _call('submitKirariAppeal', payload);
+    return result is Map
+        ? Map<String, dynamic>.from(result)
+        : <String, dynamic>{'status': 'pending'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> getKirariAppealStatus(String reelId) async {
+    final result = await _call('getKirariAppealStatus', {'reelId': reelId});
+    return result is Map
+        ? Map<String, dynamic>.from(result)
+        : <String, dynamic>{'status': 'none'};
+  }
+
+  @override
+  Future<void> resolveKirariAppeal({
+    required String appealId,
+    required String decision,
+    String? note,
+  }) async {
+    await _call('resolveKirariAppeal', <String, dynamic>{
+      'appealId': appealId,
+      'decision': decision,
+      if (note != null && note.isNotEmpty) 'note': note,
+    });
+  }
+
+  @override
   Future<void> giveCreatorRespect({
     required String creatorId,
     required int value,
@@ -1229,6 +1277,21 @@ class UnavailableKirariRepository implements KirariRepository {
     required String reelId,
     String? commentId,
     required String decision,
+  }) async => throw _unavailable();
+  @override
+  Future<Map<String, dynamic>> submitKirariAppeal({
+    required String reelId,
+    required String reason,
+    String? evidenceUrl,
+  }) async => throw _unavailable();
+  @override
+  Future<Map<String, dynamic>> getKirariAppealStatus(String reelId) async =>
+      throw _unavailable();
+  @override
+  Future<void> resolveKirariAppeal({
+    required String appealId,
+    required String decision,
+    String? note,
   }) async => throw _unavailable();
   @override
   Future<void> giveCreatorRespect({

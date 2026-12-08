@@ -1703,6 +1703,12 @@ test("Kirari documents and interactions are read-only to clients with publicatio
     await admin.doc("kirari/r1/actions/alice_like").set({ uid: "alice", kind: "like" });
     await admin.doc("kirari/r1/playbackSessions/s1").set({ viewerId: "alice" });
     await admin.doc("kirariUploadLocks/alice").set({ reelId: "r2" });
+    await admin.doc("kirariAppeals/r1_alice").set({
+      reelId: "r1", uid: "alice", status: "pending", reason: "please review",
+    });
+    await admin.doc("kirariModerationQueue/reel_r1").set({
+      reelId: "r1", status: "pending",
+    });
   });
   await assertSucceeds(db("bob").doc("kirari/r1").get());
   await assertFails(db("bob").doc("kirari/r2").get());
@@ -1721,6 +1727,11 @@ test("Kirari documents and interactions are read-only to clients with publicatio
   await assertFails(db("bob").doc("kirari/r1/playbackSessions/s1").get());
   await assertFails(db("alice").doc("kirariUploadLocks/alice").get());
   await assertFails(db("alice").doc("kirariUploadLocks/alice").set({ reelId: "r3" }));
+  await assertSucceeds(db("alice").doc("kirariAppeals/r1_alice").get());
+  await assertFails(db("bob").doc("kirariAppeals/r1_alice").get());
+  await assertFails(db("alice").doc("kirariAppeals/r1_bob").set({ uid: "alice", status: "approved" }));
+  await assertFails(db("bob").doc("kirariModerationQueue/reel_r1").get());
+  await assertFails(db("bob").doc("kirariModerationQueue/reel_r1").update({ status: "resolved" }));
 });
 
 test("Kirari seen markers are server-only", async () => {
