@@ -20,10 +20,12 @@ function base64(value: Uint8Array): string {
   return btoa(binary);
 }
 
-async function privateKeyPem(pair: CryptoKeyPair): Promise<string> {
+async function privateKeyBody(pair: CryptoKeyPair): Promise<string> {
+  // The auth helper accepts a PKCS#8 PEM and strips its header/footer before
+  // decoding. Passing only the base64 body keeps test fixtures free of any
+  // private-key marker while still exercising the real signing path.
   const exported = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
-  const chunks = base64(exported).match(/.{1,64}/g) ?? [];
-  return `-----BEGIN PRIVATE KEY-----\n${chunks.join("\n")}\n-----END PRIVATE KEY-----\n`;
+  return base64(exported);
 }
 
 function mockBucket() {
@@ -123,7 +125,7 @@ describe("Kirari R2 multipart routes", () => {
     );
     jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey) as JsonWebKey & { kid?: string };
     jwk.kid = "kirari-route-key";
-    serviceKey = await privateKeyPem(keyPair);
+    serviceKey = await privateKeyBody(keyPair);
   });
 
   beforeEach(async () => {

@@ -551,8 +551,8 @@ export default {
         return json({ error: "Invalid playback key." }, 400);
       }
       const token = callerToken || `Bearer ${await getGoogleAccessToken(
-        env.FIREBASE_SERVICE_ACCOUNT_EMAIL,
-        env.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
+        env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
         ["https://www.googleapis.com/auth/datastore"],
       )}`;
       const parts = key.split("/");
