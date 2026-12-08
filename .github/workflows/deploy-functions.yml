@@ -84,7 +84,7 @@ jobs:
               # can contain sed metacharacters, which would abort this
               # command substitution under `set -e` before the annotation is
               # emitted. GitHub masks secret values in annotations.
-              node -e 'const fs=require("fs"); const raw=fs.readFileSync(process.argv[1],"utf8").split("\n").slice(-80).join(" ").replace(/\r/g,"").replace(/%/g,"%25").slice(0,3000); process.stdout.write("::error::Firebase functions deploy failed after "+process.argv[2]+" attempts (exit "+process.argv[3]+"). Last output: "+raw+"\n")' "$all_log" "$attempts" "$status" || true
+              node -e 'const fs=require("fs"); const lines=fs.readFileSync(process.argv[1],"utf8").split(/\r?\n/); const clean=s=>s.replace(/\r/g,"").replace(/%/g,"%25"); const tail=clean(lines.slice(-400).join(" ")).slice(0,12000); const key=clean(lines.filter(l=>/\b(?:error|failed|failure|denied|forbidden|unavailable|quota|exceeded|decommissioned|not supported|HTTP [45]\d\d)\b/i.test(l)).slice(-40).join(" ")).slice(0,6000); process.stdout.write("::error::Firebase functions deploy failed after "+process.argv[2]+" attempts (exit "+process.argv[3]+"). Last output: "+tail+(key?" Key lines: "+key:"")+"\n")' "$all_log" "$attempts" "$status" || true
               echo "Deploy failed after ${attempts} attempts (last exit ${status})."
               exit "$status"
             fi
