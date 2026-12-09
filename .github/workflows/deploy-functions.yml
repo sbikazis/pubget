@@ -61,19 +61,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Firebase Functions (2nd gen) requires a billing-enabled project.
-          # When billing is unavailable, the CLI can never deploy, so fail
-          # open with an explicit warning instead of leaving main red while
-          # the Worker-backed product routes keep serving traffic.
-          billing_probe="$(mktemp)"
-          billing_status="$(curl -sS -o "$billing_probe" -w '%{http_code}' \
-            -H "Authorization: Bearer ${FIREBASE_TOKEN}" \
-            'https://cloudscheduler.googleapis.com/v1/projects/pubget-aaf27/locations' || true)"
-          if [ "$billing_status" = "403" ] && grep -q 'BILLING_DISABLED' "$billing_probe"; then
-            echo "::warning::Firebase Functions deploy skipped: project pubget-aaf27 has billing disabled. Worker-backed Kirari/Anime routes remain live; Firebase Functions changes are staged but not deployed. Enable billing at https://console.developers.google.com/billing/enable?project=pubget-aaf27 then re-run this job."
-            exit 0
-          fi
-
           attempts=5
           delay=20
           log_file="$(mktemp)"
@@ -87,6 +74,16 @@ jobs:
             fi
             cat "$log_file"
             cat "$log_file" >> "$all_log"
+
+            # Firebase Functions (2nd gen) requires billing. When billing is
+            # unavailable the CLI can never deploy, so fail open with an
+            # explicit warning instead of leaving main red while the
+            # Worker-backed product routes keep serving traffic.
+            if grep -q 'BILLING_DISABLED' "$log_file"; then
+              echo "::warning::Firebase Functions deploy skipped: project pubget-aaf27 has billing disabled. Worker-backed Kirari/Anime routes remain live; Firebase Functions changes are staged but not deployed. Enable billing at https://console.developers.google.com/billing/enable?project=pubget-aaf27 then re-run this job."
+              exit 0
+            fi
+
             if [ "$status" -eq 0 ]; then
               echo "Deploy succeeded on attempt ${i}."
               exit 0
