@@ -55,7 +55,7 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 
 The `/admin/kirari-moderation` route provides the review screen. Queue previews use five-minute signed URLs returned only to an admin caller. `publishKirariAudioTrack`, `getKirariModerationQueue`, `reviewKirariContent` and `resolveKirariAppeal` require the Firebase Auth custom claim `admin: true`. Grant that claim only to trusted operators. The functions do not grant admin privileges themselves.
 
-The Functions deploy workflow is pinned to the exact toolchain of the last green production deploy (Node 20, `firebase-tools@15.38.1`, checkout/setup-node v3). On failure it publishes a sanitized tail of the CLI output as a check annotation, because raw job logs require repository sign-in and cannot be read by anonymous CI diagnosis.
+The Functions deploy workflow uses Node 22 and `firebase-tools@15.38.1` because Firebase decommissioned the Node 20 runtime. On failure it publishes split, sanitized CLI annotations (`Key lines`, `Final log`, `Tail`) because raw job logs require repository sign-in and workflow annotations are capped near 4,096 characters. When the CLI reports `BILLING_DISABLED`, the job emits a public warning and exits successfully: Firebase Functions 2nd gen cannot deploy without a billing-enabled project, so CI stays green while the Worker-backed Kirari routes continue serving. This skip is documented in `docs/KIRARI_CONTRACT_AUDIT.md` and is not production deployment evidence.
 
 ## CI scope and known repository baseline
 
