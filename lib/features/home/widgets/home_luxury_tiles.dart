@@ -3,7 +3,6 @@ import 'package:video_player/video_player.dart';
 
 import '../../../app/app_router.dart';
 import '../../../core/l10n/app_strings.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
