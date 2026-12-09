@@ -259,6 +259,8 @@ class _GroupSection extends StatelessWidget {
     }
     return _SectionFrame(
       title: title,
+      actionLabel: AppStrings.of(context).seeMore,
+      onAction: () => AppNavigation.go(context, '/groups'),
       child: _stateChild(
         context,
         state: state,
@@ -299,6 +301,8 @@ class _PeopleSection extends StatelessWidget {
     return _SectionFrame(
       key: const Key('home-people'),
       title: copy.sectionPeople,
+      actionLabel: copy.seeMore,
+      onAction: () => AppNavigation.go(context, '/search'),
       child: _stateChild(
         context,
         state: state,
@@ -412,10 +416,18 @@ class _FanWorksSection extends StatelessWidget {
 }
 
 class _SectionFrame extends StatelessWidget {
-  const _SectionFrame({required this.title, required this.child, super.key});
+  const _SectionFrame({
+    required this.title,
+    required this.child,
+    this.actionLabel,
+    this.onAction,
+    super.key,
+  });
 
   final String title;
   final Widget child;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -424,7 +436,11 @@ class _SectionFrame extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          PubgetSectionHeader(title: title),
+          PubgetSectionHeader(
+            title: title,
+            actionLabel: actionLabel,
+            onAction: onAction,
+          ),
           child,
         ],
       ),
@@ -472,6 +488,17 @@ Widget _stateChild(
               : copy.exploreGroups,
         ),
       ),
+    );
+  }
+  // The provider deliberately keeps cached rows and marks the section offline
+  // when a refresh fails. Show the rows, but never pretend the signal is fresh.
+  if (state.state == LoadingState.offline && state.hasContent) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        PubgetStaleBanner(onRetry: () => home.retrySection(kind)),
+        loaded,
+      ],
     );
   }
   return loaded;
