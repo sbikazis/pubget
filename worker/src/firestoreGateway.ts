@@ -86,6 +86,13 @@ export class RestTimestamp {
   }
 }
 
+/** Minimal Admin-SDK-shaped Timestamp for reused domain modules. */
+export const Timestamp = {
+  fromMillis: (millis: number) => new RestTimestamp(new Date(millis).toISOString()),
+  fromDate: (date: Date) => new RestTimestamp(date.toISOString()),
+  now: () => new RestTimestamp(new Date().toISOString()),
+};
+
 export function decodeFirestoreValue(value: FirestoreValue | undefined): unknown {
   if (!value || typeof value !== "object") return null;
   if ("nullValue" in value) return null;

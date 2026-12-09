@@ -418,6 +418,45 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("routes mafia callables to their migrated domains", async () => {
+    const createMafiaGame = vi.fn(async () => ({ gameId: "mafia-1" }));
+    const heartbeatMafia = vi.fn(async () => ({ ok: true }));
+    const leaveMafiaGame = vi.fn(async () => ({ ok: true, outcome: "left-active" }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        mafia: { createMafiaGame },
+        mafiaActions: { heartbeatMafia },
+        mafiaLeave: { leaveMafiaGame },
+      }),
+    });
+
+    const created = await handler(
+      request("/callables/createMafiaGame", { groupId: "g1" }), env,
+    );
+    const heartbeat = await handler(
+      request("/callables/heartbeatMafia", { gameId: "mafia-1" }), env,
+    );
+    const left = await handler(
+      request("/callables/leaveMafiaGame", { gameId: "mafia-1" }), env,
+    );
+
+    expect(created?.status).toBe(200);
+    expect(await created?.json()).toEqual({ gameId: "mafia-1" });
+    expect(createMafiaGame).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { groupId: "g1" },
+    });
+    expect(heartbeat?.status).toBe(200);
+    expect(heartbeatMafia).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { gameId: "mafia-1" },
+    });
+    expect(left?.status).toBe(200);
+    expect(leaveMafiaGame).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} }, data: { gameId: "mafia-1" },
+    });
+  });
+
   test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -486,6 +525,8 @@ describe("authenticated callable bridge", () => {
       "createGame", "initializeGame", "joinGame", "leaveGame", "startGame",
       "submitGameAction", "endGame", "cancelGame",
       "searchAnimeCatalog", "searchCharacterCatalog",
+      "createMafiaGame", "joinMafiaGame", "leaveMafiaGame", "startMafiaGame",
+      "heartbeatMafia", "sendMafiaChat", "submitMafiaAction",
       "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
       "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",

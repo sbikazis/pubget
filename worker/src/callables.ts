@@ -1,5 +1,7 @@
 import { verifyFirebaseIdToken } from "./firebaseAuth";
-import { createFirestoreGateway, FieldValue, FirestoreWriteError } from "./firestoreGateway";
+import {
+  createFirestoreGateway, FieldValue, FirestoreWriteError, Timestamp,
+} from "./firestoreGateway";
 import { CallableError } from "./coreReads";
 import economyModule from "../../functions/src/economyDomain.js";
 import achievementsModule from "../../functions/src/achievementsDomain.js";
@@ -19,6 +21,9 @@ import editsDomainModule from "../../functions/src/editsDomain.js";
 import notificationCallablesModule from "../../functions/src/notificationCallables.js";
 import notificationBuilderModule from "../../functions/src/notificationBuilder.js";
 import gamesDomainModule from "../../functions/src/gamesDomain.js";
+import mafiaDomainModule from "../../functions/src/mafia/mafiaDomain.js";
+import mafiaActionsModule from "../../functions/src/mafia/actionDomain.js";
+import mafiaLeaveModule from "../../functions/src/mafia/leaveGame.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -41,6 +46,9 @@ const { createEditsDomain } = editsDomainModule as any;
 const { createNotificationCallables } = notificationCallablesModule as any;
 const { createNotificationBuilder } = notificationBuilderModule as any;
 const { createGamesDomain } = gamesDomainModule as any;
+const { createMafiaDomain } = mafiaDomainModule as any;
+const { createMafiaActions } = mafiaActionsModule as any;
+const { createMafiaLeaveGame } = mafiaLeaveModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -249,6 +257,16 @@ const GAME_ROUTES: Record<string, string> = {
   searchCharacterCatalog: "searchCharacterCatalog",
 };
 
+const MAFIA_ROUTES: Record<string, string> = {
+  createMafiaGame: "mafia.createMafiaGame",
+  joinMafiaGame: "mafia.joinMafiaGame",
+  startMafiaGame: "mafia.startMafiaGame",
+  submitMafiaAction: "mafiaActions.submitMafiaAction",
+  sendMafiaChat: "mafiaActions.sendMafiaChat",
+  heartbeatMafia: "mafiaActions.heartbeatMafia",
+  leaveMafiaGame: "mafiaLeave.leaveMafiaGame",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
@@ -353,6 +371,7 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(GAME_ROUTES).map(([route, method]) => [route, `games.${method}`]),
   ),
+  ...MAFIA_ROUTES,
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
   ),
@@ -654,10 +673,20 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     achievements,
     catalog,
   });
+  const mafia = createMafiaDomain({
+    db, FieldValue, Timestamp, HttpsError: CallableError, notificationBuilder,
+  });
+  const mafiaActions = createMafiaActions({
+    db, FieldValue, Timestamp, HttpsError: CallableError,
+  });
+  const mafiaLeave = createMafiaLeaveGame({
+    db, FieldValue, HttpsError: CallableError,
+  });
   return {
     economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
+    mafia, mafiaActions, mafiaLeave,
   } as any;
 }
 

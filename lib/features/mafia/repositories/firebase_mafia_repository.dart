@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
 
+import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
 import '../models/mafia_models.dart';
@@ -9,13 +9,12 @@ import 'mafia_repository.dart';
 final class FirebaseMafiaRepository implements MafiaRepository {
   FirebaseMafiaRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    required CoreReadWorkerClient workerClient,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+       _workerClient = workerClient;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final CoreReadWorkerClient _workerClient;
 
   CollectionReference<Map<String, dynamic>> get _games =>
       _firestore.collection('mafia_games');
@@ -26,12 +25,11 @@ final class FirebaseMafiaRepository implements MafiaRepository {
     int minPlayers = 4,
     int maxPlayers = 8,
   }) => _guard(() async {
-    final result = await _functions.httpsCallable('createMafiaGame').call({
+    final data = await _workerClient.post('/callables/createMafiaGame', {
       'groupId': groupId,
       'minPlayers': minPlayers,
       'maxPlayers': maxPlayers,
     });
-    final data = Map<String, dynamic>.from(result.data as Map);
     return data['gameId'] as String;
   });
 
@@ -229,7 +227,7 @@ final class FirebaseMafiaRepository implements MafiaRepository {
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -242,16 +240,16 @@ final class FirebaseMafiaRepository implements MafiaRepository {
 }
 
 Failure _fail(Object error) {
-  if (error is FirebaseFunctionsException) {
-    return switch (error.code) {
-      'unauthenticated' || 'permission-denied' => PermissionError(
-        error.message ?? "You don't have permission.",
-      ),
-      'not-found' => NotFoundError(error.message ?? 'Mafia game not found.'),
-      'unavailable' => NetworkError(
-        error.message ?? 'Check your connection and try again.',
-      ),
-      _ => ValidationError(error.message ?? 'This Mafia action failed.'),
+  if (error is CoreReadWorkerException) {
+    return switch (error.code ?? error.message) {
+      'unauthenticated' || 'permission-denied' => PermissionError(error.message),
+      'not-found' => NotFoundError(error.message),
+      'unavailable' || 'resource-exhausted' => NetworkError(error.message),
+      'invalid-argument' || 'failed-precondition' || 'already-exists' =>
+        ValidationError(error.message),
+      _ => error.statusCode >= 500
+          ? NetworkError(error.message)
+          : UnknownError(error.message),
     };
   }
   if (error is FirebaseException &&

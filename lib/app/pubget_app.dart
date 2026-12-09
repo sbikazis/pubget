@@ -685,7 +685,7 @@ class PubgetApp extends StatelessWidget {
       FirebaseEconomyRepository(),
       FirebaseMafiaRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
+        workerClient: workerClient,
       ),
       FirebaseAchievementRepository(firestore: FirebaseFirestore.instance),
     );
