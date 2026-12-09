@@ -22,8 +22,9 @@ import notificationCallablesModule from "../../functions/src/notificationCallabl
 import notificationBuilderModule from "../../functions/src/notificationBuilder.js";
 import gamesDomainModule from "../../functions/src/gamesDomain.js";
 import mafiaDomainModule from "../../functions/src/mafia/mafiaDomain.js";
-import mafiaActionsModule from "../../functions/src/mafia/actionDomain.js";
-import mafiaLeaveModule from "../../functions/src/mafia/leaveGame.js";
+import mafiaActionsModule from "./mafiaActionsWorker.js";
+import mafiaLeaveModule from "./mafiaLeaveWorker.js";
+import { createGroupDisband } from "./groupDisband";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -267,6 +268,10 @@ const MAFIA_ROUTES: Record<string, string> = {
   leaveMafiaGame: "mafiaLeave.leaveMafiaGame",
 };
 
+const GROUP_DISBAND_ROUTES: Record<string, string> = {
+  disbandGroup: "groupDisband.disbandGroup",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
@@ -372,6 +377,7 @@ export const CALLABLE_ROUTES: Record<string, string> = {
     Object.entries(GAME_ROUTES).map(([route, method]) => [route, `games.${method}`]),
   ),
   ...MAFIA_ROUTES,
+  ...GROUP_DISBAND_ROUTES,
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
   ),
@@ -682,11 +688,14 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   const mafiaLeave = createMafiaLeaveGame({
     db, FieldValue, HttpsError: CallableError,
   });
+  const groupDisband = createGroupDisband({
+    db, FieldValue, HttpsError: CallableError, bucket: env.MEDIA_BUCKET,
+  });
   return {
     economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
-    mafia, mafiaActions, mafiaLeave,
+    mafia, mafiaActions, mafiaLeave, groupDisband,
   } as any;
 }
 

@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
 
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/firebase_failure_mapper.dart';
@@ -19,19 +18,14 @@ final class FirebaseGroupRepository
         GroupEntitlementsRepository {
   FirebaseGroupRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
     GroupWorkerClient? workerClient,
   }) : _firestoreOverride = firestore,
-       _functionsOverride = functions,
        _workerClient = workerClient ?? HttpGroupWorkerClient.forFirebase();
 
   // Resolved lazily so injecting a Worker client in tests never requires a
   // live Firebase app just to construct the repository.
   final FirebaseFirestore? _firestoreOverride;
-  final FirebaseFunctions? _functionsOverride;
   FirebaseFirestore get _firestore => _firestoreOverride ?? FirebaseFirestore.instance;
-  FirebaseFunctions get _functions =>
-      _functionsOverride ?? FirebaseFunctions.instanceFor(region: 'us-central1');
   final GroupWorkerClient _workerClient;
 
   @override
@@ -259,9 +253,7 @@ final class FirebaseGroupRepository
 
   @override
   Future<Result<void>> disbandGroup(String groupId) => _guard(() async {
-    // Still on Functions: deleting the group's media prefix needs a dedicated
-    // Worker delete route, which is not part of the generic callable bridge.
-    await _functions.httpsCallable('disbandGroup').call(<String, dynamic>{
+    await _callVoid('disbandGroup', <String, dynamic>{
       'groupId': groupId,
       'mode': 'disband',
       'farewellMessage': '',

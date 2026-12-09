@@ -621,6 +621,46 @@ class FirestoreRest {
     throw lastError;
   }
 
+  /** Firestore `listCollectionIds`, used by the group-disband cleanup. */
+  async listCollectionIds(path: string): Promise<string[]> {
+    const response = await this.callFetch(
+      `${this.base}/${this.encodePath(path)}:listCollectionIds`,
+      { method: "POST", headers: this.headers(), body: "{}" },
+    );
+    if (!response.ok) throw new FirestoreWriteError(
+      response.status,
+      `Firestore collection listing failed (${response.status}).`,
+    );
+    const body = await response.json() as { collectionIds?: string[] };
+    return body.collectionIds ?? [];
+  }
+
+  /** Delete a document and its whole descendant tree in bounded batches. */
+  async recursiveDelete(path: string): Promise<void> {
+    const collectionIds = await this.listCollectionIds(path);
+    for (const collectionId of collectionIds) {
+      const rows = await this.runQuery(
+        {
+          from: [{ collectionId, allDescendants: true }],
+          select: { fields: [] },
+        },
+        path,
+      );
+      const paths = rows
+        .map((row) => row.document?.name)
+        .filter((name): name is string => typeof name === "string")
+        .map((name) => documentPathFromName(name))
+        .filter((candidate) => candidate !== path)
+        .sort((a, b) => b.split("/").length - a.split("/").length);
+      for (let offset = 0; offset < paths.length; offset += 400) {
+        await this.commit(paths.slice(offset, offset + 400).map((item) => ({
+          delete: this.resourceName(item),
+        })));
+      }
+    }
+    await this.commit([{ delete: this.resourceName(path) }]);
+  }
+
   collection(path: string): CollectionReference {
     return new CollectionReference(this, path);
   }

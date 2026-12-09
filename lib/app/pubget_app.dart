@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -647,17 +646,14 @@ class PubgetApp extends StatelessWidget {
       FirebaseProfileRepository(firestore: FirebaseFirestore.instance),
       FirebaseSocialRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseGroupRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseGroupMembersRepository(firestore: FirebaseFirestore.instance),
       FirebaseRoleplayRepository(firestore: FirebaseFirestore.instance),
       FirebaseChatRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseNotificationRepository(
         firestore: FirebaseFirestore.instance,
@@ -670,7 +666,6 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebasePrivateChatRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
       ),
       FirebaseEventRepository(
         firestore: FirebaseFirestore.instance,

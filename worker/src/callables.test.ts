@@ -526,7 +526,7 @@ describe("authenticated callable bridge", () => {
       "submitGameAction", "endGame", "cancelGame",
       "searchAnimeCatalog", "searchCharacterCatalog",
       "createMafiaGame", "joinMafiaGame", "leaveMafiaGame", "startMafiaGame",
-      "heartbeatMafia", "sendMafiaChat", "submitMafiaAction",
+      "heartbeatMafia", "sendMafiaChat", "submitMafiaAction", "disbandGroup",
       "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
       "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",
@@ -534,7 +534,5 @@ describe("authenticated callable bridge", () => {
     ]) {
       expect(CALLABLE_ROUTES[name]).toBeTruthy();
     }
-    // Disband needs Storage prefix deletion and stays on the legacy path.
-    expect(CALLABLE_ROUTES.disbandGroup).toBeUndefined();
   });
 });
