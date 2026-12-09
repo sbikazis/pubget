@@ -29,3 +29,16 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN secret is missing"; exit 1; }
           npx --yes wrangler@4 deploy --config worker/wrangler.toml --keep-vars
+      - name: Smoke test live Worker endpoints
+        run: |
+          base='https://pubget-media.pubget.workers.dev'
+          curl -fsS "$base/health" | grep -q '"ok":true'
+          curl -fsS -X POST "$base/callables/getKirariFeed" \
+            -H 'content-type: application/json' --data '{}' | grep -q '"items"'
+          curl -fsS -X POST "$base/callables/getKirariAudioLibrary" \
+            -H 'content-type: application/json' --data '{}' | grep -q '"items"'
+          auth_code="$(curl -sS -o /dev/null -w '%{http_code}' \
+            -X POST "$base/callables/kirariAction" \
+            -H 'content-type: application/json' \
+            --data '{"reelId":"smoke","action":"like"}')"
+          test "$auth_code" = '401'
