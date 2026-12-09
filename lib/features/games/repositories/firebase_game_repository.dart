@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
 
+import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
@@ -12,23 +12,22 @@ import 'game_repository.dart';
 final class FirebaseGameRepository implements GameRepository {
   FirebaseGameRepository({
     FirebaseFirestore? firestore,
-    FirebaseFunctions? functions,
+    required CoreReadWorkerClient workerClient,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _functions =
-           functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
+       _workerClient = workerClient;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final CoreReadWorkerClient _workerClient;
 
   CollectionReference<Map<String, dynamic>> get _games =>
       _firestore.collection('games');
 
   @override
   Future<Result<PubgetGame>> create(GameDraft draft) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('createGame')
-        .call(draft.toCallableMap());
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post(
+      '/callables/createGame',
+      draft.toCallableMap(),
+    );
     final gameId = data['gameId'] as String;
     final snapshot = await _games.doc(gameId).get();
     if (!snapshot.exists || snapshot.data() == null) {
@@ -199,10 +198,10 @@ final class FirebaseGameRepository implements GameRepository {
     String query, {
     int limit = 20,
   }) => _guard(() async {
-    final result = await _functions.httpsCallable('searchAnimeCatalog').call(
-      <String, dynamic>{'query': query, 'limit': limit},
-    );
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post('/callables/searchAnimeCatalog', <String, dynamic>{
+      'query': query,
+      'limit': limit,
+    });
     return (data['items'] as List<Object?>? ?? const <Object?>[])
         .whereType<Map>()
         .map((item) => AnimeSearchItem.fromMap(Map<String, dynamic>.from(item)))
@@ -215,14 +214,14 @@ final class FirebaseGameRepository implements GameRepository {
     String? animeId,
     int limit = 20,
   }) => _guard(() async {
-    final result = await _functions
-        .httpsCallable('searchCharacterCatalog')
-        .call(<String, dynamic>{
-          'query': query,
-          'limit': limit,
-          'animeId': ?animeId,
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _workerClient.post(
+      '/callables/searchCharacterCatalog',
+      <String, dynamic>{
+        'query': query,
+        'limit': limit,
+        'animeId': ?animeId,
+      },
+    );
     return (data['items'] as List<Object?>? ?? const <Object?>[])
         .whereType<Map>()
         .map(
@@ -268,7 +267,7 @@ final class FirebaseGameRepository implements GameRepository {
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -283,21 +282,16 @@ final class FirebaseGameRepository implements GameRepository {
 }
 
 Failure _gameFailure(Object error) {
-  if (error is FirebaseFunctionsException) {
-    return switch (error.code) {
-      'unauthenticated' || 'permission-denied' => PermissionError(
-        error.message ?? "You don't have permission.",
-      ),
-      'not-found' => NotFoundError(error.message ?? 'Game not found.'),
-      'unavailable' ||
-      'resource-exhausted' ||
-      'deadline-exceeded' => NetworkError(
-        error.message ?? 'Check your connection and try again.',
-      ),
-      'already-exists' => ValidationError(
-        error.message ?? 'That game action was already submitted.',
-      ),
-      _ => mapFirebaseFailure(error, message: 'This game action failed.'),
+  if (error is CoreReadWorkerException) {
+    return switch (error.code ?? error.message) {
+      'unauthenticated' || 'permission-denied' => PermissionError(error.message),
+      'not-found' => NotFoundError(error.message),
+      'unavailable' || 'resource-exhausted' => NetworkError(error.message),
+      'already-exists' || 'invalid-argument' || 'failed-precondition' =>
+        ValidationError(error.message),
+      _ => error.statusCode >= 500
+          ? NetworkError(error.message)
+          : UnknownError(error.message),
     };
   }
   return mapFirebaseFailure(error);

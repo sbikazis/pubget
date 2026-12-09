@@ -389,6 +389,35 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("routes game callables to the migrated domain with the verified uid", async () => {
+    const createGame = vi.fn(async () => ({ gameId: "game-1", status: "created" }));
+    const searchAnimeCatalog = vi.fn(async () => ({ items: [] }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({ games: { createGame, searchAnimeCatalog } }),
+    });
+
+    const created = await handler(
+      request("/callables/createGame", { type: "animeChain", animeId: "1" }), env,
+    );
+    const search = await handler(
+      request("/callables/searchAnimeCatalog", { query: "naruto" }), env,
+    );
+
+    expect(created?.status).toBe(200);
+    expect(await created?.json()).toEqual({ gameId: "game-1", status: "created" });
+    expect(createGame).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { type: "animeChain", animeId: "1" },
+    });
+    expect(search?.status).toBe(200);
+    expect(searchAnimeCatalog).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { query: "naruto" },
+    });
+  });
+
   test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -454,6 +483,9 @@ describe("authenticated callable bridge", () => {
       "reelCommentAction", "getReelFeed", "reportReel",
       "registerFcmToken", "unregisterFcmToken", "markNotificationRead",
       "markAllNotificationsRead",
+      "createGame", "initializeGame", "joinGame", "leaveGame", "startGame",
+      "submitGameAction", "endGame", "cancelGame",
+      "searchAnimeCatalog", "searchCharacterCatalog",
       "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
       "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",

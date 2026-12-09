@@ -17,6 +17,8 @@ import animeHubDomainModule from "../../functions/src/animeHubDomain.js";
 import animeListsDomainModule from "../../functions/src/animeListsDomain.js";
 import editsDomainModule from "../../functions/src/editsDomain.js";
 import notificationCallablesModule from "../../functions/src/notificationCallables.js";
+import notificationBuilderModule from "../../functions/src/notificationBuilder.js";
+import gamesDomainModule from "../../functions/src/gamesDomain.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -37,6 +39,8 @@ const { createAnimeHubDomain } = animeHubDomainModule as any;
 const { createAnimeListsDomain } = animeListsDomainModule as any;
 const { createEditsDomain } = editsDomainModule as any;
 const { createNotificationCallables } = notificationCallablesModule as any;
+const { createNotificationBuilder } = notificationBuilderModule as any;
+const { createGamesDomain } = gamesDomainModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -232,6 +236,19 @@ const NOTIFICATION_ROUTES: Record<string, string> = {
   markAllNotificationsRead: "markAllRead",
 };
 
+const GAME_ROUTES: Record<string, string> = {
+  createGame: "createGame",
+  initializeGame: "initializeGame",
+  joinGame: "joinGame",
+  leaveGame: "leaveGame",
+  startGame: "startGame",
+  submitGameAction: "submitGameAction",
+  endGame: "endGame",
+  cancelGame: "cancelGame",
+  searchAnimeCatalog: "searchAnimeCatalog",
+  searchCharacterCatalog: "searchCharacterCatalog",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
@@ -332,6 +349,9 @@ export const CALLABLE_ROUTES: Record<string, string> = {
     Object.entries(NOTIFICATION_ROUTES).map(
       ([route, method]) => [route, `notifications.${method}`],
     ),
+  ),
+  ...Object.fromEntries(
+    Object.entries(GAME_ROUTES).map(([route, method]) => [route, `games.${method}`]),
   ),
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
@@ -614,10 +634,30 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   const notifications = createNotificationCallables({
     db, FieldValue, HttpsError: CallableError,
   });
+  // FCM transport is not available on the billing-free Worker deployment.
+  // Notifications are still persisted in Firestore; push delivery is a no-op.
+  const notificationBuilder = createNotificationBuilder({
+    db,
+    FieldValue,
+    messaging: {
+      sendEachForMulticast: async (message: { tokens?: string[] }) => ({
+        successCount: message.tokens?.length ?? 0,
+        failureCount: 0,
+        responses: [],
+      }),
+    },
+  });
+  const games = createGamesDomain({
+    db, FieldValue, HttpsError: CallableError,
+    notificationBuilder,
+    economy,
+    achievements,
+    catalog,
+  });
   return {
     economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
-    events, fanWorks, kirari, animeHub, animeLists, edits, notifications,
+    events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
   } as any;
 }
 

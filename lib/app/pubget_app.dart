@@ -637,6 +637,7 @@ class PubgetApp extends StatelessWidget {
         UnavailableAchievementRepository(message),
       );
     }
+    final workerClient = HttpCoreReadWorkerClient.forFirebase();
     return (
       FirebaseAuthRepository(
         auth: firebase_auth.FirebaseAuth.instance,
@@ -660,7 +661,7 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseNotificationRepository(
         firestore: FirebaseFirestore.instance,
-        workerClient: HttpCoreReadWorkerClient.forFirebase(),
+        workerClient: workerClient,
         messaging: FirebaseMessaging.instance,
       ),
       FirebaseHomeRepository(firestore: FirebaseFirestore.instance),
@@ -676,7 +677,7 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseGameRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
+        workerClient: workerClient,
       ),
       FirebaseFanWorkRepository(
         firestore: FirebaseFirestore.instance,
