@@ -360,6 +360,35 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("routes notification callables to the migrated domain with the verified uid", async () => {
+    const registerToken = vi.fn(async () => ({ ok: true, tokenId: "t1" }));
+    const markRead = vi.fn(async () => ({ ok: true }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({ notifications: { registerToken, markRead } }),
+    });
+
+    const register = await handler(
+      request("/callables/registerFcmToken", { token: "token-123456789" }), env,
+    );
+    const read = await handler(
+      request("/callables/markNotificationRead", { notificationId: "n1" }), env,
+    );
+
+    expect(register?.status).toBe(200);
+    expect(await register?.json()).toEqual({ ok: true, tokenId: "t1" });
+    expect(registerToken).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { token: "token-123456789" },
+    });
+    expect(read?.status).toBe(200);
+    expect(markRead).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { notificationId: "n1" },
+    });
+  });
+
   test("rejects unknown routes and anonymous callers", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -423,6 +452,8 @@ describe("authenticated callable bridge", () => {
       "repostReel", "deleteReel", "likeReel", "addReelComment",
       "startReelPlayback", "recordReelView", "recordReelSignal",
       "reelCommentAction", "getReelFeed", "reportReel",
+      "registerFcmToken", "unregisterFcmToken", "markNotificationRead",
+      "markAllNotificationsRead",
       "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
       "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",

@@ -16,6 +16,7 @@ import fanWorksStorageModule from "../../functions/src/fanWorksStorage.js";
 import animeHubDomainModule from "../../functions/src/animeHubDomain.js";
 import animeListsDomainModule from "../../functions/src/animeListsDomain.js";
 import editsDomainModule from "../../functions/src/editsDomain.js";
+import notificationCallablesModule from "../../functions/src/notificationCallables.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -35,6 +36,7 @@ const { buildMediaPath, maxBytesFor, DOCUMENT_MIME } = fanWorksStorageModule as 
 const { createAnimeHubDomain } = animeHubDomainModule as any;
 const { createAnimeListsDomain } = animeListsDomainModule as any;
 const { createEditsDomain } = editsDomainModule as any;
+const { createNotificationCallables } = notificationCallablesModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -223,6 +225,13 @@ const ECONOMY_ROUTES: Record<string, string> = {
   claimEconomyReward: "claimEconomyReward",
 };
 
+const NOTIFICATION_ROUTES: Record<string, string> = {
+  registerFcmToken: "registerToken",
+  unregisterFcmToken: "unregisterToken",
+  markNotificationRead: "markRead",
+  markAllNotificationsRead: "markAllRead",
+};
+
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
@@ -318,6 +327,11 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ),
   ...Object.fromEntries(
     Object.entries(ECONOMY_ROUTES).map(([route, method]) => [route, `economy.${method}`]),
+  ),
+  ...Object.fromEntries(
+    Object.entries(NOTIFICATION_ROUTES).map(
+      ([route, method]) => [route, `notifications.${method}`],
+    ),
   ),
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
@@ -597,10 +611,13 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     db, FieldValue, HttpsError: CallableError, achievements,
     r2Bucket: createEditsR2Bucket(env.MEDIA_BUCKET),
   });
+  const notifications = createNotificationCallables({
+    db, FieldValue, HttpsError: CallableError,
+  });
   return {
     economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
-    events, fanWorks, kirari, animeHub, animeLists, edits,
+    events, fanWorks, kirari, animeHub, animeLists, edits, notifications,
   } as any;
 }
 

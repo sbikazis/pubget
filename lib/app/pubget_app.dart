@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart' as provider;
 
+import '../core/api/core_read_worker_client.dart';
 import '../core/app/app_version_gate.dart';
 import '../core/network/connectivity_events.dart';
 import '../core/network/network_service.dart';
@@ -659,7 +660,7 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseNotificationRepository(
         firestore: FirebaseFirestore.instance,
-        functions: FirebaseFunctions.instanceFor(region: 'us-central1'),
+        workerClient: HttpCoreReadWorkerClient.forFirebase(),
         messaging: FirebaseMessaging.instance,
       ),
       FirebaseHomeRepository(firestore: FirebaseFirestore.instance),

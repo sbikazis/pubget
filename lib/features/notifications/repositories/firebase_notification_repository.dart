@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
 import '../models/app_notification.dart';
@@ -14,14 +14,14 @@ import 'notification_repository.dart';
 final class FirebaseNotificationRepository implements NotificationRepository {
   FirebaseNotificationRepository({
     required FirebaseFirestore firestore,
-    required FirebaseFunctions functions,
+    required CoreReadWorkerClient workerClient,
     required FirebaseMessaging messaging,
   }) : _firestore = firestore,
-       _functions = functions,
+       _workerClient = workerClient,
        _messaging = messaging;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
+  final CoreReadWorkerClient _workerClient;
   final FirebaseMessaging _messaging;
   String? _registeredToken;
   StreamSubscription<String>? _tokenRefreshSubscription;
@@ -107,7 +107,7 @@ final class FirebaseNotificationRepository implements NotificationRepository {
     }
     final token = await _messaging.getToken();
     if (token == null || token.isEmpty) return false;
-    await _functions.httpsCallable('registerFcmToken').call({
+    await _workerClient.post('/callables/registerFcmToken', {
       'token': token,
       'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
     });
@@ -116,7 +116,7 @@ final class FirebaseNotificationRepository implements NotificationRepository {
     _tokenRefreshSubscription = _messaging.onTokenRefresh.listen((
       refreshedToken,
     ) async {
-      await _functions.httpsCallable('registerFcmToken').call({
+      await _workerClient.post('/callables/registerFcmToken', {
         'token': refreshedToken,
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       });
@@ -140,7 +140,7 @@ final class FirebaseNotificationRepository implements NotificationRepository {
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
       _guard(() async {
-        await _functions.httpsCallable(name).call(data);
+        await _workerClient.post('/callables/$name', data);
       });
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
@@ -160,13 +160,14 @@ Failure _failure(Object error) {
       (error.code == 'unavailable' || error.code == 'deadline-exceeded')) {
     return const NetworkError('Check your connection and try again.');
   }
-  if (error is FirebaseFunctionsException) {
-    return switch (error.code) {
-      'permission-denied' || 'unauthenticated' => PermissionError(
-        error.message ?? 'This notification action is not allowed.',
-      ),
-      _ => ValidationError(error.message ?? 'Notification action failed.'),
-    };
+  if (error is CoreReadWorkerException) {
+    if (error.statusCode == 401 || error.statusCode == 403) {
+      return PermissionError(error.message);
+    }
+    if (error.statusCode == 429 || error.statusCode >= 500) {
+      return NetworkError(error.message);
+    }
+    return ValidationError(error.message);
   }
   return UnknownError(error.toString());
 }
