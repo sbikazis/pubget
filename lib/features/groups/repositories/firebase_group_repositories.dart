@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
@@ -705,18 +706,16 @@ Failure _groupFailure(Object error) {
       _ => UnknownError(error.message),
     };
   }
-  if (error is FirebaseFunctionsException) {
-    return switch (error.code) {
-      'unauthenticated' || 'permission-denied' => PermissionError(
-        error.message ?? 'This group action is not allowed.',
-      ),
-      'not-found' => NotFoundError(error.message ?? 'Group not found.'),
-      'unavailable' ||
-      'resource-exhausted' ||
-      'deadline-exceeded' => NetworkError(
-        error.message ?? 'Please try again.',
-      ),
-      _ => mapFirebaseFailure(error, message: 'Group action failed.'),
+  if (error is CoreReadWorkerException) {
+    return switch (error.code ?? error.message) {
+      'unauthenticated' || 'permission-denied' => PermissionError(error.message),
+      'not-found' => NotFoundError(error.message),
+      'unavailable' || 'resource-exhausted' => NetworkError(error.message),
+      'failed-precondition' || 'invalid-argument' => ValidationError(error.message),
+      'already-exists' => TransactionConflictError(error.message),
+      _ => error.statusCode >= 500
+          ? UnavailableError(error.message)
+          : UnknownError(error.message),
     };
   }
   return mapFirebaseFailure(error);
