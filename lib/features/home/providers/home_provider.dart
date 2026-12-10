@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
@@ -48,9 +49,15 @@ final class HomeSectionState {
 }
 
 final class HomeProvider extends ChangeNotifier {
-  HomeProvider({required HomeRepository repository, Analytics? analytics})
-    : _repository = repository,
-      _analytics = analytics {
+  HomeProvider({
+    required HomeRepository repository,
+    Analytics? analytics,
+    SharedPreferences? preferences,
+    int? rotationSeed,
+  }) : _repository = repository,
+       _analytics = analytics,
+       _preferences = preferences,
+       _rotationSeed = rotationSeed {
     _sections = {
       for (final kind in _sectionOrder)
         kind: HomeSectionState(kind: kind, state: LoadingState.initial),
@@ -70,19 +77,44 @@ final class HomeProvider extends ChangeNotifier {
     HomeSectionKind.animePlaceholder,
   ];
 
+  /// Master Spec §5.2.3: promoted groups stay pinned at the top, the rest of
+  /// the sections rotate between visits. The visit seed is persisted so a
+  /// cold start does not reset the rotation to the same order every time.
+  static const _rotationKey = 'home.section_rotation_visit';
+
   final HomeRepository _repository;
   final Analytics? _analytics;
+  final SharedPreferences? _preferences;
+  int? _rotationSeed;
   late Map<HomeSectionKind, HomeSectionState> _sections;
   DiscoveryFeed _feed = const DiscoveryFeed();
   String? _userId;
   bool _disposed = false;
+  bool _feedPrefetched = false;
+  Future<void>? _refreshFuture;
   static const _pageSize = 8;
 
   List<HomeSectionKind> get sectionOrder => _sectionOrder;
   List<HomeSectionKind> get displayOrder {
+    // §5.2.1 fixes promoted groups at the very top. The remaining sections
+    // rotate as a block (§5.2.3); empty sections still sink below sections
+    // that have something to show.
+    final pinned = _sectionOrder.take(1).toList();
+    final rotating = _sectionOrder.skip(1).toList();
+    final seed = _rotationSeed;
+    if (seed != null && rotating.isNotEmpty) {
+      final offset = seed % rotating.length;
+      final shifted = <HomeSectionKind>[
+        ...rotating.skip(offset),
+        ...rotating.take(offset),
+      ];
+      rotating
+        ..clear()
+        ..addAll(shifted);
+    }
     final active = <HomeSectionKind>[];
     final empty = <HomeSectionKind>[];
-    for (final kind in _sectionOrder) {
+    for (final kind in rotating) {
       if (_isPlaceholder(kind) ||
           section(kind).hasContent ||
           section(kind).state == LoadingState.initial ||
@@ -94,7 +126,7 @@ final class HomeProvider extends ChangeNotifier {
         empty.add(kind);
       }
     }
-    return <HomeSectionKind>[...active, ...empty];
+    return <HomeSectionKind>[...pinned, ...active, ...empty];
   }
 
   HomeSectionState section(HomeSectionKind kind) => _sections[kind]!;
@@ -111,6 +143,8 @@ final class HomeProvider extends ChangeNotifier {
   void resetSession() {
     _userId = null;
     _feed = const DiscoveryFeed();
+    _feedPrefetched = false;
+    _refreshFuture = null;
     _sections = {
       for (final kind in _sectionOrder)
         kind: HomeSectionState(kind: kind, state: LoadingState.initial),
@@ -121,16 +155,52 @@ final class HomeProvider extends ChangeNotifier {
   void load(String userId) {
     _userId = userId;
     _analytics?.logEvent('home_impression');
-    unawaited(_prefetchFeed());
+    if (_rotationSeed == null) unawaited(_advanceRotation());
+    // §5.5: the ranked feed is a cold-start enrichment, not something to
+    // re-download on every visit or refresh.
+    if (!_feedPrefetched) {
+      _feedPrefetched = true;
+      unawaited(_prefetchFeed());
+    }
     ensureLoaded(HomeSectionKind.promotedGroups);
   }
 
-  Future<void> refresh() async {
-    unawaited(_prefetchFeed(refresh: true));
-    final loaded = _sectionOrder.where(
-      (kind) =>
-          !_isPlaceholder(kind) && section(kind).state != LoadingState.initial,
-    );
+  /// Advances the persisted visit seed. Rotation is cosmetic: if preferences
+  /// are unavailable (unit tests, restricted platform) the order simply stays
+  /// stable rather than failing the whole Home load.
+  Future<void> _advanceRotation() async {
+    try {
+      final prefs = _preferences ?? await SharedPreferences.getInstance();
+      final next = (prefs.getInt(_rotationKey) ?? 0) + 1;
+      await prefs.setInt(_rotationKey, next);
+      if (_disposed) return;
+      _rotationSeed = next;
+      _safeNotify();
+    } catch (_) {
+      // Keep the last known order.
+    }
+  }
+
+  /// §5.5: a pull-to-refresh is partial and single-flight. A second gesture
+  /// while one is running returns the same future instead of firing duplicate
+  /// queries; sections with nothing to show are left for on-demand loading.
+  Future<void> refresh() {
+    final inFlight = _refreshFuture;
+    if (inFlight != null) return inFlight;
+    final future = _refresh();
+    _refreshFuture = future;
+    future.whenComplete(() {
+      if (identical(_refreshFuture, future)) _refreshFuture = null;
+    });
+    return future;
+  }
+
+  Future<void> _refresh() async {
+    final loaded = _sectionOrder.where((kind) {
+      if (_isPlaceholder(kind)) return false;
+      final state = section(kind).state;
+      return state != LoadingState.initial && state != LoadingState.empty;
+    });
     await Future.wait(loaded.map((kind) => _loadSection(kind, refresh: true)));
   }
 

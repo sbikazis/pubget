@@ -26,6 +26,20 @@ import '../models/home_models.dart';
 import '../providers/home_provider.dart';
 import '../widgets/home_luxury_tiles.dart';
 
+/// One entry per concrete Home surface. Keeping the tree as tokens lets the
+/// sliver list build only the sections that are actually near the viewport.
+enum _HomeSectionToken {
+  promoted,
+  reels,
+  ad,
+  people,
+  suggested,
+  rising,
+  events,
+  fanWorks,
+  trailingSpace,
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -59,6 +73,18 @@ class _HomePageState extends State<HomePage> {
     final copy = AppStrings.of(context);
     final name =
         profile?.displayName ?? profile?.username ?? auth.currentUser?.email;
+    final tokens = <_HomeSectionToken>[
+      // §5.2.1: promoted groups are pinned. §5.2.2: the reels surface follows.
+      _HomeSectionToken.promoted,
+      _HomeSectionToken.reels,
+      if (economy != null) _HomeSectionToken.ad,
+      // §5.2.3: the rest comes from the provider's rotated display order.
+      ...home.displayOrder
+          .skip(1)
+          .map(_tokenFor)
+          .whereType<_HomeSectionToken>(),
+      _HomeSectionToken.trailingSpace,
+    ];
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: HomeTopBar(
@@ -73,31 +99,13 @@ class _HomePageState extends State<HomePage> {
           onRefresh: home.refresh,
           child: CustomScrollView(
             slivers: <Widget>[
-              _groupSliver(
-                key: const Key('home-promoted'),
-                title: copy.sectionPromoted,
-                kind: HomeSectionKind.promotedGroups,
-                finish: HomeGroupFinish.gold,
+              // §25/§33: one lazy sliver list instead of eagerly constructing
+              // every section body on the first frame.
+              SliverList.builder(
+                itemCount: tokens.length,
+                itemBuilder: (context, index) =>
+                    _buildSection(tokens[index], copy),
               ),
-              const SliverToBoxAdapter(child: _KirariDiscoverySection()),
-              _peopleSliver(),
-              if (economy != null)
-                const SliverToBoxAdapter(child: _HomeAdSlot()),
-              const SliverToBoxAdapter(child: _EventsSection()),
-              _groupSliver(
-                key: const Key('home-suggested'),
-                title: copy.sectionRecommended,
-                kind: HomeSectionKind.recommendedGroups,
-                finish: HomeGroupFinish.silver,
-              ),
-              _groupSliver(
-                key: const Key('home-rising'),
-                title: copy.sectionRising,
-                kind: HomeSectionKind.risingGroups,
-                finish: HomeGroupFinish.rising,
-              ),
-              const SliverToBoxAdapter(child: _FanWorksSection()),
-              const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
             ],
           ),
         ),
@@ -105,20 +113,46 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _groupSliver({
-    required Key key,
-    required String title,
-    required HomeSectionKind kind,
-    required HomeGroupFinish finish,
-  }) {
-    return SliverToBoxAdapter(
-      child: _GroupSection(key: key, title: title, kind: kind, finish: finish),
-    );
-  }
+  /// Kinds without a real surface yet are skipped rather than padded with
+  /// fabricated content (§5.4).
+  _HomeSectionToken? _tokenFor(HomeSectionKind kind) => switch (kind) {
+    HomeSectionKind.recommendedPeople => _HomeSectionToken.people,
+    HomeSectionKind.recommendedGroups => _HomeSectionToken.suggested,
+    HomeSectionKind.risingGroups => _HomeSectionToken.rising,
+    HomeSectionKind.eventsPlaceholder => _HomeSectionToken.events,
+    HomeSectionKind.fanWorksPlaceholder => _HomeSectionToken.fanWorks,
+    _ => null,
+  };
 
-  Widget _peopleSliver() {
-    return const SliverToBoxAdapter(child: _PeopleSection());
-  }
+  Widget _buildSection(_HomeSectionToken token, AppStrings copy) =>
+      switch (token) {
+        _HomeSectionToken.promoted => _GroupSection(
+          key: const Key('home-promoted'),
+          title: copy.sectionPromoted,
+          kind: HomeSectionKind.promotedGroups,
+          finish: HomeGroupFinish.gold,
+        ),
+        _HomeSectionToken.reels => const _KirariDiscoverySection(),
+        _HomeSectionToken.ad => const _HomeAdSlot(),
+        _HomeSectionToken.people => const _PeopleSection(),
+        _HomeSectionToken.suggested => _GroupSection(
+          key: const Key('home-suggested'),
+          title: copy.sectionRecommended,
+          kind: HomeSectionKind.recommendedGroups,
+          finish: HomeGroupFinish.silver,
+        ),
+        _HomeSectionToken.rising => _GroupSection(
+          key: const Key('home-rising'),
+          title: copy.sectionRising,
+          kind: HomeSectionKind.risingGroups,
+          finish: HomeGroupFinish.rising,
+        ),
+        _HomeSectionToken.events => const _EventsSection(),
+        _HomeSectionToken.fanWorks => const _FanWorksSection(),
+        _HomeSectionToken.trailingSpace => const SizedBox(
+          height: AppSpacing.xl,
+        ),
+      };
 }
 
 class HomeTopBar extends StatelessWidget implements PreferredSizeWidget {

@@ -8,7 +8,8 @@ import 'package:pubget/features/home/repositories/home_repository.dart';
 import 'package:pubget/features/social/models/public_profile.dart';
 
 void main() {
-  test('displayOrder surfaces content before empty discovery sections', () async {
+  test('displayOrder pins promoted groups and sinks empty sections', () async {
+    // Master Spec §5.2.1: promoted groups are always first, even when empty.
     final provider = HomeProvider(repository: _OrderRepository());
     addTearDown(provider.dispose);
     provider.load('u1');
@@ -19,12 +20,32 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(provider.section(HomeSectionKind.risingGroups).hasContent, isTrue);
-    expect(provider.section(HomeSectionKind.promotedGroups).state, LoadingState.empty);
+    expect(
+      provider.section(HomeSectionKind.promotedGroups).state,
+      LoadingState.empty,
+    );
+    expect(provider.displayOrder.first, HomeSectionKind.promotedGroups);
     expect(
       provider.displayOrder.indexOf(HomeSectionKind.risingGroups),
-      lessThan(provider.displayOrder.indexOf(HomeSectionKind.promotedGroups)),
+      lessThan(
+        provider.displayOrder.indexOf(HomeSectionKind.recommendedGroups),
+      ),
     );
-    expect(provider.displayOrder.first, HomeSectionKind.risingGroups);
+  });
+
+  test('displayOrder rotates remaining sections between visits', () {
+    // Master Spec §5.2.3: the order after the pinned sections changes by visit.
+    final first = HomeProvider(repository: _OrderRepository(), rotationSeed: 1);
+    final next = HomeProvider(repository: _OrderRepository(), rotationSeed: 2);
+    addTearDown(first.dispose);
+    addTearDown(next.dispose);
+
+    expect(first.displayOrder.first, HomeSectionKind.promotedGroups);
+    expect(next.displayOrder.first, HomeSectionKind.promotedGroups);
+    expect(
+      first.displayOrder.skip(1).toList(),
+      isNot(next.displayOrder.skip(1).toList()),
+    );
   });
 }
 
