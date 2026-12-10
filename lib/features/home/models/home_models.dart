@@ -15,6 +15,12 @@ enum HomeSectionKind {
   gamesPlaceholder,
   fanWorksPlaceholder,
   animePlaceholder,
+  animeOfWeek,
+  popularCharacters,
+  risingCreators,
+  friendsActivity,
+  freshestContent,
+  achievementsProgress,
 }
 
 final class DiscoverySearchResults {
@@ -45,6 +51,8 @@ final class DiscoveryItem {
     required this.id,
     required this.type,
     required this.targetId,
+    this.title = '',
+    this.reason = '',
     this.source = 'ranking',
     this.score = 0,
     this.createdAt,
@@ -54,6 +62,11 @@ final class DiscoveryItem {
   final String id;
   final String type;
   final String targetId;
+
+  /// Server-owned display title and reason. Empty when the backend did not
+  /// send one; the UI must never invent a recommendation reason.
+  final String title;
+  final String reason;
   final String source;
   final num score;
   final DateTime? createdAt;
@@ -64,9 +77,13 @@ final class DiscoveryItem {
       id: map['id'] as String? ?? '',
       type: map['type'] as String? ?? '',
       targetId: map['targetId'] as String? ?? '',
+      title: map['title'] as String? ?? '',
+      reason: map['reason'] as String? ?? '',
       source: map['source'] as String? ?? 'ranking',
       score: map['score'] as num? ?? 0,
-      createdAt: map['createdAt'] is DateTime ? map['createdAt'] as DateTime : null,
+      createdAt: map['createdAt'] is DateTime
+          ? map['createdAt'] as DateTime
+          : null,
       metadata: map['metadata'] is Map
           ? Map<String, dynamic>.from(map['metadata'] as Map)
           : const <String, dynamic>{},

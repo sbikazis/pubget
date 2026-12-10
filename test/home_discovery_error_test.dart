@@ -17,28 +17,46 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     await Future<void>.delayed(Duration.zero);
 
-    expect(provider.section(HomeSectionKind.risingGroups).state, LoadingState.error);
+    expect(
+      provider.section(HomeSectionKind.risingGroups).state,
+      LoadingState.error,
+    );
     expect(provider.section(HomeSectionKind.risingGroups).hasContent, isFalse);
-    expect(provider.section(HomeSectionKind.risingGroups).failure, isA<NetworkError>());
+    expect(
+      provider.section(HomeSectionKind.risingGroups).failure,
+      isA<NetworkError>(),
+    );
   });
 
-  test('a failed discovery refresh keeps prior items instead of faking an empty feed', () async {
-    final repository = _FlakyDiscoveryRepository();
-    final provider = HomeProvider(repository: repository);
-    addTearDown(provider.dispose);
-    provider.load('alice');
-    provider.ensureLoaded(HomeSectionKind.risingGroups);
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
-    expect(provider.section(HomeSectionKind.risingGroups).hasContent, isTrue);
-    expect(provider.feed.section('recommendedEdits').items, isNotEmpty);
+  test(
+    'a failed discovery refresh keeps prior items instead of faking an empty feed',
+    () async {
+      final repository = _FlakyDiscoveryRepository();
+      final provider = HomeProvider(repository: repository);
+      addTearDown(provider.dispose);
+      provider.load('alice');
+      provider.ensureLoaded(HomeSectionKind.risingGroups);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(provider.section(HomeSectionKind.risingGroups).hasContent, isTrue);
+      expect(provider.feed.section('recommendedEdits').items, isNotEmpty);
 
-    repository.fail = true;
-    await provider.refresh();
-    expect(provider.section(HomeSectionKind.risingGroups).state, LoadingState.offline);
-    expect(provider.section(HomeSectionKind.risingGroups).groups.single.id, 'rising-1');
-    expect(provider.feed.section('recommendedEdits').items.single.targetId, 'edit-1');
-  });
+      repository.fail = true;
+      await provider.refresh();
+      expect(
+        provider.section(HomeSectionKind.risingGroups).state,
+        LoadingState.offline,
+      );
+      expect(
+        provider.section(HomeSectionKind.risingGroups).groups.single.id,
+        'rising-1',
+      );
+      expect(
+        provider.feed.section('recommendedEdits').items.single.targetId,
+        'edit-1',
+      );
+    },
+  );
 }
 
 Group _group(String id) => Group(
@@ -92,6 +110,12 @@ final class _FailingDiscoveryRepository implements HomeRepository {
   }) async => const FailureResult(NetworkError());
 
   @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
+
+  @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>
       const FailureResult(NetworkError());
 
@@ -139,6 +163,12 @@ final class _FlakyDiscoveryRepository implements HomeRepository {
     int limit = 10,
     Group? after,
   }) async => _result(<Group>[_group('rising-1')]);
+
+  @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>

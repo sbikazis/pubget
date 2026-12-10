@@ -25,6 +25,7 @@ import mafiaDomainModule from "../../functions/src/mafia/mafiaDomain.js";
 import mafiaActionsModule from "./mafiaActionsWorker.js";
 import mafiaLeaveModule from "./mafiaLeaveWorker.js";
 import { createGroupDisband } from "./groupDisband";
+import homeSectionsModule from "./homeSectionsWorker.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -50,6 +51,7 @@ const { createGamesDomain } = gamesDomainModule as any;
 const { createMafiaDomain } = mafiaDomainModule as any;
 const { createMafiaActions } = mafiaActionsModule as any;
 const { createMafiaLeaveGame } = mafiaLeaveModule as any;
+const { createHomeSections } = homeSectionsModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -381,6 +383,7 @@ export const CALLABLE_ROUTES: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(EDIT_ROUTES).map(([route, method]) => [route, `edits.${method}`]),
   ),
+  getHomeSections: "homeSections.getHomeSections",
 };
 
 function json(data: unknown, status = 200): Response {
@@ -691,11 +694,12 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   const groupDisband = createGroupDisband({
     db, FieldValue, HttpsError: CallableError, bucket: env.MEDIA_BUCKET,
   });
+  const homeSections = createHomeSections({ db, HttpsError: CallableError });
   return {
     economy,
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
-    mafia, mafiaActions, mafiaLeave, groupDisband,
+    mafia, mafiaActions, mafiaLeave, groupDisband, homeSections,
   } as any;
 }
 

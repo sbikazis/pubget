@@ -18,53 +18,62 @@ void main() {
   });
 
   test('unauthenticated discovery asks the user to sign in', () {
-    expect(
-      discoveryFailureFromCode('unauthenticated'),
-      isA<PermissionError>(),
-    );
+    expect(discoveryFailureFromCode('unauthenticated'), isA<PermissionError>());
     expect(
       discoveryFailureFromCode('unauthenticated').message,
       contains('Sign in'),
     );
   });
 
-  test('rankedOrFallback uses Firestore data when the callable fails', () async {
-    final result = await rankedOrFallback(
-      ranked: Future<Result<List<PublicProfile>>>.value(
-        const FailureResult(
-          PermissionError('Discovery is not available for this account.'),
+  test(
+    'rankedOrFallback uses Firestore data when the callable fails',
+    () async {
+      final result = await rankedOrFallback(
+        ranked: Future<Result<List<PublicProfile>>>.value(
+          const FailureResult(
+            PermissionError('Discovery is not available for this account.'),
+          ),
         ),
-      ),
-      fallback: () async => const Success(<PublicProfile>[
-        PublicProfile(uid: 'noon', username: 'noon'),
-      ]),
-    );
-    expect(result.isSuccess, isTrue);
-    expect(result.valueOrNull, hasLength(1));
-    expect(result.valueOrNull!.single.username, 'noon');
-  });
+        fallback: () async => const Success(<PublicProfile>[
+          PublicProfile(uid: 'noon', username: 'noon'),
+        ]),
+      );
+      expect(result.isSuccess, isTrue);
+      expect(result.valueOrNull, hasLength(1));
+      expect(result.valueOrNull!.single.username, 'noon');
+    },
+  );
 
-  test('Home loads people when ranking fails but fallback content exists', () async {
-    final provider = HomeProvider(repository: _CallableDownFirestoreUpRepository());
-    addTearDown(provider.dispose);
-    provider.load('alice');
-    provider.ensureLoaded(HomeSectionKind.recommendedPeople);
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
+  test(
+    'Home loads people when ranking fails but fallback content exists',
+    () async {
+      final provider = HomeProvider(
+        repository: _CallableDownFirestoreUpRepository(),
+      );
+      addTearDown(provider.dispose);
+      provider.load('alice');
+      provider.ensureLoaded(HomeSectionKind.recommendedPeople);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
 
-    expect(
-      provider.section(HomeSectionKind.recommendedPeople).state,
-      LoadingState.loaded,
-    );
-    expect(
-      provider.section(HomeSectionKind.recommendedPeople).people.single.username,
-      'noon',
-    );
-    expect(
-      provider.section(HomeSectionKind.promotedGroups).groups.single.id,
-      'promo-1',
-    );
-  });
+      expect(
+        provider.section(HomeSectionKind.recommendedPeople).state,
+        LoadingState.loaded,
+      );
+      expect(
+        provider
+            .section(HomeSectionKind.recommendedPeople)
+            .people
+            .single
+            .username,
+        'noon',
+      );
+      expect(
+        provider.section(HomeSectionKind.promotedGroups).groups.single.id,
+        'promo-1',
+      );
+    },
+  );
 }
 
 Group _group(String id) => Group(
@@ -128,6 +137,12 @@ final class _CallableDownFirestoreUpRepository implements HomeRepository {
     int limit = 10,
     Group? after,
   }) async => Success(<Group>[_group('rising-1')]);
+
+  @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>

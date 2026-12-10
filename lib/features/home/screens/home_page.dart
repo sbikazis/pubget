@@ -25,6 +25,8 @@ import '../../../core/links/pubget_links.dart';
 import '../models/home_models.dart';
 import '../providers/home_provider.dart';
 import '../widgets/home_luxury_tiles.dart';
+import '../widgets/home_ranked_sections.dart';
+import '../../achievements/widgets/home_achievements_strip.dart';
 
 /// One entry per concrete Home surface. Keeping the tree as tokens lets the
 /// sliver list build only the sections that are actually near the viewport.
@@ -37,6 +39,12 @@ enum _HomeSectionToken {
   rising,
   events,
   fanWorks,
+  animeOfWeek,
+  popularCharacters,
+  risingCreators,
+  friendsActivity,
+  freshestContent,
+  achievementsProgress,
   trailingSpace,
 }
 
@@ -121,6 +129,13 @@ class _HomePageState extends State<HomePage> {
     HomeSectionKind.risingGroups => _HomeSectionToken.rising,
     HomeSectionKind.eventsPlaceholder => _HomeSectionToken.events,
     HomeSectionKind.fanWorksPlaceholder => _HomeSectionToken.fanWorks,
+    HomeSectionKind.animeOfWeek => _HomeSectionToken.animeOfWeek,
+    HomeSectionKind.popularCharacters => _HomeSectionToken.popularCharacters,
+    HomeSectionKind.risingCreators => _HomeSectionToken.risingCreators,
+    HomeSectionKind.friendsActivity => _HomeSectionToken.friendsActivity,
+    HomeSectionKind.freshestContent => _HomeSectionToken.freshestContent,
+    HomeSectionKind.achievementsProgress =>
+      _HomeSectionToken.achievementsProgress,
     _ => null,
   };
 
@@ -149,6 +164,39 @@ class _HomePageState extends State<HomePage> {
         ),
         _HomeSectionToken.events => const _EventsSection(),
         _HomeSectionToken.fanWorks => const _FanWorksSection(),
+        _HomeSectionToken.animeOfWeek => HomeRankedSection(
+          kind: HomeSectionKind.animeOfWeek,
+          title: copy.sectionAnimeOfTheWeek,
+          seeMoreRoute: '/anime',
+        ),
+        _HomeSectionToken.popularCharacters => HomeRankedSection(
+          kind: HomeSectionKind.popularCharacters,
+          title: copy.sectionPopularCharacters,
+          seeMoreRoute: '/anime',
+        ),
+        _HomeSectionToken.risingCreators => HomeRankedSection(
+          kind: HomeSectionKind.risingCreators,
+          title: copy.sectionRisingCreators,
+          seeMoreRoute: '/search',
+        ),
+        _HomeSectionToken.friendsActivity => HomeRankedSection(
+          kind: HomeSectionKind.friendsActivity,
+          title: copy.sectionFriendsActivity,
+          seeMoreRoute: '/search',
+        ),
+        _HomeSectionToken.freshestContent => HomeRankedSection(
+          kind: HomeSectionKind.freshestContent,
+          title: copy.sectionFreshestContent,
+          seeMoreRoute: '/edits',
+        ),
+        _HomeSectionToken.achievementsProgress => _SectionFrame(
+          title: copy.sectionAchievements,
+          actionLabel: copy.seeMore,
+          onAction: () => AppNavigation.go(context, '/achievements'),
+          child: HomeAchievementsStrip(
+            onSeeAll: () => AppNavigation.go(context, '/achievements'),
+          ),
+        ),
         _HomeSectionToken.trailingSpace => const SizedBox(
           height: AppSpacing.xl,
         ),

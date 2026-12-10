@@ -223,25 +223,24 @@ void main() {
     );
   });
 
-  test('typing a prefix filters the catalog snapshot without restoring misses',
-      () async {
-    final repository = FakeAnimeRepository(
-      page: AnimePage(
-        items: <Anime>[sampleAnime()],
-        page: 1,
-      ),
-    );
-    final list = AnimeListProvider(
-      repository: repository,
-      debounce: const Duration(milliseconds: 40),
-    );
-    addTearDown(list.dispose);
-    await list.openCatalog(AnimeCatalogKind.popular);
-    expect(list.items.single.title, 'Frieren');
-    list.searchChanged('ki');
-    expect(list.items, isEmpty);
-    expect(repository.searchCalls, 0);
-  });
+  test(
+    'typing a prefix filters the catalog snapshot without restoring misses',
+    () async {
+      final repository = FakeAnimeRepository(
+        page: AnimePage(items: <Anime>[sampleAnime()], page: 1),
+      );
+      final list = AnimeListProvider(
+        repository: repository,
+        debounce: const Duration(milliseconds: 40),
+      );
+      addTearDown(list.dispose);
+      await list.openCatalog(AnimeCatalogKind.popular);
+      expect(list.items.single.title, 'Frieren');
+      list.searchChanged('ki');
+      expect(list.items, isEmpty);
+      expect(repository.searchCalls, 0);
+    },
+  );
 
   test('movie filter keeps local catalog matches when Jikan fails', () async {
     final repository = FakeAnimeRepository(
@@ -287,8 +286,10 @@ void main() {
 
 final class _FakeHomeRepository implements HomeRepository {
   @override
-  Future<Result<List<Group>>> getCommunityActivity({int limit = 10, Group? after}) async =>
-      const Success(<Group>[]);
+  Future<Result<List<Group>>> getCommunityActivity({
+    int limit = 10,
+    Group? after,
+  }) async => const Success(<Group>[]);
 
   @override
   Future<Result<List<PublicProfile>>> getRecommendedPeople({
@@ -298,16 +299,28 @@ final class _FakeHomeRepository implements HomeRepository {
   }) async => const Success(<PublicProfile>[]);
 
   @override
-  Future<Result<List<Group>>> getPromotedGroups({int limit = 10, Group? after}) async =>
-      const Success(<Group>[]);
+  Future<Result<List<Group>>> getPromotedGroups({
+    int limit = 10,
+    Group? after,
+  }) async => const Success(<Group>[]);
 
   @override
-  Future<Result<List<Group>>> getRecommendedGroups({int limit = 10, Group? after}) async =>
-      const Success(<Group>[]);
+  Future<Result<List<Group>>> getRecommendedGroups({
+    int limit = 10,
+    Group? after,
+  }) async => const Success(<Group>[]);
 
   @override
-  Future<Result<List<Group>>> getRisingGroups({int limit = 10, Group? after}) async =>
-      const Success(<Group>[]);
+  Future<Result<List<Group>>> getRisingGroups({
+    int limit = 10,
+    Group? after,
+  }) async => const Success(<Group>[]);
+
+  @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async => Success(

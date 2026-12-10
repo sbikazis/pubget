@@ -86,6 +86,12 @@ final class _CountingRepository implements HomeRepository {
   }) async => const Success(<Group>[]);
 
   @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
+
+  @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>
       const Success(DiscoverySearchResults());
 

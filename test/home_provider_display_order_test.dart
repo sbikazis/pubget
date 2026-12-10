@@ -82,6 +82,12 @@ final class _OrderRepository implements HomeRepository {
   }) async => Success(<Group>[_group('rising')]);
 
   @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
+
+  @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>
       const Success(DiscoverySearchResults());
 

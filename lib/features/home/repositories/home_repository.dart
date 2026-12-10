@@ -24,5 +24,14 @@ abstract interface class HomeRepository {
     String? cursor,
     int limit = 8,
   });
+
+  /// Master Spec §5.3 sections that need a real signal (anime of the week,
+  /// popular characters, rising creators, friends' activity, freshest
+  /// content). Default keeps existing test doubles honest: no fabricated rows.
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  });
+
   Future<Result<DiscoverySearchResults>> search(String query);
 }

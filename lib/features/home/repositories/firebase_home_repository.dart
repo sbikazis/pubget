@@ -220,6 +220,22 @@ final class FirebaseHomeRepository implements HomeRepository {
   }
 
   @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async {
+    try {
+      final data = await _workerClient.post(
+        '/callables/getHomeSections',
+        <String, dynamic>{'section': ?section, 'limit': limit},
+      );
+      return Success(DiscoveryFeed.fromMap(data));
+    } on Object catch (error) {
+      return FailureResult(discoveryFailureFrom(error));
+    }
+  }
+
+  @override
   Future<Result<DiscoverySearchResults>> search(String query) async {
     final normalized = SearchQuery.prefix(query);
     if (normalized.length < SearchQuery.minLength) {

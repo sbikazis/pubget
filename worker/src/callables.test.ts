@@ -527,6 +527,7 @@ describe("authenticated callable bridge", () => {
       "searchAnimeCatalog", "searchCharacterCatalog",
       "createMafiaGame", "joinMafiaGame", "leaveMafiaGame", "startMafiaGame",
       "heartbeatMafia", "sendMafiaChat", "submitMafiaAction", "disbandGroup",
+      "getHomeSections",
       "getPremiumEntitlement", "restorePremiumPurchases", "redeemPremiumCode",
       "purchaseStoreItem", "equipCosmetic", "unequipCosmetic", "claimEconomyReward",
       "releaseRoleplayCharacter", "browseAnimeCatalog",

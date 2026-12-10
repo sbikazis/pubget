@@ -18,6 +18,7 @@ final class HomeSectionState {
     required this.state,
     this.groups = const <Group>[],
     this.people = const <PublicProfile>[],
+    this.items = const <DiscoveryItem>[],
     this.failure,
     this.hasMore = true,
   });
@@ -26,15 +27,18 @@ final class HomeSectionState {
   final LoadingState state;
   final List<Group> groups;
   final List<PublicProfile> people;
+  final List<DiscoveryItem> items;
   final Failure? failure;
   final bool hasMore;
 
-  bool get hasContent => groups.isNotEmpty || people.isNotEmpty;
+  bool get hasContent =>
+      groups.isNotEmpty || people.isNotEmpty || items.isNotEmpty;
 
   HomeSectionState copyWith({
     LoadingState? state,
     List<Group>? groups,
     List<PublicProfile>? people,
+    List<DiscoveryItem>? items,
     Failure? failure,
     bool clearFailure = false,
     bool? hasMore,
@@ -43,6 +47,7 @@ final class HomeSectionState {
     state: state ?? this.state,
     groups: groups ?? this.groups,
     people: people ?? this.people,
+    items: items ?? this.items,
     failure: clearFailure ? null : failure ?? this.failure,
     hasMore: hasMore ?? this.hasMore,
   );
@@ -75,7 +80,23 @@ final class HomeProvider extends ChangeNotifier {
     HomeSectionKind.gamesPlaceholder,
     HomeSectionKind.fanWorksPlaceholder,
     HomeSectionKind.animePlaceholder,
+    HomeSectionKind.animeOfWeek,
+    HomeSectionKind.popularCharacters,
+    HomeSectionKind.risingCreators,
+    HomeSectionKind.friendsActivity,
+    HomeSectionKind.freshestContent,
+    HomeSectionKind.achievementsProgress,
   ];
+
+  /// §5.3 sections served by the Worker `getHomeSections` callable. An empty
+  /// list from the backend is the honest answer when a signal does not exist.
+  static const rankedSectionKeys = <HomeSectionKind, String>{
+    HomeSectionKind.animeOfWeek: 'animeOfTheWeek',
+    HomeSectionKind.popularCharacters: 'popularCharacters',
+    HomeSectionKind.risingCreators: 'risingCreators',
+    HomeSectionKind.friendsActivity: 'friendsActivity',
+    HomeSectionKind.freshestContent: 'freshestContent',
+  };
 
   /// Master Spec §5.2.3: promoted groups stay pinned at the top, the rest of
   /// the sections rotate between visits. The visit seed is persisted so a
@@ -88,6 +109,10 @@ final class HomeProvider extends ChangeNotifier {
   int? _rotationSeed;
   late Map<HomeSectionKind, HomeSectionState> _sections;
   DiscoveryFeed _feed = const DiscoveryFeed();
+  DiscoveryFeed _rankedSections = const DiscoveryFeed();
+  LoadingState _rankedState = LoadingState.initial;
+  Failure? _rankedFailure;
+  bool _rankedLoading = false;
   String? _userId;
   bool _disposed = false;
   bool _feedPrefetched = false;
@@ -132,6 +157,9 @@ final class HomeProvider extends ChangeNotifier {
   HomeSectionState section(HomeSectionKind kind) => _sections[kind]!;
   String? get userId => _userId;
   DiscoveryFeed get feed => _feed;
+  DiscoveryFeed get rankedSections => _rankedSections;
+  LoadingState get rankedState => _rankedState;
+  Failure? get rankedFailure => _rankedFailure;
   bool get coldStart => _feed.coldStart;
 
   void bindUser(String? userId) {
@@ -143,6 +171,10 @@ final class HomeProvider extends ChangeNotifier {
   void resetSession() {
     _userId = null;
     _feed = const DiscoveryFeed();
+    _rankedSections = const DiscoveryFeed();
+    _rankedState = LoadingState.initial;
+    _rankedFailure = null;
+    _rankedLoading = false;
     _feedPrefetched = false;
     _refreshFuture = null;
     _sections = {
@@ -201,13 +233,26 @@ final class HomeProvider extends ChangeNotifier {
       final state = section(kind).state;
       return state != LoadingState.initial && state != LoadingState.empty;
     });
-    await Future.wait(loaded.map((kind) => _loadSection(kind, refresh: true)));
+    final futures = <Future<void>>[
+      ...loaded.map((kind) => _loadSection(kind, refresh: true)),
+    ];
+    if (rankedSectionKeys.keys.any(
+      (kind) => section(kind).state != LoadingState.initial,
+    )) {
+      futures.add(_loadRankedSections(refresh: true));
+    }
+    await Future.wait(futures);
   }
 
   void ensureLoaded(HomeSectionKind kind) {
-    if (_userId == null ||
-        _isPlaceholder(kind) ||
-        section(kind).state != LoadingState.initial) {
+    if (_userId == null) return;
+    if (rankedSectionKeys.containsKey(kind)) {
+      if (section(kind).state == LoadingState.initial) {
+        unawaited(_loadRankedSections());
+      }
+      return;
+    }
+    if (_isPlaceholder(kind) || section(kind).state != LoadingState.initial) {
       return;
     }
     unawaited(_loadSection(kind, refresh: false));
@@ -215,7 +260,64 @@ final class HomeProvider extends ChangeNotifier {
 
   Future<void> retrySection(HomeSectionKind kind) async {
     if (_userId == null || _isPlaceholder(kind)) return;
+    if (rankedSectionKeys.containsKey(kind)) {
+      await _loadRankedSections(refresh: true);
+      return;
+    }
     await _loadSection(kind, refresh: true);
+  }
+
+  /// One Worker call fills all five §5.3 sections. It is only fired when a
+  /// section is actually built (or refreshed), never as part of a cold-start
+  /// full feed load.
+  Future<void> _loadRankedSections({bool refresh = false}) async {
+    if (_userId == null || _rankedLoading) return;
+    _rankedLoading = true;
+    final targets = rankedSectionKeys.entries;
+    for (final entry in targets) {
+      _sections[entry.key] = section(entry.key).copyWith(
+        state: refresh ? LoadingState.refreshing : LoadingState.loading,
+        clearFailure: true,
+      );
+    }
+    _rankedState = refresh ? LoadingState.refreshing : LoadingState.loading;
+    _safeNotify();
+
+    final result = await _repository.getHomeSections(limit: _pageSize);
+    _rankedLoading = false;
+    if (_disposed) return;
+    result.fold(
+      onSuccess: (feed) {
+        _rankedSections = feed;
+        _rankedState = LoadingState.loaded;
+        _rankedFailure = null;
+        for (final entry in targets) {
+          final page = feed.section(entry.value);
+          _sections[entry.key] = section(entry.key).copyWith(
+            state: page.items.isEmpty
+                ? LoadingState.empty
+                : LoadingState.loaded,
+            items: page.items,
+            clearFailure: true,
+            hasMore: page.hasMore,
+          );
+        }
+      },
+      onFailure: (failure) {
+        _rankedFailure = failure;
+        _rankedState = LoadingState.error;
+        for (final entry in targets) {
+          final current = section(entry.key);
+          _sections[entry.key] = current.copyWith(
+            state: current.hasContent
+                ? LoadingState.offline
+                : LoadingState.error,
+            failure: failure,
+          );
+        }
+      },
+    );
+    _safeNotify();
   }
 
   Future<void> loadMore(HomeSectionKind kind) async {
@@ -342,7 +444,8 @@ final class HomeProvider extends ChangeNotifier {
     HomeSectionKind.eventsPlaceholder ||
     HomeSectionKind.gamesPlaceholder ||
     HomeSectionKind.fanWorksPlaceholder ||
-    HomeSectionKind.animePlaceholder => true,
+    HomeSectionKind.animePlaceholder ||
+    HomeSectionKind.achievementsProgress => true,
     _ => false,
   };
 

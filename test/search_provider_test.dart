@@ -42,7 +42,10 @@ void main() {
     search.searchChanged('frieren');
     await Future<void>.delayed(const Duration(milliseconds: 1));
     expect(search.state, LoadingState.loaded);
-    expect(search.hits.map((hit) => hit.id), containsAll(<String>['g-frieren', '52991']));
+    expect(
+      search.hits.map((hit) => hit.id),
+      containsAll(<String>['g-frieren', '52991']),
+    );
   });
 
   test('debounce waits before searching', () async {
@@ -181,6 +184,12 @@ final class FakeDiscoveryRepository implements HomeRepository {
     int limit = 10,
     Group? after,
   }) async => const Success(<Group>[]);
+
+  @override
+  Future<Result<DiscoveryFeed>> getHomeSections({
+    String? section,
+    int limit = 8,
+  }) async => const Success(DiscoveryFeed());
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async {
