@@ -10,7 +10,7 @@ import {
 } from "./achievementNotifications";
 import { handleGroupsRequest } from "./groups";
 import { handleCoreReadsRequest } from "./coreReads";
-import { handleCallablesRequest } from "./callables";
+import { handleCallablesRequest, runGameSchedulers } from "./callables";
 
 export interface Env {
   MEDIA_BUCKET: R2Bucket;
@@ -475,6 +475,16 @@ export default {
       },
     });
     console.log("Achievement outbox batch completed", result);
+
+    // Game/Mafia timers used to live on Firebase scheduled functions, which
+    // cannot deploy on the billing-free project. Run them here so expired
+    // lobbies, game deadlines and Mafia phases keep advancing (§12.1/§13.4).
+    try {
+      const games = await runGameSchedulers(env);
+      console.log("Game schedulers completed", games);
+    } catch (error) {
+      console.error("Game schedulers failed", error);
+    }
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {

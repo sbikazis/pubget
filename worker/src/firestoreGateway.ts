@@ -31,8 +31,8 @@ export type GatewayOptions = {
 /** Firestore sentinel values used by the existing Admin-SDK domain modules. */
 export class FieldValueSentinel {
   constructor(
-    readonly op: "serverTimestamp" | "delete" | "increment",
-    readonly operand?: number,
+    readonly op: "serverTimestamp" | "delete" | "increment" | "arrayUnion",
+    readonly operand?: number | unknown[],
   ) {}
 }
 
@@ -40,12 +40,15 @@ export const FieldValue = {
   serverTimestamp: () => new FieldValueSentinel("serverTimestamp"),
   delete: () => new FieldValueSentinel("delete"),
   increment: (operand: number) => new FieldValueSentinel("increment", operand),
+  arrayUnion: (...elements: unknown[]) =>
+    new FieldValueSentinel("arrayUnion", elements),
 };
 
 type FieldTransform = {
   fieldPath: string;
   setToServerValue?: "REQUEST_TIME";
   increment?: { operand: FirestoreValue };
+  appendMissingElements?: { elements: FirestoreValue[] };
 };
 
 type WriteOperation = {
@@ -240,6 +243,14 @@ function buildUpdateWrite({
           fieldPath: key,
           increment: { operand: encodeFirestoreValue(value.operand ?? 0) },
         });
+      } else if (value.op === "arrayUnion") {
+        fieldTransforms.push({
+          fieldPath: key,
+          appendMissingElements: {
+            elements: (Array.isArray(value.operand) ? value.operand : [])
+              .map((element) => encodeFirestoreValue(element)),
+          },
+        });
       }
       continue;
     }
@@ -294,8 +305,10 @@ class DocumentSnapshot {
     return this.document != null;
   }
 
-  get ref(): { path: string; id: string } {
-    return { path: this.refPath, id: this.id };
+  // Admin SDK domain modules navigate subcollections through `doc.ref`, so
+  // the gateway must expose a real reference rather than a path-shaped value.
+  get ref(): DocumentReference {
+    return new DocumentReference(this.rest, this.refPath);
   }
 
   data(): Record<string, unknown> | undefined {

@@ -26,6 +26,13 @@ import mafiaActionsModule from "./mafiaActionsWorker.js";
 import mafiaLeaveModule from "./mafiaLeaveWorker.js";
 import { createGroupDisband } from "./groupDisband";
 import homeSectionsModule from "./homeSectionsWorker.js";
+import mafiaHistoryModule from "./mafiaHistoryWorker.js";
+import mafiaWinModule from "./mafiaWinWorker.js";
+import mafiaRewardModule from "./mafiaRewardWorker.js";
+import chatCardsModule from "./chatCardWorker.js";
+import phaseSchedulerModule from "./phaseSchedulerWorker.js";
+import nightResolverModule from "./nightResolverWorker.js";
+import voteResolverModule from "./voteResolverWorker.js";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -52,6 +59,13 @@ const { createMafiaDomain } = mafiaDomainModule as any;
 const { createMafiaActions } = mafiaActionsModule as any;
 const { createMafiaLeaveGame } = mafiaLeaveModule as any;
 const { createHomeSections } = homeSectionsModule as any;
+const { createHistoryWriter } = mafiaHistoryModule as any;
+const { checkWinCondition: workerCheckWinCondition } = mafiaWinModule as any;
+const { distributeRewards: workerDistributeRewards } = mafiaRewardModule as any;
+const chatCards = chatCardsModule as any;
+const { createMafiaPhaseScheduler } = phaseSchedulerModule as any;
+const { createNightResolver } = nightResolverModule as any;
+const { createVoteResolver } = voteResolverModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -595,7 +609,7 @@ function createEditsR2Bucket(r2: R2Bucket | undefined) {
   };
 }
 
-function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
+export function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableFunction> {
   const economy = createEconomyDomain({ db, FieldValue, HttpsError: CallableError });
   const achievements = createAchievementsDomain({
     db,
@@ -685,11 +699,38 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
   const mafia = createMafiaDomain({
     db, FieldValue, Timestamp, HttpsError: CallableError, notificationBuilder,
   });
+  // Master Spec §13: win detection, history and rewards are server-owned.
+  // The Worker uses the same contracts as Functions, with injected services
+  // instead of firebase-admin singletons.
+  const mafiaHistory = createHistoryWriter({ db, FieldValue });
+  const checkWinCondition = (gameId: string, gameData: any) =>
+    workerCheckWinCondition(gameId, gameData, {
+      db,
+      FieldValue,
+      writeHistory: (
+        id: string,
+        gameRef: any,
+        winner: string | null,
+        playersSnap: any,
+      ) => mafiaHistory.writeHistory(id, gameRef, winner, playersSnap),
+      distributeRewards: (
+        id: string,
+        gameRef: any,
+        winner: string | null,
+        playersSnap: any,
+      ) =>
+        workerDistributeRewards(id, gameRef, winner, playersSnap, {
+          economy,
+          achievements,
+          FieldValue,
+        }),
+      postFromActivity: chatCards.postFromActivity,
+    });
   const mafiaActions = createMafiaActions({
-    db, FieldValue, Timestamp, HttpsError: CallableError,
+    db, FieldValue, Timestamp, HttpsError: CallableError, checkWinCondition,
   });
   const mafiaLeave = createMafiaLeaveGame({
-    db, FieldValue, HttpsError: CallableError,
+    db, FieldValue, HttpsError: CallableError, checkWinCondition,
   });
   const groupDisband = createGroupDisband({
     db, FieldValue, HttpsError: CallableError, bucket: env.MEDIA_BUCKET,
@@ -700,7 +741,37 @@ function defaultDomains(db: unknown, env: CallableEnv): Record<string, CallableF
     groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
     mafia, mafiaActions, mafiaLeave, groupDisband, homeSections,
+    checkWinCondition,
   } as any;
+}
+
+/**
+ * Master Spec §12.1/§13.4: timers and recovery are server-owned. The Worker's
+ * scheduled handler calls this so expired lobbies/games and Mafia phases keep
+ * advancing without a billable Firebase Functions schedule.
+ */
+export async function runGameSchedulers(env: CallableEnv) {
+  const db = await createFirestoreGateway(env);
+  const domains = defaultDomains(db, env);
+  const night = createNightResolver({
+    db,
+    FieldValue,
+    postFromActivity: chatCards.postFromActivity,
+  });
+  const votes = createVoteResolver({ db, FieldValue, Timestamp });
+  const scheduler = createMafiaPhaseScheduler({
+    db,
+    FieldValue,
+    Timestamp,
+    resolveNight: night.resolveNight,
+    resolveVotes: votes.resolveVotes,
+    checkWinCondition: domains.checkWinCondition,
+    postFromActivity: chatCards.postFromActivity,
+  });
+
+  const expired = await domains.games.processExpiredGames();
+  await scheduler.processPhaseTransitions();
+  return { expired };
 }
 
 /**

@@ -37,7 +37,8 @@ async function recordElimination(tx, {
     },
   });
   if (typeof game.groupId === "string" && game.groupId) {
-    const card = require("./chatCardWorker").cardFromActivity(
+    const chatCards = require("./chatCardWorker");
+    const card = chatCards.cardFromActivity(
       require("./mafiaActivity").toMafiaActivity(
         {
           type: "PlayerEliminated",
@@ -51,7 +52,10 @@ async function recordElimination(tx, {
       tx.set(
         db.collection("groups").doc(game.groupId)
           .collection("messages").doc(card.messageId),
-        { ...card, senderId: "system", createdAt: FieldValue.serverTimestamp() },
+        {
+          ...chatCards.adminChatCardDocument(card),
+          createdAt: FieldValue.serverTimestamp(),
+        },
       );
     }
   }
