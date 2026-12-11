@@ -15,6 +15,8 @@ import 'package:pubget/features/notifications/providers/unread_engine.dart';
 import 'authentication_test_support.dart';
 
 void main() {
+  // Master Spec §4.2: five bottom tabs, no centre create button. Creation is
+  // a drawer menu (§4.3), so the codifying test must follow it there.
   testWidgets('five tabs render and switch to the matching destination', (
     tester,
   ) async {
@@ -31,6 +33,14 @@ void main() {
       '/groups',
     );
 
+    await tester.tap(find.byKey(const Key('shell-tab-joined')));
+    await tester.pumpAndSettle();
+    expect(find.text('Joined body count 0'), findsOneWidget);
+    expect(
+      (env.delegate.currentConfiguration as ParameterizedRoute).path,
+      '/joined',
+    );
+
     await tester.tap(find.byKey(const Key('shell-tab-private')));
     await tester.pumpAndSettle();
     expect(find.text('Private body count 0'), findsOneWidget);
@@ -39,7 +49,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Edits body count 0'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('shell-create')));
+    await tester.tap(find.byKey(const Key('app-shell-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('drawer-create')));
     await tester.pumpAndSettle();
     expect(find.text('Create a group'), findsOneWidget);
     expect(AppShellTab.values, hasLength(5));
@@ -66,9 +78,25 @@ void main() {
     final env = await _pumpShell(tester);
 
     Future<void> openAndTap(String id) async {
-      await tester.tap(find.byKey(const Key('app-shell-menu')));
-      await tester.pumpAndSettle();
+      // The sheet/drawer can already be open after a destination tap; only
+      // open it when needed so the next destination is always findable.
+      if (find.byType(Drawer).evaluate().isEmpty) {
+        await tester.tap(find.byKey(const Key('app-shell-menu')));
+        await tester.pumpAndSettle();
+      }
       final finder = find.byKey(Key('drawer-$id'));
+      // The drawer list is lazy; a far item (guide) is not built until the
+      // list is scrolled near it.
+      if (finder.evaluate().isEmpty) {
+        final list = find.descendant(
+          of: find.byType(Drawer),
+          matching: find.byType(ListView),
+        );
+        if (list.evaluate().isNotEmpty) {
+          await tester.drag(list.first, const Offset(0, -800));
+          await tester.pumpAndSettle();
+        }
+      }
       await tester.ensureVisible(finder);
       await tester.tap(finder);
       await tester.pumpAndSettle();
@@ -85,9 +113,7 @@ void main() {
     expect(profile.parameters['uid'], 'alice');
     expect(find.textContaining('Profile'), findsWidgets);
 
-    await env.delegate.setNewRoutePath(
-      const ParameterizedRoute(path: '/home'),
-    );
+    await env.delegate.setNewRoutePath(const ParameterizedRoute(path: '/home'));
     await tester.pumpAndSettle();
     await openAndTap('private');
     expect(find.text('Private body count 0'), findsOneWidget);
@@ -104,23 +130,17 @@ void main() {
     await openAndTap('store');
     expect(find.text('Store page'), findsOneWidget);
 
-    await env.delegate.setNewRoutePath(
-      const ParameterizedRoute(path: '/home'),
-    );
+    await env.delegate.setNewRoutePath(const ParameterizedRoute(path: '/home'));
     await tester.pumpAndSettle();
     await openAndTap('premium');
     expect(find.text('Premium page'), findsOneWidget);
 
-    await env.delegate.setNewRoutePath(
-      const ParameterizedRoute(path: '/home'),
-    );
+    await env.delegate.setNewRoutePath(const ParameterizedRoute(path: '/home'));
     await tester.pumpAndSettle();
     await openAndTap('settings');
     expect(find.text('Settings page'), findsOneWidget);
 
-    await env.delegate.setNewRoutePath(
-      const ParameterizedRoute(path: '/home'),
-    );
+    await env.delegate.setNewRoutePath(const ParameterizedRoute(path: '/home'));
     await tester.pumpAndSettle();
     await openAndTap('guide');
     expect(find.text('Guide page'), findsOneWidget);
@@ -208,7 +228,8 @@ Future<_ShellEnv> _pumpShell(
       '/guide': const Text('Guide page'),
     },
     parameterizedPages: <String, ParameterizedPageBuilder>{
-      '/profile': (parameters) => Text('Profile ${parameters['uid'] ?? 'self'}'),
+      '/profile': (parameters) =>
+          Text('Profile ${parameters['uid'] ?? 'self'}'),
     },
     initialRoute: const ParameterizedRoute(path: '/home'),
   );

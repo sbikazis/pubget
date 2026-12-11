@@ -78,11 +78,10 @@ final class FirebaseHomeRepository implements HomeRepository {
     int limit = 10,
     Group? after,
   }) {
-    return rankedOrFallback(
-      ranked: _recommendedGroupsFromCallable(limit: limit, after: after),
-      fallback: () =>
-          _recommendedGroupsFromFirestore(limit: limit, after: after),
-    );
+    // Master Spec §5.4: a "recommended" label is only honest when the rows
+    // came from the ranking callable. When there is no ranked signal the home
+    // section shows its honest empty state instead of Firestore filler.
+    return _recommendedGroupsFromCallable(limit: limit, after: after);
   }
 
   Future<Result<List<Group>>> _recommendedGroupsFromCallable({
@@ -108,19 +107,6 @@ final class FirebaseHomeRepository implements HomeRepository {
     );
   }
 
-  Future<Result<List<Group>>> _recommendedGroupsFromFirestore({
-    int limit = 10,
-    Group? after,
-  }) {
-    var query = _groups()
-        .orderBy('createdAt', descending: true)
-        .orderBy(FieldPath.documentId, descending: true);
-    if (after != null) {
-      query = query.startAfter(<Object?>[after.createdAt, after.id]);
-    }
-    return _groupQuery(query.limit(limit));
-  }
-
   @override
   Future<Result<List<Group>>> getCommunityActivity({
     int limit = 10,
@@ -141,11 +127,9 @@ final class FirebaseHomeRepository implements HomeRepository {
     int limit = 10,
     PublicProfile? after,
   }) {
-    return rankedOrFallback(
-      ranked: _peopleFromCallable(userId: userId, limit: limit, after: after),
-      fallback: () =>
-          _peopleFromFirestore(userId: userId, limit: limit, after: after),
-    );
+    // §5.4: "People to discover" must not silently become a Firestore
+    // fallback dressed up as a personalised recommendation.
+    return _peopleFromCallable(userId: userId, limit: limit, after: after);
   }
 
   Future<Result<List<PublicProfile>>> _peopleFromCallable({
@@ -170,32 +154,6 @@ final class FirebaseHomeRepository implements HomeRepository {
       },
       onFailure: FailureResult<List<PublicProfile>>.new,
     );
-  }
-
-  Future<Result<List<PublicProfile>>> _peopleFromFirestore({
-    required String userId,
-    int limit = 10,
-    PublicProfile? after,
-  }) async {
-    try {
-      final snapshot = await _firestore
-          .collection('public_profiles')
-          .limit(limit + 8)
-          .get();
-      var people = snapshot.docs
-          .map((doc) => PublicProfile.fromMap(doc.data(), uid: doc.id))
-          .where((person) => person.uid != userId)
-          .toList();
-      if (after != null) {
-        final index = people.indexWhere((person) => person.uid == after.uid);
-        if (index >= 0) {
-          people = people.sublist(index + 1);
-        }
-      }
-      return Success(people.take(limit).toList(growable: false));
-    } on Object catch (error) {
-      return FailureResult(discoveryFailureFrom(error));
-    }
   }
 
   @override

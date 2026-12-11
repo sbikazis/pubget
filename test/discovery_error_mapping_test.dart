@@ -44,36 +44,28 @@ void main() {
     },
   );
 
-  test(
-    'Home loads people when ranking fails but fallback content exists',
-    () async {
-      final provider = HomeProvider(
-        repository: _CallableDownFirestoreUpRepository(),
-      );
-      addTearDown(provider.dispose);
-      provider.load('alice');
-      provider.ensureLoaded(HomeSectionKind.recommendedPeople);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
+  // Master Spec §5.4: a failed ranking must not be relabelled as a
+  // recommendation from unrelated Firestore rows.
+  test('Home shows an error, not fallback rows, when ranking fails', () async {
+    final provider = HomeProvider(
+      repository: _CallableDownFirestoreUpRepository(),
+    );
+    addTearDown(provider.dispose);
+    provider.load('alice');
+    provider.ensureLoaded(HomeSectionKind.recommendedPeople);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
 
-      expect(
-        provider.section(HomeSectionKind.recommendedPeople).state,
-        LoadingState.loaded,
-      );
-      expect(
-        provider
-            .section(HomeSectionKind.recommendedPeople)
-            .people
-            .single
-            .username,
-        'noon',
-      );
-      expect(
-        provider.section(HomeSectionKind.promotedGroups).groups.single.id,
-        'promo-1',
-      );
-    },
-  );
+    expect(
+      provider.section(HomeSectionKind.recommendedPeople).state,
+      LoadingState.error,
+    );
+    expect(provider.section(HomeSectionKind.recommendedPeople).people, isEmpty);
+    expect(
+      provider.section(HomeSectionKind.promotedGroups).groups.single.id,
+      'promo-1',
+    );
+  });
 }
 
 Group _group(String id) => Group(
@@ -93,7 +85,8 @@ Group _group(String id) => Group(
   activityScore: 8,
 );
 
-/// Same state as production: callable ranking denied, Firestore lists still have content.
+/// Ranking is denied while unrelated lists still load; the recommended
+/// sections must not borrow those rows (Master Spec §5.4).
 final class _CallableDownFirestoreUpRepository implements HomeRepository {
   @override
   Future<Result<List<Group>>> getCommunityActivity({
@@ -106,14 +99,7 @@ final class _CallableDownFirestoreUpRepository implements HomeRepository {
     required String userId,
     int limit = 10,
     PublicProfile? after,
-  }) async => rankedOrFallback(
-    ranked: Future<Result<List<PublicProfile>>>.value(
-      const FailureResult(UnknownError('Discovery could not load.')),
-    ),
-    fallback: () async => const Success(<PublicProfile>[
-      PublicProfile(uid: 'noon', username: 'noon'),
-    ]),
-  );
+  }) async => const FailureResult(UnknownError('Discovery could not load.'));
 
   @override
   Future<Result<List<Group>>> getPromotedGroups({
@@ -125,12 +111,7 @@ final class _CallableDownFirestoreUpRepository implements HomeRepository {
   Future<Result<List<Group>>> getRecommendedGroups({
     int limit = 10,
     Group? after,
-  }) async => rankedOrFallback(
-    ranked: Future<Result<List<Group>>>.value(
-      const FailureResult(UnknownError('Discovery could not load.')),
-    ),
-    fallback: () async => Success(<Group>[_group('rec-1')]),
-  );
+  }) async => const FailureResult(UnknownError('Discovery could not load.'));
 
   @override
   Future<Result<List<Group>>> getRisingGroups({

@@ -12,6 +12,7 @@ import '../features/economy/widgets/economy_widgets.dart';
 import '../features/notifications/providers/unread_engine.dart';
 import '../features/notifications/widgets/unread_badge.dart';
 import 'app_router.dart';
+import 'app_shell_create_sheet.dart';
 
 typedef AppShellDrawerItem = ({
   String id,
@@ -162,6 +163,18 @@ class AppShellDrawer extends StatelessWidget {
                 ),
               ),
               const Divider(height: 1),
+              // Master Spec §4.3: creation is a menu, not a bottom-bar slot.
+              ListTile(
+                key: const Key('drawer-create'),
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                leading: Icon(Icons.add_circle_outline, color: AppColors.gold),
+                title: Text(copy.createNew),
+                onTap: () {
+                  Scaffold.maybeOf(context)?.closeDrawer();
+                  AppShellCreateSheet.show(context);
+                },
+              ),
               for (final item in AppShellDrawerDestinations.items)
                 ListTile(
                   key: Key('drawer-${item.id}'),

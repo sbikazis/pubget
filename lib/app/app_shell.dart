@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_colors.dart';
-import '../core/widgets/pubget_design_system.dart';
 import '../features/reels/screens/reels_feed_page.dart';
 import '../features/groups/screens/groups_home_page.dart';
 import '../features/groups/screens/joined_groups_page.dart';
@@ -13,21 +12,15 @@ import '../features/notifications/widgets/unread_badge.dart';
 import '../features/private_chat/screens/private_chats_list_screen.dart';
 import 'app_route.dart';
 import 'app_router.dart';
-import 'app_shell_create_sheet.dart';
 import 'app_shell_drawer.dart';
 import 'app_shell_scope.dart';
 import 'app_shell_tab.dart';
 
 /// Persistent shell.
 ///
-/// The bottom bar has four destinations — Discover / Groups / Private / Reels
-/// (Edits). "Joined" is intentionally not a bottom-bar slot: the Groups screen
-/// already exposes Joined as an internal tab, and the drawer deep-links to
-/// `/joined`, so the standalone bar slot was a duplicate surface. The
-/// [AppShellTab.joined] enum value, its `/joined` route, and its page are kept
-/// so drawer navigation and deep links still resolve to the real screen.
-/// As before there is **no** centre create button: creation stays reachable
-/// from the FAB inside the screens that own it and from the drawer.
+/// Master Spec §4.2 fixes the bottom bar as five destinations:
+/// Discover · Groups · Joined · Private · Edits, with **no centre create
+/// button**. Creation lives in the drawer (§4.3) instead of occupying a slot.
 class AppShell extends StatefulWidget {
   const AppShell({super.key, this.pages});
 
@@ -76,11 +69,6 @@ class _AppShellState extends State<AppShell> {
       _ => AppShellTab.discover.path,
     };
     final tab = AppShellTabX.fromPath(path);
-    // "Joined" no longer has its own bar slot; when it is open (via the drawer
-    // or a deep link) the Groups slot stays highlighted because Joined is a
-    // sub-surface of Groups.
-    final groupsSelected =
-        tab == AppShellTab.groups || tab == AppShellTab.joined;
     final unread = context.watch<UnreadEngine>();
     final copy = AppStrings.of(context);
     final pages =
@@ -100,12 +88,6 @@ class _AppShellState extends State<AppShell> {
         key: _scaffoldKey,
         drawer: const AppShellDrawer(),
         body: IndexedStack(index: tab.index, children: pages),
-        // Creation stays reachable without occupying a slot in the four-slot
-        // bar.
-        floatingActionButton: PubgetCreateFab(
-          tooltip: copy.createNew,
-          onPressed: () => AppShellCreateSheet.show(context),
-        ),
         bottomNavigationBar: Material(
           color: Theme.of(context).colorScheme.surface,
           elevation: 8,
@@ -124,12 +106,21 @@ class _AppShellState extends State<AppShell> {
                   ),
                   _TabButton(
                     tabKey: const Key('shell-tab-groups'),
-                    selected: groupsSelected,
+                    selected: tab == AppShellTab.groups,
                     icon: Icons.groups_outlined,
                     selectedIcon: Icons.groups,
                     label: copy.tabGroups,
                     badge: unread.groups,
                     onTap: () => _go(path, AppShellTab.groups),
+                  ),
+                  _TabButton(
+                    tabKey: const Key('shell-tab-joined'),
+                    selected: tab == AppShellTab.joined,
+                    icon: Icons.group_outlined,
+                    selectedIcon: Icons.group,
+                    label: copy.tabJoined,
+                    badge: unread.groups,
+                    onTap: () => _go(path, AppShellTab.joined),
                   ),
                   _TabButton(
                     tabKey: const Key('shell-tab-private'),
