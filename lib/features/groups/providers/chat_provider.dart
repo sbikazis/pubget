@@ -647,7 +647,26 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     );
   }
 
-  void removeFailed(String messageId) {
+  Future<void> removeFailed(String messageId) async {
+    final initialIndex = _messageIndex[messageId];
+    if (initialIndex == null ||
+        _messages[initialIndex].sendState != ChatSendState.failed) {
+      return;
+    }
+    final groupId = _groupId;
+    final mediaId = _messages[initialIndex].mediaId;
+    // Do not make a failed upload disappear locally until the server has
+    // atomically confirmed it is not referenced and queued its R2 cleanup.
+    if (groupId != null && mediaId != null &&
+        _repository is ChatMediaDiscardRepository) {
+      final cleanup = await (_repository as ChatMediaDiscardRepository)
+          .discardMedia(groupId: groupId, mediaId: mediaId);
+      if (!cleanup.isSuccess) {
+        _failure = cleanup.failureOrNull;
+        _safeNotify();
+        return;
+      }
+    }
     final index = _messageIndex[messageId];
     if (index == null || _messages[index].sendState != ChatSendState.failed) {
       return;
@@ -660,10 +679,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     // The chrome Selector rebuilds on the revision only, so a removal that
     // skipped it left the failed bubble on screen.
     _contentRevision++;
-    final groupId = _groupId;
-    if (groupId != null) {
-      unawaited(_outbox.remove(groupId, messageId));
-    }
+    if (groupId != null) unawaited(_outbox.remove(groupId, messageId));
     notifyListeners();
   }
 
