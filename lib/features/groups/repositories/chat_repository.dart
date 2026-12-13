@@ -104,3 +104,13 @@ abstract interface class ChatRepository {
     required String mediaId,
   });
 }
+
+
+/// Optional capability implemented by the Firebase repository to discard a
+/// failed attachment through the authenticated Worker cleanup outbox.
+abstract interface class ChatMediaDiscardRepository {
+  Future<Result<void>> discardMedia({
+    required String groupId,
+    required String mediaId,
+  });
+}
