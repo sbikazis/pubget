@@ -38,6 +38,7 @@ const {
 } = require("./groupChat");
 
 const { enqueueModerationCase } = require("./moderationQueue");
+const { queueChatMediaCleanup } = require("./chatMediaCleanup");
 
 const WHO_CAN_MESSAGE = new Set(["related", "friends"]);
 const CHAT_ID_MAX = 320;
@@ -420,8 +421,20 @@ function createPrivateChat({ db, FieldValue, HttpsError }) {
         throw new HttpsError("permission-denied", "You cannot delete this message.");
       }
       if (current.deletedAt) return;
+      const mediaSnapshot = current.mediaId
+        ? await transaction.get(mediaRef(db, chatId, current.mediaId))
+        : null;
+      const media = mediaSnapshot?.exists ? mediaSnapshot.data() || {} : null;
+      if (media) {
+        queueChatMediaCleanup({
+          transaction, db, FieldValue,
+          scopeType: "privateChats", scopeId: chatId,
+          mediaId: current.mediaId, media,
+        });
+      }
       transaction.update(ref, {
         text: null,
+        mediaId: null,
         mediaUrl: null,
         thumbnailUrl: null,
         mediaWidth: null,

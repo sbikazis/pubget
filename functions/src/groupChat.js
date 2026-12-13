@@ -23,6 +23,7 @@ const STICKER_CATALOG = Object.freeze({
   "pubget/moon": { category: "pubget", name: "Moon" },
 });
 const { enqueueModerationCase } = require("./moderationQueue");
+const { queueChatMediaCleanup } = require("./chatMediaCleanup");
 
 const REPORT_REASONS = Object.freeze([
   "inappropriate", "spam", "copyright", "harassment", "other",
@@ -383,8 +384,22 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         throw new HttpsError("permission-denied", "You cannot delete this message.");
       }
       if (current.deletedAt) return;
+      const mediaSnapshot = current.mediaId
+        ? await transaction.get(
+          groupRef(db, groupId).collection("media").doc(current.mediaId),
+        )
+        : null;
+      const media = mediaSnapshot?.exists ? mediaSnapshot.data() || {} : null;
+      if (media) {
+        queueChatMediaCleanup({
+          transaction, db, FieldValue,
+          scopeType: "groups", scopeId: groupId,
+          mediaId: current.mediaId, media,
+        });
+      }
       transaction.update(ref, {
         text: null,
+        mediaId: null,
         mediaUrl: null,
         thumbnailUrl: null,
         mediaWidth: null,
