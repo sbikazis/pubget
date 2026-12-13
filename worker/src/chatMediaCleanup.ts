@@ -1,4 +1,3 @@
-import type { R2Bucket } from "@cloudflare/workers-types";
 import { createFirestoreGateway, FieldValue } from "./firestoreGateway";
 
 export interface ChatMediaCleanupEnv {
