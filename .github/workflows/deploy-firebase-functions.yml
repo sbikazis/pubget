@@ -1,0 +1,85 @@
+name: Deploy Firebase Functions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pubget-firebase-functions-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install Functions dependencies
+        run: npm ci
+        working-directory: functions
+
+      - name: Verify Functions SDK
+        run: node -e "require.resolve('firebase-functions')"
+        working-directory: functions
+
+      - name: Check Functions syntax
+        run: npm run check
+        working-directory: functions
+
+      - name: Run Functions unit tests
+        run: npm test
+        working-directory: functions
+
+      - name: Install pinned Firebase CLI
+        run: |
+          npm install --global firebase-tools@15.28.2
+          test "$(firebase --version)" = "15.28.2"
+
+      - name: Validate Firebase deployment credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || {
+            echo "::error::FIREBASE_SERVICE_ACCOUNT GitHub secret is missing."
+            exit 1
+          }
+          umask 077
+          credential_file="$(mktemp)"
+          trap 'rm -f "$credential_file"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credential_file"
+          node - "$credential_file" <<'NODE'
+          const fs = require('node:fs');
+          const account = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (account.project_id !== 'pubget-aaf27') {
+            throw new Error('Firebase service account project_id must be pubget-aaf27.');
+          }
+          if (!account.client_email || !account.private_key) {
+            throw new Error('Firebase service account is missing client_email or private_key.');
+          }
+          NODE
+          echo "Firebase service-account JSON is valid and targets pubget-aaf27."
+
+      - name: Deploy Cloud Functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          credential_file="$(mktemp)"
+          trap 'rm -f "$credential_file"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$credential_file"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credential_file"
+          firebase deploy --only functions --project pubget-aaf27 --force
