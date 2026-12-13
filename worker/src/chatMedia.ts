@@ -37,6 +37,16 @@ function fail(HttpsError: ChatMediaDependencies["HttpsError"], code: string, mes
   throw new HttpsError(code, message);
 }
 
+function privateChatPairId(uid: string, otherUid: string): string {
+  const [userA, userB] = [uid, otherUid].sort();
+  return `${userA.length}:${userA}${userB.length}:${userB}`;
+}
+
+function legacyPairMatches(data: any, uid: string, otherUid: string): boolean {
+  const [userA, userB] = [uid, otherUid].sort();
+  return data?.userA === userA && data?.userB === userB;
+}
+
 /**
  * Finalizes the Firestore metadata for a chat attachment after its bytes have
  * been uploaded to R2. Chat metadata is server-owned by Firestore rules, so
@@ -126,6 +136,40 @@ export function createChatMediaRegistrar({
           : [chat.userA, chat.userB].filter((value: unknown) => typeof value === "string");
         if (!participants.includes(uid)) {
           fail(HttpsError, "permission-denied", "You are not a participant in this chat.");
+        }
+
+        // Match sendPrivateMessage: media registration must not create ready
+        // attachments after a block or a recipient's friends-only policy change.
+        const otherUid = participants.find((participant: unknown) =>
+          typeof participant === "string" && participant !== uid);
+        if (typeof otherUid !== "string" || !otherUid.trim()) {
+          fail(HttpsError, "failed-precondition", "Chat participants are invalid.");
+        }
+        const canonicalId = privateChatPairId(uid, otherUid);
+        const legacyId = [uid, otherUid].sort().join("_");
+        const [relationship, legacyRelationship, sender, recipient] = await Promise.all([
+          transaction.get(db.collection("friendships").doc(canonicalId)),
+          transaction.get(db.collection("friendships").doc(legacyId)),
+          transaction.get(db.collection("users").doc(uid)),
+          transaction.get(db.collection("users").doc(otherUid)),
+        ]);
+        if (!sender.exists || !recipient.exists) {
+          fail(HttpsError, "not-found", "One of the chat profiles no longer exists.");
+        }
+        const activeRelationship = relationship.exists
+          ? relationship
+          : legacyRelationship.exists && legacyPairMatches(
+            legacyRelationship.data(), uid, otherUid,
+          )
+            ? legacyRelationship
+            : null;
+        const relationshipStatus = activeRelationship?.data()?.status ?? null;
+        if (relationshipStatus === "blocked") {
+          fail(HttpsError, "permission-denied", "Messaging is unavailable for a blocked relationship.");
+        }
+        const recipientPolicy = recipient.data()?.whoCanMessageMe;
+        if (recipientPolicy === "friends" && relationshipStatus !== "accepted") {
+          fail(HttpsError, "permission-denied", "This user only accepts messages from Friends.");
         }
       }
 
