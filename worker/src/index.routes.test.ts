@@ -160,6 +160,50 @@ describe("shared R2 media route lifecycle", () => {
     expect(bucket.puts).toEqual([]);
   });
 
+  it("rechecks the authenticated participant on a scoped presigned PUT", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.includes("/documents/privateChats/chat-1")) {
+        return new Response(JSON.stringify({ fields: {
+          participantIds: { arrayValue: { values: [
+            { stringValue: "test-user" },
+            { stringValue: "other-user" },
+          ] } },
+        } }), { status: 200 });
+      }
+      throw new Error(`Unexpected network call in scoped upload test: ${url}`);
+    });
+
+    const presign = await worker.fetch(
+      request(
+        "/presign?kind=image&contentType=image/png&ext=png&sizeBytes=8&scopeType=privateChats&scopeId=chat-1",
+        {},
+        token,
+      ),
+      env,
+    );
+    expect(presign.status).toBe(200);
+    const signed = await presign.json() as { uploadUrl: string; key: string };
+    expect(signed.key).toMatch(/^privateChats\/chat-1\/test-user\//);
+    const signedPath = new URL(signed.uploadUrl).pathname + new URL(signed.uploadUrl).search;
+    const putInit = {
+      method: "PUT",
+      body: PNG,
+      headers: { "content-type": "image/png", "content-length": "8" },
+    };
+
+    const missingIdentity = await worker.fetch(request(signedPath, putInit), env);
+    expect(missingIdentity.status).toBe(403);
+    expect(bucket.puts).toEqual([]);
+
+    const uploaded = await worker.fetch(request(signedPath, putInit, token), env);
+    expect(uploaded.status).toBe(201);
+    expect(bucket.puts).toEqual([signed.key]);
+  });
+
   it("presigns, uploads, resolves, seeks and deletes a private object", async () => {
     const presign = await worker.fetch(
       request("/presign?kind=image&contentType=image/png&ext=png&sizeBytes=8", {}, token),
