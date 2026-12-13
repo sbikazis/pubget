@@ -224,14 +224,35 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
     }));
   }
 
+  async function loadBlockedIds(uid) {
+    const snapshot = await db
+      .collection("friendships")
+      .where("userIds", "array-contains", uid)
+      .where("status", "==", "blocked")
+      .limit(80)
+      .get()
+      .catch(() => ({ docs: [] }));
+    const blockedIds = new Set();
+    for (const doc of snapshot.docs || []) {
+      for (const id of (doc.data() || {}).userIds || []) {
+        if (id && id !== uid) blockedIds.add(id);
+      }
+    }
+    return blockedIds;
+  }
+
   /// Rising creators: sustained output, damped engagement, viewer excluded.
   async function risingCreators(uid, limit) {
-    const [editDocs, fanWorkDocs] = await Promise.all([
-      readCollection("edits", [["status", "==", "published"]], POOL),
+    const [editDocs, fanWorkDocs, blockedIds] = await Promise.all([
+      readCollection("edits", [
+        ["status", "==", "published"],
+        ["moderationStatus", "==", "approved"],
+      ], POOL),
       readCollection("fanWorks", [
         ["status", "==", "published"],
         ["moderationStatus", "==", "approved"],
       ], POOL),
+      loadBlockedIds(uid),
     ]);
     const byCreator = new Map();
     const note = (creatorId, field, engagement) => {
@@ -248,7 +269,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
     };
     for (const doc of editDocs) {
       const data = doc.data() || {};
-      note(
+      if (!blockedIds.has(data.creatorId)) note(
         data.creatorId,
         "editCount",
         Number(data.likesCount || 0) + Number(data.viewsCount || 0),
@@ -256,7 +277,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
     }
     for (const doc of fanWorkDocs) {
       const data = doc.data() || {};
-      note(
+      if (!blockedIds.has(data.creatorId)) note(
         data.creatorId,
         "fanWorkCount",
         Number(data.likesCount || 0) + Number(data.viewsCount || 0),
@@ -399,8 +420,11 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
 
   /// The freshest real content across surfaces, capped per kind.
   async function freshestContent(uid, limit) {
-    const [edits, fanWorks, groups, events] = await Promise.all([
-      readCollection("edits", [["status", "==", "published"]], POOL),
+    const [edits, fanWorks, groups, events, blockedIds] = await Promise.all([
+      readCollection("edits", [
+        ["status", "==", "published"],
+        ["moderationStatus", "==", "approved"],
+      ], POOL),
       readCollection("fanWorks", [
         ["status", "==", "published"],
         ["moderationStatus", "==", "approved"],
@@ -409,6 +433,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
       readCollection("events", [["status", "in", ["active", "scheduled"]]], 20).catch(
         () => [],
       ),
+      loadBlockedIds(uid),
     ]);
     const rows = [];
     const push = (doc, kind, titleOf) => {
@@ -426,16 +451,19 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
       );
     };
     for (const doc of edits) {
+      if (blockedIds.has((doc.data() || {}).creatorId)) continue;
       push(doc, "edit", (data) =>
         typeof data.caption === "string" ? data.caption : "",
       );
     }
     for (const doc of fanWorks) {
+      if (blockedIds.has((doc.data() || {}).creatorId)) continue;
       push(doc, "fanWork", (data) =>
         typeof data.title === "string" ? data.title : "",
       );
     }
     for (const doc of groups) {
+      if (blockedIds.has((doc.data() || {}).founderId)) continue;
       push(doc, "groupJoin", (data) =>
         typeof data.name === "string" ? data.name : "",
       );
