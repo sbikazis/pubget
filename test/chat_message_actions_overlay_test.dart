@@ -176,6 +176,8 @@ void main() {
                   canPin: false,
                   canReport: false,
                   canReact: false,
+                  canStar: false,
+                  canInfo: false,
                   isStarred: false,
                 );
               },
@@ -190,5 +192,10 @@ void main() {
     expect(find.byKey(const Key('chat-reaction-bar')), findsNothing);
     expect(find.byKey(const Key('chat-action-reply')), findsOneWidget);
     expect(find.byKey(const Key('chat-action-delete')), findsOneWidget);
+    expect(find.byKey(const Key('chat-action-star')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('chat-action-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat-action-info')), findsNothing);
   });
 }
