@@ -208,6 +208,28 @@ test.beforeEach(async () => {
 test.after(() => env.cleanup());
 test.afterEach(() => env.clearFirestore());
 
+test("private chat list queries are scoped to the authenticated participant", async () => {
+  const aliceChats = await db("alice")
+    .collection("privateChats")
+    .where("participantIds", "array-contains", "alice")
+    .get();
+  assert.equal(aliceChats.size, 1);
+
+  const bobChats = await db("bob")
+    .collection("privateChats")
+    .where("participantIds", "array-contains", "bob")
+    .get();
+  assert.equal(bobChats.size, 1);
+
+  await assertFails(
+    db("mallory")
+      .collection("privateChats")
+      .where("participantIds", "array-contains", "alice")
+      .get(),
+  );
+  await assertFails(db("mallory").doc("privateChats/c1").get());
+});
+
 test("profile owner can change display data but not coins", async () => {
   await assertSucceeds(db("alice").doc("users/alice").update({ bio: "hello" }));
   await assertFails(db("alice").doc("users/alice").update({ coinsBalance: 999999 }));
