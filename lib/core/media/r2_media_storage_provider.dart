@@ -163,12 +163,16 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       );
     }
 
-    // The Firebase ID token authorizes the Worker presign request only.
-    // The resulting URL is already a short-lived bearer capability; never
-    // forward the user's Firebase credential to the object-storage host.
+    // Scoped upload URLs point back to this Worker so it can re-check
+    // current conversation membership at PUT time. Send the ID token only
+    // when the destination is exactly this Worker origin; never forward it
+    // to an external object-storage host.
     final putRequest = http.Request('PUT', destination)
       ..bodyBytes = bytes
       ..headers['Content-Type'] = contentType;
+    if (destination.origin == Uri.parse(_baseUrl).origin) {
+      putRequest.headers['Authorization'] = 'Bearer $token';
+    }
     headers?.forEach((name, value) {
       // The signature covers these exact values, so the worker tells the app
       // which ones to send back. `content-length` and `host` are set by the
