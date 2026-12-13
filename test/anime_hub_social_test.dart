@@ -103,6 +103,22 @@ void main() {
     );
     expect(posted.isSuccess, isFalse);
     expect(social.discussionFailure?.message, 'You cannot post here.');
+
+    repository.discussionPostResult = const Success(
+      CharacterDiscussion(
+        id: 'discussion-2',
+        characterId: 'luffy',
+        userId: 'alice',
+        username: 'Alice',
+        text: 'A theory',
+      ),
+    );
+    final retried = await social.postCharacterDiscussion(
+      characterId: 'luffy',
+      text: 'A theory',
+    );
+    expect(retried.isSuccess, isTrue);
+    expect(social.discussionFailure, isNull);
   });
 
   test('unweighted mean of the six default criteria', () {
