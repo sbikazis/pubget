@@ -230,9 +230,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
       .collection("friendships")
       .where("userIds", "array-contains", uid)
       .where("status", "==", "blocked")
-      .limit(80)
-      .get()
-      .catch(() => ({ docs: [] }));
+      .get();
     const blockedIds = new Set();
     for (const doc of snapshot.docs || []) {
       for (const id of (doc.data() || {}).userIds || []) {
