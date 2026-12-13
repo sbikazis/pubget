@@ -325,6 +325,7 @@ function matchesFilter(value, filter) {
       : Array.isArray(actual) && field.endsWith("Ids")
         ? actual.length
         : actual;
+  if (op === "array-contains") return Array.isArray(actual) && actual.includes(operand);
   if (op === "==") return seen === wanted;
   if (op === ">=") return typeof seen === "number" && seen >= wanted;
   if (op === "in") return Array.isArray(operand) && operand.includes(seen);
@@ -397,6 +398,7 @@ function seedData() {
         creatorId: "u1",
         animeId: "anime-hot",
         status: "published",
+        moderationStatus: "approved",
         caption: "New edit",
         likesCount: 40,
         viewsCount: 900,
@@ -406,6 +408,7 @@ function seedData() {
         creatorId: "u3",
         animeId: "anime-cold",
         status: "published",
+        moderationStatus: "approved",
         caption: "Older than the week",
         likesCount: 5,
         viewsCount: 10,
@@ -414,6 +417,7 @@ function seedData() {
       row("edit-2", {
         creatorId: "u1",
         status: "published",
+        moderationStatus: "approved",
         caption: "Old edit",
         likesCount: 1,
         viewsCount: 4,
@@ -461,6 +465,34 @@ test("getHomeSections returns every spec section with only real data", async () 
   assert.deepEqual(out.risingCreators.items.map((i) => i.id), ["u1"]);
   assert.deepEqual(out.friendsActivity.items, []);
   assert.ok(out.freshestContent.items.length > 0);
+});
+
+test("blocked creators are excluded from rising creators and freshest content", async () => {
+  const data = seedData();
+  data.friendships = [
+    row("viewer_blocked", {
+      userIds: ["viewer", "u1"],
+      status: "blocked",
+    }),
+  ];
+  const domain = createHomeSections({
+    db: stubFirestore(data),
+    HttpsError: TestHttpsError,
+    clock,
+  });
+
+  const rising = await domain.getHomeSections({
+    auth: { uid: "viewer" },
+    data: { section: "risingCreators" },
+  });
+  const freshest = await domain.getHomeSections({
+    auth: { uid: "viewer" },
+    data: { section: "freshestContent" },
+  });
+
+  assert.equal(rising.risingCreators.items.some((item) => item.targetId === "u1"), false);
+  assert.equal(freshest.freshestContent.items.some((item) => item.id === "edit:edit-1"), false);
+  assert.equal(freshest.freshestContent.items.some((item) => item.id === "edit:edit-2"), false);
 });
 
 test("getHomeSections honours a per-section limit", async () => {
