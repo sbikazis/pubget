@@ -72,6 +72,8 @@ describe("server-owned chat media registration", () => {
   test("registers a verified private-chat R2 object for a participant", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
     });
     const bucket = { head: vi.fn(async () => imageObject) };
     const register = createChatMediaRegistrar({
@@ -100,6 +102,52 @@ describe("server-owned chat media registration", () => {
       contentType: "image/png",
       sizeBytes: 5120,
     });
+  });
+
+
+  test("rejects private-chat media after either participant blocks the relationship", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+      "friendships/5:alice3:bob": {
+        userA: "alice",
+        userB: "bob",
+        userIds: ["alice", "bob"],
+        status: "blocked",
+        blockedBy: "bob",
+      },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
+  });
+
+  test("rejects private-chat media when the recipient changes to friends-only", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob", whoCanMessageMe: "friends" },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
   });
 
   test("registers group media only for an active member", async () => {
@@ -135,6 +183,8 @@ describe("server-owned chat media registration", () => {
   test("stores GIF attachments as image media while preserving the message type", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
     });
     const bucket = {
       head: vi.fn(async () => ({
@@ -189,6 +239,8 @@ describe("server-owned chat media registration", () => {
   test("rejects an R2 object whose uploader or conversation metadata differs", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
     });
     const register = createChatMediaRegistrar({
       db,
@@ -219,6 +271,8 @@ describe("server-owned chat media registration", () => {
     };
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
       "privateChats/chat-1/media/media-1": existing,
     });
     const register = createChatMediaRegistrar({
