@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_list_models.dart';
@@ -78,6 +79,32 @@ void main() {
     expect(social.userCharacters.single.characterId, 'erwin');
   });
 
+  test('character discussion failures are retained for truthful UI feedback', () async {
+    final repository = _FakeHubSocialRepository()
+      ..discussionListResult = FailureResult<List<CharacterDiscussion>>(
+        const NetworkError('Discussion service is unavailable.'),
+      )
+      ..discussionPostResult = FailureResult<CharacterDiscussion>(
+        const PermissionError('You cannot post here.'),
+      );
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+
+    await social.loadCharacterDiscussion('luffy');
+    expect(social.discussionState, LoadingState.error);
+    expect(
+      social.discussionFailure?.message,
+      'Discussion service is unavailable.',
+    );
+
+    final posted = await social.postCharacterDiscussion(
+      characterId: 'luffy',
+      text: 'A theory',
+    );
+    expect(posted.isSuccess, isFalse);
+    expect(social.discussionFailure?.message, 'You cannot post here.');
+  });
+
   test('unweighted mean of the six default criteria', () {
     const scores = AnimeCriteriaScores(
       story: 8,
@@ -93,6 +120,19 @@ void main() {
 }
 
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
+  Result<List<CharacterDiscussion>> discussionListResult =
+      const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
+  Result<CharacterDiscussion> discussionPostResult = const Success(
+    CharacterDiscussion(
+      id: 'discussion-1',
+      characterId: 'luffy',
+      userId: 'alice',
+      username: 'Alice',
+      text: 'A theory',
+    ),
+  );
+  Result<void> discussionDeleteResult = const Success<void>(null);
+
   AnimeReview mine = const AnimeReview(
     animeId: '16498',
     userId: 'alice',
@@ -225,6 +265,24 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   Future<Result<List<AnimeCustomList>>> listUserCustomAnimeLists(
     String userId,
   ) async => const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+
+  @override
+  Future<Result<List<CharacterDiscussion>>> listCharacterDiscussions(
+    String characterId, {
+    int limit = 30,
+  }) async => discussionListResult;
+
+  @override
+  Future<Result<CharacterDiscussion>> postCharacterDiscussion({
+    required String characterId,
+    required String text,
+  }) async => discussionPostResult;
+
+  @override
+  Future<Result<void>> deleteCharacterDiscussion({
+    required String characterId,
+    required String postId,
+  }) async => discussionDeleteResult;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
