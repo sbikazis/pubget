@@ -755,8 +755,35 @@ class _CharacterDiscussionSectionState
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        if (social?.discussionFailure case final failure?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  failure.message,
+                  key: const Key('character-discussion-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => social?.loadCharacterDiscussion(
+                    widget.characterId,
+                    refresh: true,
+                  ),
+                  child: Text(copy.retry),
+                ),
+              ],
+            ),
+          ),
         if (state == LoadingState.loading && posts.isEmpty)
           const PubgetPageLoading()
+        else if ((state == LoadingState.error ||
+                state == LoadingState.offline) &&
+            posts.isEmpty)
+          const SizedBox.shrink()
         else if (posts.isEmpty)
           Text(copy.characterDiscussionEmpty, style: theme.textTheme.bodyMedium)
         else
