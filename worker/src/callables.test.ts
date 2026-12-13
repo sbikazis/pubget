@@ -153,6 +153,31 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("maps cancelled callable outcomes to HTTP bad request", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        social: {
+          giveRespect: async () => {
+            throw new CallableError("cancelled", "Request was cancelled.");
+          },
+        },
+      }),
+    });
+
+    const response = await handler(
+      request("/callables/giveRespect", { toUserId: "bob", value: 1 }),
+      env,
+    );
+
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: "cancelled",
+      error: "Request was cancelled.",
+    });
+  });
+
   test("maps Firestore REST write rejections to their real HTTP status", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
