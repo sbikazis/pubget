@@ -262,6 +262,59 @@ test("deleting a private message tombstones it and clears the preview", async ()
   assert.equal(db.store.get(CHAT).lastMessageText, "[deleted]");
 });
 
+test("deleting private media queues scoped R2 cleanup and hides the media", async () => {
+  const seed = seedPrivateChat({
+    message: { type: "image", mediaId: "media-1", mediaUrl: "privateChats/chat-alice-bob/alice/a.jpg" },
+  });
+  seed[CHAT + "/media/media-1"] = {
+    uploaderId: "alice",
+    originalPath: "privateChats/chat-alice-bob/alice/a.jpg",
+    mediumPath: "privateChats/chat-alice-bob/alice/m.jpg",
+    thumbnailPath: "privateChats/chat-alice-bob/alice/t.jpg",
+    status: "ready",
+  };
+  const db = createFakeDb(seed, { strictOrder: true });
+  const chat = privateHandlers(db);
+  await chat.deleteMessage({ ...auth("alice"), data: { chatId: "chat-alice-bob", messageId: "m1" } });
+  const message = db.store.get(CHAT + "/messages/m1");
+  assert.ok(message.deletedAt);
+  assert.equal(message.mediaId, null);
+  assert.equal(message.mediaUrl, null);
+  assert.equal(db.store.get(CHAT + "/media/media-1").status, "deleting");
+  const jobs = [...db.store.entries()].filter(([path]) => path.startsWith("chatMediaCleanup/"));
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(jobs[0][1].keys.sort(), [
+    "privateChats/chat-alice-bob/alice/a.jpg",
+    "privateChats/chat-alice-bob/alice/m.jpg",
+    "privateChats/chat-alice-bob/alice/t.jpg",
+  ]);
+});
+
+test("deleting group media queues cleanup in the same transaction", async () => {
+  const seed = {
+    "groups/club": { membersCount: 2, lastMessageId: "g1" },
+    "groups/club/members/alice": { role: "ronin" },
+    "groups/club/messages/g1": { senderId: "alice", type: "image", mediaId: "media-g1", mediaUrl: "groups/club/alice/a.jpg" },
+    "groups/club/media/media-g1": {
+      uploaderId: "alice", originalPath: "groups/club/alice/a.jpg",
+      mediumPath: "groups/club/alice/m.jpg", thumbnailPath: "groups/club/alice/t.jpg", status: "ready",
+    },
+  };
+  const db = createFakeDb(seed, { strictOrder: true });
+  const chat = groupHandlers(db);
+  await chat.deleteMessage({ ...auth("alice"), data: { groupId: "club", messageId: "g1" } });
+  const message = db.store.get("groups/club/messages/g1");
+  assert.ok(message.deletedAt);
+  assert.equal(message.mediaId, null);
+  assert.equal(db.store.get("groups/club/media/media-g1").status, "deleting");
+  const jobs = [...db.store.entries()].filter(([path]) => path.startsWith("chatMediaCleanup/"));
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(jobs[0][1].keys.sort(), [
+    "groups/club/alice/a.jpg",
+    "groups/club/alice/m.jpg",
+    "groups/club/alice/t.jpg",
+  ]);
+});
 test("deleting a private message you did not send is rejected", async () => {
   const db = createFakeDb(seedPrivateChat());
   const chat = privateHandlers(db);
