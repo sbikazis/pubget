@@ -185,6 +185,47 @@ void main() {
       expect(seenAuthorization, [isNull]);
     });
 
+    test('sends Firebase ID token only to same-origin scoped Worker PUT', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          expect(request.headers['authorization'], 'Bearer test-token');
+          expect(request.url.queryParameters['scopeType'], 'groups');
+          expect(request.url.queryParameters['scopeId'], 'g1');
+          return http.Response(
+            jsonEncode({
+              'uploadUrl':
+                  'https://media.example.workers.dev/upload/groups%2Fg1%2Falice%2Fa.jpg?signature=short-lived',
+              'key': 'groups/g1/alice/a.jpg',
+              'headers': <String, String>{},
+            }),
+            200,
+          );
+        }
+        expect(request.method, 'PUT');
+        expect(request.url.origin, 'https://media.example.workers.dev');
+        expect(request.headers['authorization'], 'Bearer test-token');
+        return http.Response('', 201);
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        directUploadMaxBytes: 1,
+      );
+
+      final key = await provider.upload(
+        ownerUid: 'alice',
+        kind: MediaKind.image,
+        bytes: Uint8List.fromList([1, 2, 3]),
+        contentType: 'image/jpeg',
+        extension: 'jpg',
+        scopeType: 'groups',
+        scopeId: 'g1',
+      );
+
+      expect(key, 'groups/g1/alice/a.jpg');
+    });
+
     test('rejects non-HTTPS presigned upload destinations', () async {
       final client = MockClient((request) async {
         return http.Response(
