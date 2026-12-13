@@ -1484,8 +1484,19 @@ export default {
       const scoped = parts.length === 4;
       const scopeType = scoped ? parts[0] : "";
       const scopeId = scoped ? parts[1] : "";
-      if (scoped && (!await authorizeConversation(request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid))) {
-        return json({ error: "Conversation access denied." }, 403);
+      if (scoped) {
+        // A scoped upload must still belong to the authenticated uploader.
+        // The presigned URL is a short-lived capability, but membership can
+        // change between presign and PUT, so re-check both identity and access.
+        const authenticatedUid = await authenticate(request, env.FIREBASE_PROJECT_ID);
+        if (!authenticatedUid || authenticatedUid !== uid) {
+          return json({ error: "Upload identity does not match the signed request." }, 403);
+        }
+        if (!await authorizeConversation(
+          request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid,
+        )) {
+          return json({ error: "Conversation access denied." }, 403);
+        }
       }
       const kind = (scoped ? (parts[3].endsWith(".mp4") || parts[3].endsWith(".webm") || parts[3].endsWith(".mov") ? "reels" :
         parts[3].endsWith(".mp3") || parts[3].endsWith(".m4a") || parts[3].endsWith(".aac") || parts[3].endsWith(".ogg") ? "audio" : "image")
