@@ -78,6 +78,24 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("routes discardChatMedia through the authenticated chat media domain", async () => {
+    const discard = vi.fn(async () => ({ ok: true, mediaId: "media-1" }));
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({ chatMedia: { discard } }),
+    });
+    const response = await handler(request("/callables/discardChatMedia", {
+      scopeType: "groups", scopeId: "group-1", mediaId: "media-1",
+    }), env);
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ ok: true, mediaId: "media-1" });
+    expect(discard).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { scopeType: "groups", scopeId: "group-1", mediaId: "media-1" },
+    });
+  });
+
   test("maps domain errors to honest HTTP statuses", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -486,7 +504,7 @@ describe("authenticated callable bridge", () => {
       "promoteGroup", "createGroupInvite", "updateRolePermissions",
       "changeRole", "kickMember", "banMember", "transferOwnership",
       "acceptJoinRequest", "rejectJoinRequest", "unbanMember", "warnMember",
-      "prepareOwnershipTransfer", "registerChatMedia", "reserveRoleplayCharacter",
+      "prepareOwnershipTransfer", "registerChatMedia", "discardChatMedia", "reserveRoleplayCharacter",
       "saveEventDraft", "publishEvent", "deleteEventDraft", "getEventCreationQuota",
       "previewEvent", "resolveEvent", "getEventAnalytics", "addEventComment",
       "reactToEvent", "crosspostEvent", "reportEvent",
