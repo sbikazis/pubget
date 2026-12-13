@@ -11,6 +11,7 @@ import {
 import { handleGroupsRequest } from "./groups";
 import { handleCoreReadsRequest } from "./coreReads";
 import { handleCallablesRequest, runGameSchedulers } from "./callables";
+import { runChatMediaCleanupBatch } from "./chatMediaCleanup";
 
 export interface Env {
   MEDIA_BUCKET: R2Bucket;
@@ -475,6 +476,16 @@ export default {
       },
     });
     console.log("Achievement outbox batch completed", result);
+
+    // Chat attachment deletion is durable: message tombstoning writes a
+    // Firestore cleanup job, and this minute-level pass retries R2 + metadata
+    // deletion until the job can be removed.
+    try {
+      const chatMedia = await runChatMediaCleanupBatch(env);
+      console.log("Chat media cleanup batch completed", chatMedia);
+    } catch (error) {
+      console.error("Chat media cleanup batch failed", error);
+    }
 
     // Game/Mafia timers used to live on Firebase scheduled functions, which
     // cannot deploy on the billing-free project. Run them here so expired
