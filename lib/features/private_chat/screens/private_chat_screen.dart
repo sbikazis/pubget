@@ -446,6 +446,8 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       canPin: false,
       canReport: false,
       canReact: false,
+      canStar: false,
+      canInfo: false,
       isStarred: false,
     );
     if (!mounted || result == null) return;

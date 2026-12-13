@@ -58,6 +58,8 @@ Future<ChatMessageActionResult?> showChatMessageActions(
   bool canPin = false,
   bool canReport = false,
   bool canReact = true,
+  bool canStar = true,
+  bool canInfo = true,
   required bool isStarred,
 }) {
   HapticFeedback.lightImpact();
@@ -82,6 +84,8 @@ Future<ChatMessageActionResult?> showChatMessageActions(
         canPin: canPin,
         canReport: canReport,
         canReact: canReact,
+        canStar: canStar,
+        canInfo: canInfo,
         isStarred: isStarred,
         onResult: (result) {
           if (dialogContext.mounted) {
@@ -115,6 +119,8 @@ class ReactionOverlay extends StatefulWidget {
     required this.canPin,
     required this.canReport,
     this.canReact = true,
+    this.canStar = true,
+    this.canInfo = true,
     required this.isStarred,
     required this.onResult,
     super.key,
@@ -132,6 +138,8 @@ class ReactionOverlay extends StatefulWidget {
   final bool canPin;
   final bool canReport;
   final bool canReact;
+  final bool canStar;
+  final bool canInfo;
   final bool isStarred;
   final ValueChanged<ChatMessageActionResult?> onResult;
 
@@ -298,6 +306,7 @@ class _ReactionOverlayState extends State<ReactionOverlay>
                     canEdit: widget.canEdit,
                     canDelete: widget.canDelete,
                     canPin: widget.canPin,
+                    canStar: widget.canStar,
                     pinned: widget.message.pinnedAt != null,
                     showOverflow: _showOverflow,
                     onToggleOverflow: () =>
@@ -326,6 +335,7 @@ class _ReactionOverlayState extends State<ReactionOverlay>
                       canReport: widget.canReport,
                       canEdit: widget.canEdit,
                       canPin: widget.canPin,
+                      canInfo: widget.canInfo,
                       isStarred: widget.isStarred,
                       pinned: widget.message.pinnedAt != null,
                       onSelect: (action) {
@@ -383,6 +393,7 @@ class _SelectionAppBar extends StatelessWidget {
     required this.canEdit,
     required this.canDelete,
     required this.canPin,
+    required this.canStar,
     required this.pinned,
     required this.showOverflow,
     required this.onToggleOverflow,
@@ -397,6 +408,7 @@ class _SelectionAppBar extends StatelessWidget {
   final bool canEdit;
   final bool canDelete;
   final bool canPin;
+  final bool canStar;
   final bool pinned;
   final bool showOverflow;
   final VoidCallback onToggleOverflow;
@@ -437,15 +449,16 @@ class _SelectionAppBar extends StatelessWidget {
                   onPressed: () => onSelect(ChatMessageAction.reply),
                   icon: const Icon(Icons.reply_rounded, color: Colors.white),
                 ),
-              IconButton(
-                key: const Key('chat-action-star'),
-                tooltip: 'Star',
-                onPressed: () => onSelect(ChatMessageAction.star),
-                icon: Icon(
-                  isStarred ? Icons.star : Icons.star_border,
-                  color: Colors.white,
+              if (canStar)
+                IconButton(
+                  key: const Key('chat-action-star'),
+                  tooltip: 'Star',
+                  onPressed: () => onSelect(ChatMessageAction.star),
+                  icon: Icon(
+                    isStarred ? Icons.star : Icons.star_border,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
               if (canDelete)
                 IconButton(
                   key: const Key('chat-action-delete'),
@@ -483,6 +496,7 @@ class _OverflowActionsMenu extends StatelessWidget {
     required this.canReport,
     required this.canEdit,
     required this.canPin,
+    required this.canInfo,
     required this.isStarred,
     required this.pinned,
     required this.onSelect,
@@ -492,6 +506,7 @@ class _OverflowActionsMenu extends StatelessWidget {
   final bool canReport;
   final bool canEdit;
   final bool canPin;
+  final bool canInfo;
   final bool isStarred;
   final bool pinned;
   final ValueChanged<ChatMessageAction> onSelect;
@@ -527,12 +542,13 @@ class _OverflowActionsMenu extends StatelessWidget {
           icon: Icons.flag_outlined,
           action: ChatMessageAction.report,
         ),
-      _overflowItem(
-        key: const Key('chat-action-info'),
-        label: 'معلومات',
-        icon: Icons.info_outline,
-        action: ChatMessageAction.info,
-      ),
+      if (canInfo)
+        _overflowItem(
+          key: const Key('chat-action-info'),
+          label: 'معلومات',
+          icon: Icons.info_outline,
+          action: ChatMessageAction.info,
+        ),
     ];
 
     return Material(
