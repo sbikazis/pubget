@@ -66,6 +66,13 @@ describe("Worker home sections", () => {
     const db = {
       collection(name: string) {
         return {
+          doc(id: string) {
+            return {
+              async get() {
+                return { exists: true, data: () => ({ username: id }) };
+              },
+            };
+          },
           where(field: string, op: string, operand: unknown) {
             const filters = [{ field, op, operand }];
             const query: any = {
@@ -115,10 +122,10 @@ describe("Worker home sections", () => {
     });
 
     expect(rising.risingCreators.items).toEqual([]);
-    expect(freshest.freshestContent.items.some((item: any) => item.targetId === "blocked-1")).toBe(false);
-    expect(freshest.freshestContent.items.some((item: any) => item.targetId === "blocked-group")).toBe(false);
-    expect(freshest.freshestContent.items.some((item: any) => item.targetId === "safe-1")).toBe(true);
-    expect(freshest.freshestContent.items.some((item: any) => item.targetId === "safe-group")).toBe(true);
+    expect(freshest.freshestContent.items.some((item: any) => item.id === "edit:blocked-1")).toBe(false);
+    expect(freshest.freshestContent.items.some((item: any) => item.id === "groupJoin:blocked-group")).toBe(false);
+    expect(freshest.freshestContent.items.some((item: any) => item.id === "edit:safe-1")).toBe(true);
+    expect(freshest.freshestContent.items.some((item: any) => item.id === "groupJoin:safe-group")).toBe(true);
   });
 
   test("rejects anonymous callers and unknown sections", async () => {
