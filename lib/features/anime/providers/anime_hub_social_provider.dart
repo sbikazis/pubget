@@ -371,6 +371,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
             _discussions[characterId] ?? const <CharacterDiscussion>[];
         _discussions[characterId] = <CharacterDiscussion>[post, ...current];
         _discussionState = LoadingState.loaded;
+        _discussionFailure = null;
       },
       onFailure: (failure) => _discussionFailure = failure,
     );
