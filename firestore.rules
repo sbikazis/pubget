@@ -986,7 +986,12 @@ service cloud.firestore {
     }
 
     match /privateChats/{chatId} {
-      allow read: if chatParticipant(chatId);
+      // Direct reads can resolve the participant document. Collection queries
+      // must be provable from each candidate document so the app's
+      // participantIds array-contains query is authorized by Firestore.
+      allow get: if chatParticipant(chatId);
+      allow list: if signedIn() &&
+        request.auth.uid in resource.data.get('participantIds', []);
       // Chat documents, messages, receipts and media metadata are written
       // only by startPrivateChat / sendPrivateMessage / mark* / delete*
       // callables so Block, Fan/Friend, and whoCanMessageMe cannot be
