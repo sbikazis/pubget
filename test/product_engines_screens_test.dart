@@ -169,6 +169,37 @@ void main() {
     expect(find.byType(CatalogSearchPicker), findsNothing);
   });
 
+  testWidgets('guess character ask phase renders the server silhouette',
+      (tester) async {
+    final repository = _LiveGameRepository();
+    final catalog = GameCatalogProvider(repository: repository);
+    addTearDown(catalog.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<GameProvider>.value(
+            value: GameProvider(repository: repository),
+          ),
+          ChangeNotifierProvider<GameCatalogProvider>.value(value: catalog),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: GuessCharacterPlay(
+              game: _guessGame(phase: 'ask', secretSelected: true),
+              userId: 'alice',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The silhouette now arrives from the engine's prompt, not a local stub.
+    expect(find.byType(CharacterArtworkView), findsOneWidget);
+    expect(find.text('Original Pubget silhouette'), findsOneWidget);
+    expect(find.text('Who is this character?'), findsOneWidget);
+  });
+
   testWidgets('guess character artwork falls back to the clue', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
@@ -306,7 +337,11 @@ Future<AuthProvider> _auth() async {
   return auth;
 }
 
-PubgetGame _guessGame({bool completed = false, bool secretSelected = false}) {
+PubgetGame _guessGame({
+  bool completed = false,
+  bool secretSelected = false,
+  String? phase,
+}) {
   return PubgetGame(
     id: 'g1',
     type: GameType.guessCharacter,
@@ -331,6 +366,7 @@ PubgetGame _guessGame({bool completed = false, bool secretSelected = false}) {
         : null,
     publicState: <String, dynamic>{
       'engine': 'guessCharacter',
+      'phase': ?phase,
       'roundNumber': 1,
       'totalRounds': 5,
       'players': <String, dynamic>{

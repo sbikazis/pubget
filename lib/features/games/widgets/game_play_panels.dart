@@ -187,7 +187,12 @@ class _GuessCharacterPlayState extends State<GuessCharacterPlay> {
     final alreadySelected = myEntry['selected'] == true;
     final currentPlayerId = state['currentPlayerId'] as String?;
     final answeringPlayerId = state['answeringPlayerId'] as String?;
-    final question = state['question'] as String?;
+    final prompt = state['prompt'] is Map
+        ? Map<String, dynamic>.from(state['prompt'] as Map)
+        : const <String, dynamic>{};
+    final question = (state['question'] as String?) ??
+        (prompt['question'] as String?);
+    final artwork = prompt['artwork'] ?? state['artwork'];
     final lastAction = state['lastAction'] is Map
         ? Map<String, dynamic>.from(state['lastAction'] as Map)
         : null;
@@ -222,7 +227,10 @@ class _GuessCharacterPlayState extends State<GuessCharacterPlay> {
         children: <Widget>[
           Text(mine ? copy.yourTurn : copy.waitingTurn),
           const SizedBox(height: AppSpacing.sm),
-          if (question != null) Text(question),
+          CharacterArtworkView(
+            artwork: artwork,
+            fallbackClue: question,
+          ),
           if (lastAction != null) _lastActionLine(context, lastAction),
           if (mine) ...[
             const SizedBox(height: AppSpacing.md),
@@ -265,7 +273,10 @@ class _GuessCharacterPlayState extends State<GuessCharacterPlay> {
         children: <Widget>[
           Text(mine ? copy.yourTurn : copy.waitingTurn),
           const SizedBox(height: AppSpacing.sm),
-          if (question != null) Text(question),
+          CharacterArtworkView(
+            artwork: artwork,
+            fallbackClue: question,
+          ),
           if (mine) ...[
             const SizedBox(height: AppSpacing.sm),
             Row(

@@ -33,6 +33,8 @@ import chatCardsModule from "./chatCardWorker.js";
 import phaseSchedulerModule from "./phaseSchedulerWorker.js";
 import nightResolverModule from "./nightResolverWorker.js";
 import voteResolverModule from "./voteResolverWorker.js";
+import mafiaDisconnectModule from "./mafiaDisconnectWorker.js";
+import { createWorkerMessaging } from "./fcmMessaging";
 
 // The callable bridge owns the HTTP mapping for domain errors, so expose the
 // error class its tests use to simulate domain failures.
@@ -66,6 +68,7 @@ const chatCards = chatCardsModule as any;
 const { createMafiaPhaseScheduler } = phaseSchedulerModule as any;
 const { createNightResolver } = nightResolverModule as any;
 const { createVoteResolver } = voteResolverModule as any;
+const { createMafiaDisconnectHandler } = mafiaDisconnectModule as any;
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -423,7 +426,6 @@ function statusForCode(code: unknown): number {
       return 429;
     case "invalid-argument":
     case "failed-precondition":
-    case "already-exists":
     case "cancelled":
       return 400;
     default:
@@ -676,18 +678,12 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
   const notifications = createNotificationCallables({
     db, FieldValue, HttpsError: CallableError,
   });
-  // FCM transport is not available on the billing-free Worker deployment.
-  // Notifications are still persisted in Firestore; push delivery is a no-op.
+  // Push delivery uses the same service-account key as Firestore, narrowed to
+  // the FCM scope. Notification persistence and idempotency stay untouched.
   const notificationBuilder = createNotificationBuilder({
     db,
     FieldValue,
-    messaging: {
-      sendEachForMulticast: async (message: { tokens?: string[] }) => ({
-        successCount: message.tokens?.length ?? 0,
-        failureCount: 0,
-        responses: [],
-      }),
-    },
+    messaging: createWorkerMessaging(env),
   });
   const games = createGamesDomain({
     db, FieldValue, HttpsError: CallableError,
@@ -770,6 +766,15 @@ export async function runGameSchedulers(env: CallableEnv) {
   });
 
   const expired = await domains.games.processExpiredGames();
+  // §13.8: a vanished client must not freeze the table. Mark stale players
+  // disconnected/inactive and re-check the winner before advancing phases.
+  const disconnect = createMafiaDisconnectHandler({
+    db,
+    FieldValue,
+    Timestamp,
+    checkWinCondition: domains.checkWinCondition,
+  });
+  await disconnect.markDisconnectedPlayers();
   await scheduler.processPhaseTransitions();
   return { expired };
 }

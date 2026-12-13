@@ -10,8 +10,16 @@ const {
   rejectStale,
   bumpVersion,
 } = require("./helpers");
+const { publicArtwork } = require("../characterArt");
 
 const GLOBAL_SECONDS = 10 * 60;
+
+// PRODUCT_ENGINES: the public prompt carries a Pubget-owned silhouette for the
+// character the current player must identify. The character → asset map stays
+// server-side; a missing/unsafe recipe falls back to the text clue on client.
+function promptFor(selections, targetPlayerId) {
+  return { artwork: publicArtwork(selections?.[targetPlayerId]) };
+}
 
 function configOf(game) {
   const c = game.configuration || {};
@@ -61,6 +69,7 @@ function endGame(transaction, ctx, winnerIds, reason) {
     currentPlayerId: null,
     question: null,
     answerOptions: null,
+    prompt: null,
     result,
   };
   transaction.update(gameRef, {
@@ -110,6 +119,7 @@ function initialize({ transaction, gameRef, FieldValue, game, playerIds, now }) 
       currentPlayerId: null,
       question: null,
       answerOptions: null,
+      prompt: null,
       lastAction: null,
       result: null,
     },
@@ -169,6 +179,9 @@ function applyAction(ctx) {
       currentPlayerId: ready ? players[0] : null,
       question: null,
       answerOptions: null,
+      prompt: ready
+        ? promptFor(selections, players.find((id) => id !== players[0]))
+        : null,
     };
     transaction.update(gameRef, {
       publicState: next,
@@ -201,7 +214,12 @@ function applyAction(ctx) {
       if (submitted.id === selections[opponent]) {
         return endGame(transaction, { ...ctx }, [uid], "correct_guess");
       }
-      const next = { ...state, currentPlayerId: opponent, lastAction: { type: "wrong_guess", playerId: uid } };
+      const next = {
+        ...state,
+        currentPlayerId: opponent,
+        prompt: promptFor(selections, uid),
+        lastAction: { type: "wrong_guess", playerId: uid },
+      };
       transaction.update(gameRef, {
         publicState: next,
         deadlineAt: phaseDeadline(game, now, cfg.timerSeconds),
@@ -246,6 +264,7 @@ function applyAction(ctx) {
       question: null,
       answerOptions: null,
       answeringPlayerId: null,
+      prompt: promptFor(selections, state.currentPlayerId),
       lastAction: { type: "answer", answer },
     };
     transaction.update(gameRef, {
@@ -285,7 +304,19 @@ function onTimeout(ctx) {
     const loser = state.phase === "answer"
       ? state.answeringPlayerId || state.currentPlayerId
       : state.currentPlayerId;
-    const next = { ...state, phase: "ask", currentPlayerId: players.find((id) => id !== loser), question: null, answerOptions: null, answeringPlayerId: null, lastAction: { type: "timeout", playerId: loser } };
+    const secret = ctx.secretSnap && ctx.secretSnap.exists
+      ? ctx.secretSnap.data()
+      : {};
+    const next = {
+      ...state,
+      phase: "ask",
+      currentPlayerId: players.find((id) => id !== loser),
+      question: null,
+      answerOptions: null,
+      answeringPlayerId: null,
+      prompt: promptFor(secret.selections, loser),
+      lastAction: { type: "timeout", playerId: loser },
+    };
     transaction.update(ctx.gameRef, {
       publicState: next,
       currentPhase: "ask",
