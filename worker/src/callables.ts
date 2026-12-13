@@ -423,7 +423,6 @@ function statusForCode(code: unknown): number {
       return 429;
     case "invalid-argument":
     case "failed-precondition":
-    case "already-exists":
     case "cancelled":
       return 400;
     default:
