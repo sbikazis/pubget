@@ -619,7 +619,7 @@ class _CharacterReelsSection extends StatelessWidget {
                       width: 150,
                       child: PubgetCard(
                         padding: EdgeInsets.zero,
-                        onTap: () => AppNavigation.go(context, '/edits'),
+                        onTap: () => AnimeLinks.openReel(context, edit.id),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
