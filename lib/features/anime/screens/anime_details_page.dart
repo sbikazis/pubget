@@ -967,8 +967,7 @@ class _ReelCard extends StatelessWidget {
       width: 280,
       child: PubgetCard(
         padding: EdgeInsets.zero,
-        onTap: () =>
-            AppNavigation.go(context, PubgetLinks.reelHighlightPath(edit.id)),
+        onTap: () => AnimeLinks.openReel(context, edit.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
