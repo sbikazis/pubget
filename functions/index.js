@@ -460,6 +460,10 @@ exports.getKirariReelsByAudio = onCall(
   { region: "us-central1" },
   kirariDomain.getReelsByAudio,
 );
+exports.getKirariReelsByEntity = onCall(
+  { region: "us-central1" },
+  kirariDomain.getReelsByEntity,
+);
 exports.getKirariCreatorReels = onCall(
   { region: "us-central1" },
   kirariDomain.getCreatorReels,

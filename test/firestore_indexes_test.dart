@@ -38,6 +38,34 @@ void main() {
     );
   });
 
+  test('Kirari anime and character rails have approved-publication indexes', () {
+    final indexes = (spec['indexes'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    for (final tagField in ['animeIds', 'characterIds']) {
+      expect(
+        indexes.any((index) {
+          if (index['collectionGroup'] != 'kirari') return false;
+          final fields = (index['fields'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          return fields.any((field) =>
+                  field['fieldPath'] == 'status' &&
+                  field['order'] == 'ASCENDING') &&
+              fields.any((field) =>
+                  field['fieldPath'] == 'moderationStatus' &&
+                  field['order'] == 'ASCENDING') &&
+              fields.any((field) =>
+                  field['fieldPath'] == tagField &&
+                  field['arrayConfig'] == 'CONTAINS') &&
+              fields.any((field) =>
+                  field['fieldPath'] == 'publishedAt' &&
+                  field['order'] == 'DESCENDING');
+        }),
+        isTrue,
+        reason: 'Missing Kirari query index for $tagField.',
+      );
+    }
+  });
+
   test('Joined tab keeps the members.uid collection-group field override', () {
     final overrides = spec['fieldOverrides'] as List<dynamic>;
     expect(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
@@ -22,6 +23,8 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
   final AnimeHubSocialProvider _social;
   final AnimeRepository _repository;
   String _userId;
+  int _generation = 0;
+  bool _disposed = false;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   List<AnimeRecommendation> _recommendations = const <AnimeRecommendation>[];
@@ -34,31 +37,52 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
   void bindUser(String userId) {
     if (_userId == userId) return;
     _userId = userId;
+    _generation++;
+    _recommendations = const <AnimeRecommendation>[];
+    _failure = null;
+    if (_userId.isEmpty) {
+      _state = LoadingState.empty;
+      _safeNotify();
+      return;
+    }
+    _state = LoadingState.initial;
+    _safeNotify();
     unawaited(load());
   }
 
   Future<void> load() async {
-    if (_userId.isEmpty) {
+    final generation = ++_generation;
+    final userId = _userId;
+    if (userId.isEmpty) {
+      _recommendations = const <AnimeRecommendation>[];
+      _failure = null;
       _state = LoadingState.empty;
-      notifyListeners();
+      _safeNotify();
       return;
     }
     _state = LoadingState.loading;
     _failure = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
-      await _social.loadUser(_userId);
+      await _social.loadUser(userId);
+      if (!_isCurrent(generation, userId)) return;
 
       final userLists = _social.userList;
       final userRatings = _social.userRatings;
 
       // Fetch full anime details for user's list entries to extract genres
-      final listAnimeIds = userLists.map((e) => e.animeId).toSet();
-      final ratingAnimeIds = userRatings.map((e) => e.animeId).toSet();
+      // Keep personalization bounded: large libraries must not turn the
+      // Community tab into dozens of serial Jikan requests.
+      final listAnimeIds = userLists.take(8).map((e) => e.animeId).toSet();
+      final ratingAnimeIds = userRatings.take(8).map((e) => e.animeId).toSet();
       final allUserAnimeIds = <String>{...listAnimeIds, ...ratingAnimeIds};
 
-      final animeDetails = await _fetchAnimeDetails(allUserAnimeIds);
+      final animeDetails = await _fetchAnimeDetails(
+        allUserAnimeIds,
+        isCurrent: () => _isCurrent(generation, userId),
+      );
+      if (!_isCurrent(generation, userId)) return;
 
       final favoriteGenres = _extractFavoriteGenres(userLists, animeDetails);
       final ratedGenres = _extractRatedGenres(userRatings, animeDetails);
@@ -68,14 +92,30 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       };
 
       final candidateResult = await _repository.getPopular(limit: 50);
+      if (!_isCurrent(generation, userId)) return;
       final candidates = candidateResult.fold(
         onSuccess: (page) => page.items,
-        onFailure: (_) => <Anime>[],
+        onFailure: (failure) {
+          _failure = failure;
+          _state = failure is NetworkError
+              ? LoadingState.offline
+              : LoadingState.error;
+          return <Anime>[];
+        },
       );
+      if (_failure != null) {
+        _recommendations = const <AnimeRecommendation>[];
+        _safeNotify();
+        return;
+      }
 
+      final ratedAnimeIds = userRatings.map((rating) => rating.animeId).toSet();
       final scored = <AnimeRecommendation>[];
       for (final anime in candidates) {
-        if (userLists.any((e) => e.animeId == anime.id)) continue;
+        if (userLists.any((e) => e.animeId == anime.id) ||
+            ratedAnimeIds.contains(anime.id)) {
+          continue;
+        }
 
         final score = _scoreAnime(
           anime,
@@ -92,13 +132,17 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       _recommendations = scored.take(20).toList(growable: false);
       _state = LoadingState.loaded;
     } on Object catch (error) {
-      _failure = UnknownError(error.toString());
+      if (!_isCurrent(generation, userId)) return;
+      _failure = mapFirebaseFailure(error);
       _state = LoadingState.error;
     }
-    notifyListeners();
+    if (_isCurrent(generation, userId)) _safeNotify();
   }
 
-  Future<Map<String, Anime>> _fetchAnimeDetails(Set<String> animeIds) async {
+  Future<Map<String, Anime>> _fetchAnimeDetails(
+    Set<String> animeIds, {
+    required bool Function() isCurrent,
+  }) async {
     if (animeIds.isEmpty) return <String, Anime>{};
     final details = <String, Anime>{};
     // Fetch in batches of 10 to avoid rate limits
@@ -114,9 +158,11 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     if (buffer.isNotEmpty) batches.add(buffer);
 
     for (final batch in batches) {
+      if (!isCurrent()) return details;
       final results = await Future.wait([
         for (final id in batch) _repository.getAnimeDetails(id),
       ]);
+      if (!isCurrent()) return details;
       for (final (index, result) in results.indexed) {
         final id = batch[index];
         result.fold(
@@ -126,8 +172,23 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       }
       // Small delay between batches to be respectful to the API
       if (batches.length > 1) await Future.delayed(const Duration(milliseconds: 200));
+      if (!isCurrent()) return details;
     }
     return details;
+  }
+
+  bool _isCurrent(int generation, String userId) =>
+      !_disposed && generation == _generation && userId == _userId;
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    super.dispose();
   }
 
   Set<String> _extractFavoriteGenres(

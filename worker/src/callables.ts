@@ -228,6 +228,7 @@ const KIRARI_ROUTES: Record<string, string> = {
   publishKirariAudioTrack: "publishAudioTrack",
   getKirariComments: "getComments",
   getKirariReelsByAudio: "getReelsByAudio",
+  getKirariReelsByEntity: "getReelsByEntity",
   getKirariCreatorReels: "getCreatorReels",
   getKirariCreatorAnalytics: "getCreatorAnalytics",
   getSavedKirariReels: "getSavedReels",

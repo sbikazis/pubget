@@ -34,6 +34,30 @@ void main() {
     expect(feed.items, isNotEmpty);
   });
 
+  test('thrown feed reads become retryable instead of staying loading', () async {
+    final repository = _FakeFanWorkRepository()
+      ..feedError = StateError('feed transport failed')
+      ..pages = <FanWorkListPage>[
+        FanWorkListPage(items: <FanWork>[_work('recovered')], hasMore: true),
+      ];
+    final feed = FanWorkFeedProvider(repository: repository);
+    addTearDown(feed.dispose);
+
+    await feed.load(animeId: '52991');
+    expect(feed.state, LoadingState.error);
+    expect(feed.failure, isNotNull);
+
+    repository.feedError = null;
+    await feed.load(animeId: '52991', refresh: true);
+    expect(feed.state, LoadingState.loaded);
+    expect(feed.items.single.id, 'recovered');
+
+    repository.feedError = StateError('next page failed');
+    await feed.loadMore();
+    expect(feed.state, LoadingState.loaded);
+    expect(feed.failure, isNotNull);
+  });
+
   test('empty page marks the end of the feed', () async {
     final repository = _FakeFanWorkRepository()
       ..pages = <FanWorkListPage>[
@@ -177,6 +201,7 @@ final class _FakeFanWorkRepository implements FanWorkRepository {
   int _pageIndex = 0;
   Failure? feedFailure;
   Failure? nextFailure;
+  Object? feedError;
   Failure? saveFailure;
   Failure? publishFailure;
   Result<FanWork>? watchWorkResult;
@@ -238,6 +263,7 @@ final class _FakeFanWorkRepository implements FanWorkRepository {
     FanWork? after,
     int limit = 20,
   }) async {
+    if (feedError != null) throw feedError!;
     if (after == null) {
       _pageIndex = 0;
       if (feedFailure != null) return FailureResult(feedFailure!);

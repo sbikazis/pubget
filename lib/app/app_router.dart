@@ -442,6 +442,7 @@ AppRoute _routeFromUri(Uri uri) {
       );
     }
     if (second == 'browse' ||
+        second == 'cast' ||
         second == 'genre' ||
         second == 'studio' ||
         second == 'season' ||
@@ -468,6 +469,11 @@ AppRoute _routeFromUri(Uri uri) {
       case 'creator':
         return entity(path: '/profile', key: 'uid', id: id);
     }
+  }
+  if (segments.length == 3 &&
+      segments.first == 'kirari' &&
+      segments[1] == 'reel') {
+    return entity(path: '/kirari/reel', key: 'reelId', id: segments[2]);
   }
   if (segments.length == 2 && segments.first == 'game') {
     return entity(path: '/game', key: 'gameId', id: segments[1]);

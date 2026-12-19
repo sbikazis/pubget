@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/fan_work_lifecycle.dart';
@@ -28,6 +29,7 @@ final class FanWorkFeedProvider extends ChangeNotifier {
   String? _animeId;
   String? _characterId;
   bool _disposed = false;
+  int _generation = 0;
 
   List<FanWork> get items => List<FanWork>.unmodifiable(_items);
   List<FanWork> get drafts => _drafts;
@@ -45,6 +47,8 @@ final class FanWorkFeedProvider extends ChangeNotifier {
     String? characterId,
     bool refresh = false,
   }) async {
+    final generation = ++_generation;
+    _loadingMore = false;
     final typeChanged =
         type != _type || animeId != _animeId || characterId != _characterId;
     if (typeChanged || refresh) {
@@ -54,52 +58,70 @@ final class FanWorkFeedProvider extends ChangeNotifier {
       _items.clear();
       _seenIds.clear();
       _hasMore = true;
+      _loadingMore = false;
     }
     _state = _items.isEmpty ? LoadingState.loading : LoadingState.refreshing;
     _failure = null;
     _offlineCached = false;
-    notifyListeners();
-    final result = await _fetchFeed();
-    result.fold(
-      onSuccess: (page) {
-        _replacePage(page);
-        _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        if (_items.isNotEmpty && failure is NetworkError) {
-          _offlineCached = true;
-          _state = LoadingState.loaded;
-        } else {
-          _state = failure is NetworkError
-              ? LoadingState.offline
-              : LoadingState.error;
-        }
-      },
-    );
     _safeNotify();
+    try {
+      final result = await _fetchFeed();
+      if (_disposed || generation != _generation) return;
+      result.fold(
+        onSuccess: (page) {
+          _replacePage(page);
+          _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          if (_items.isNotEmpty && failure is NetworkError) {
+            _offlineCached = true;
+            _state = LoadingState.loaded;
+          } else {
+            _state = failure is NetworkError
+                ? LoadingState.offline
+                : LoadingState.error;
+          }
+        },
+      );
+    } on Object catch (error) {
+      if (_disposed || generation != _generation) return;
+      _failure = mapFirebaseFailure(error);
+      _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+      _offlineCached = _items.isNotEmpty;
+    }
+    if (!_disposed && generation == _generation) _safeNotify();
   }
 
   Future<void> loadMore() async {
     if (!_hasMore || _loadingMore || _items.isEmpty) return;
+    final generation = _generation;
     _loadingMore = true;
     _state = LoadingState.loadingMore;
-    notifyListeners();
-    final result = await _fetchFeed(after: _items.last);
-    result.fold(
-      onSuccess: (page) {
-        _appendPage(page);
-        _state = LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
-      },
-    );
-    _loadingMore = false;
     _safeNotify();
+    try {
+      final result = await _fetchFeed(after: _items.last);
+      if (_disposed || generation != _generation) return;
+      result.fold(
+        onSuccess: (page) {
+          _appendPage(page);
+          _state = LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+        },
+      );
+    } on Object catch (error) {
+      if (_disposed || generation != _generation) return;
+      _failure = mapFirebaseFailure(error);
+      _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+    } finally {
+      if (!_disposed && generation == _generation) _loadingMore = false;
+    }
+    if (!_disposed && generation == _generation) _safeNotify();
   }
 
   Future<void> retryNextPage() => loadMore();
@@ -158,6 +180,7 @@ final class FanWorkFeedProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _generation++;
     super.dispose();
   }
 }
