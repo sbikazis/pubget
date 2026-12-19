@@ -160,6 +160,35 @@ void main() {
     expect(recommendations.recommendations, isEmpty);
   });
 
+  test('thrown social reads leave retryable states and clear prior account data', () async {
+    final repository = _FakeHubSocialRepository();
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+
+    await social.loadUser('alice');
+    expect(social.userList, isNotEmpty);
+
+    repository.throwUserReads = true;
+    await social.loadUser('bob');
+    expect(social.userState, LoadingState.error);
+    expect(social.userList, isEmpty);
+    expect(social.userRatings, isEmpty);
+
+    repository.throwUserReads = false;
+    await social.loadUser('bob');
+    expect(social.userState, LoadingState.loaded);
+    expect(social.userList, isNotEmpty);
+
+    repository.throwAnimeReads = true;
+    await social.loadAnime('16498');
+    expect(social.animeState, LoadingState.error);
+    expect(social.animeFailure, isNotNull);
+
+    repository.throwAnimeReads = false;
+    await social.loadAnime('16498');
+    expect(social.animeState, LoadingState.loaded);
+  });
+
   test('unweighted mean of the six default criteria', () {
     const scores = AnimeCriteriaScores(
       story: 8,
@@ -175,6 +204,8 @@ void main() {
 }
 
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
+  bool throwUserReads = false;
+  bool throwAnimeReads = false;
   Result<List<CharacterDiscussion>> discussionListResult =
       const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
   Result<CharacterDiscussion> discussionPostResult = const Success(
@@ -206,7 +237,9 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   );
 
   @override
-  Future<Result<AnimeCommunityStats?>> getAnimeStats(String animeId) async =>
+  Future<Result<AnimeCommunityStats?>> getAnimeStats(String animeId) async {
+    if (throwAnimeReads) throw StateError('anime social read failed');
+    return
       Success(
         AnimeCommunityStats(
           animeId: animeId,
@@ -215,16 +248,23 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
           ratingCount: 12,
         ),
       );
+  }
 
   @override
-  Future<Result<AnimeReview?>> getMyRating(String animeId) async =>
+  Future<Result<AnimeReview?>> getMyRating(String animeId) async {
+    if (throwAnimeReads) throw StateError('anime social read failed');
+    return
       Success(mine);
+  }
 
   @override
   Future<Result<List<AnimeReview>>> listReviews(
     String animeId, {
     int limit = 30,
-  }) async => Success(<AnimeReview>[mine]);
+  }) async {
+    if (throwAnimeReads) throw StateError('anime social read failed');
+    return Success(<AnimeReview>[mine]);
+  }
 
   @override
   Future<Result<AnimeReview>> upsertRating({
@@ -295,11 +335,16 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
       );
 
   @override
-  Future<Result<List<AnimeReview>>> listUserRatings(String userId) async =>
+  Future<Result<List<AnimeReview>>> listUserRatings(String userId) async {
+    if (throwUserReads) throw StateError('user social read failed');
+    return
       Success(<AnimeReview>[mine]);
+  }
 
   @override
-  Future<Result<List<AnimeListEntry>>> listUserAnimeList(String userId) async =>
+  Future<Result<List<AnimeListEntry>>> listUserAnimeList(String userId) async {
+    if (throwUserReads) throw StateError('user social read failed');
+    return
       const Success(<AnimeListEntry>[
         AnimeListEntry(
           animeId: '16498',
@@ -307,19 +352,26 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
           title: 'Attack on Titan',
         ),
       ]);
+  }
 
   @override
   Future<Result<List<CharacterFavorite>>> listUserCharacterFavorites(
     String userId,
-  ) async =>
+  ) async {
+    if (throwUserReads) throw StateError('user social read failed');
+    return
       const Success(<CharacterFavorite>[
         CharacterFavorite(characterId: 'erwin', name: 'Erwin Smith'),
       ]);
+  }
 
   @override
   Future<Result<List<AnimeCustomList>>> listUserCustomAnimeLists(
     String userId,
-  ) async => const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+  ) async {
+    if (throwUserReads) throw StateError('user social read failed');
+    return const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+  }
 
   @override
   Future<Result<List<CharacterDiscussion>>> listCharacterDiscussions(
