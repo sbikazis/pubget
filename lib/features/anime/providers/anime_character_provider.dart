@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
+import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
@@ -54,7 +56,17 @@ final class AnimeCharacterProvider extends ChangeNotifier {
     }
     _safeNotify();
     unawaited(_loadAggregates(id));
-    final profile = await _repository.getCharacterDetails(id);
+    Result<AnimeCharacter> profile;
+    try {
+      profile = await _repository.getCharacterDetails(id);
+    } on Object catch (error) {
+      profile = FailureResult<AnimeCharacter>(
+        mapFirebaseFailure(
+          error,
+          message: 'Anime character details could not be loaded.',
+        ),
+      );
+    }
     if (_disposed || _loadedId != id) return;
     profile.fold(
       onSuccess: (character) {
@@ -81,8 +93,14 @@ final class AnimeCharacterProvider extends ChangeNotifier {
   Future<void> _loadAggregates(String characterId) async {
     final social = _social;
     if (social == null) return;
-    final stats = await social.getCharacterStats(characterId);
-    final ranking = await social.listPopularCharacters(limit: 100);
+    Result<CharacterCommunityStats?> stats;
+    Result<List<CharacterCommunityStats>> ranking;
+    try {
+      stats = await social.getCharacterStats(characterId);
+      ranking = await social.listPopularCharacters(limit: 100);
+    } on Object {
+      return;
+    }
     if (_disposed || _loadedId != characterId) return;
     _stats = stats.valueOrNull ?? _stats;
     final items = ranking.valueOrNull;
