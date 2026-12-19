@@ -14,6 +14,8 @@ import 'anime_providers.dart';
 /// Keeping these registrations together lets the production app and the hub
 /// widget tests exercise the same dependency graph. In particular, the hub's
 /// tabbed catalog owner must not be supplied only by test harnesses.
+// Shared by the production MultiProvider and widget tests so a test cannot
+// silently supply providers that the live /anime route is missing.
 List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
   ChangeNotifierProvider<AnimeHubCatalogProvider>(
     create: (context) => AnimeHubCatalogProvider(
