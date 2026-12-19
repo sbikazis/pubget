@@ -33,6 +33,36 @@ void main() {
     );
   });
 
+  test('a thrown section repository error becomes a visible retryable error', () async {
+    final repository = _OrderRepository()..throwOnRising = true;
+    final provider = HomeProvider(repository: repository, rotationSeed: 1);
+    addTearDown(provider.dispose);
+
+    provider.load('u1');
+    provider.ensureLoaded(HomeSectionKind.risingGroups);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.section(HomeSectionKind.risingGroups).state, LoadingState.error);
+    expect(
+      provider.section(HomeSectionKind.risingGroups).failure,
+      isNotNull,
+    );
+  });
+
+  test('a thrown discovery prefetch does not escape as an unhandled error', () async {
+    final repository = _OrderRepository()..throwOnDiscoveryFeed = true;
+    final provider = HomeProvider(repository: repository, rotationSeed: 1);
+    addTearDown(provider.dispose);
+
+    provider.load('u1');
+    await Future<void>.delayed(Duration.zero);
+
+    // The promoted section remains independently loadable after prefetch fails.
+    expect(provider.section(HomeSectionKind.promotedGroups).state, LoadingState.loading);
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.section(HomeSectionKind.promotedGroups).state, LoadingState.empty);
+  });
+
   test('displayOrder rotates remaining sections between visits', () {
     // Master Spec §5.2.3: the order after the pinned sections changes by visit.
     final first = HomeProvider(repository: _OrderRepository(), rotationSeed: 1);
@@ -50,6 +80,8 @@ void main() {
 }
 
 final class _OrderRepository implements HomeRepository {
+  bool throwOnRising = false;
+  bool throwOnDiscoveryFeed = false;
   @override
   Future<Result<List<Group>>> getCommunityActivity({
     int limit = 10,
@@ -79,13 +111,19 @@ final class _OrderRepository implements HomeRepository {
   Future<Result<List<Group>>> getRisingGroups({
     int limit = 10,
     Group? after,
-  }) async => Success(<Group>[_group('rising')]);
+  }) async {
+    if (throwOnRising) throw StateError('rising query failed');
+    return Success(<Group>[_group('rising')]);
+  }
 
   @override
   Future<Result<DiscoveryFeed>> getHomeSections({
     String? section,
     int limit = 8,
-  }) async => const Success(DiscoveryFeed());
+  }) async {
+    if (throwOnDiscoveryFeed) throw StateError('discovery prefetch failed');
+    return const Success(DiscoveryFeed());
+  }
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>
