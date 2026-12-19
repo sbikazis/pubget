@@ -37,6 +37,12 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 
 **Repair:** parse `/anime/cast` using the required `animeId`, register `AnimeCastPage`, and add route parser + production route-parity regression coverage.
 
+### P1 — Group anime/character pickers could strand loading after thrown catalog errors
+
+The create/join group anime and character pickers are direct consumers of the anime catalog. Their `GroupCatalogProvider` awaited `browseAnime` and `browseCharacters` without a provider-level exception boundary. The Firebase Worker repository normally converts errors to `Result`, but an unexpected adapter/runtime exception bypassed that contract and left the picker in loading; failed pagination could also leave its loading-more flag set.
+
+**Repair:** guard both catalog calls with the repository's typed `catalogFailure` mapper. The existing state machine now receives a normal failure result, exits loading, preserves existing pages on pagination failure, and allows retry. Added tests for initial anime search, character search, and pagination recovery.
+
 ## Documentation reconciliation
 
 - `ANIME_HUB_REBUILD_CONTRACT.md` remains the authoritative data-layer contract.
@@ -49,6 +55,7 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 1. Profile favorites: Anime Details reads/writes the profile's canonical `favoriteAnimeIds`; the documented dual-source limitation with Anime Library must remain visible, not silently "fixed" by a schema change.
 2. Group anime/roleplay selection: the group wizard/picker uses `GroupCatalogRepository` and Worker catalog callables for anime and character search. This is a separate adapter from the main AnimeRepository and needs its own route → provider → Worker → backend verification where it affects selecting an anime or its cast.
 3. Kirari: Anime/character tagging and the shared reel viewer are integration points. The Anime Hub must not introduce a second video player or violate the no-streaming contract.
+4. Group creation/join: the anime picker and roleplay-character picker use the Worker-backed catalog adapter; this branch hardens their loading/retry state without changing general group creation or membership behavior.
 
 ## Verification policy
 
@@ -62,4 +69,4 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
