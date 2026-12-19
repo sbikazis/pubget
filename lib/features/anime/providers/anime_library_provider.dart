@@ -27,6 +27,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       <String, AnimeCustomList>{};
   final Map<String, AnimeCustomListDetail> _customListDetails =
       <String, AnimeCustomListDetail>{};
+  final Set<String> _customListLoading = <String>{};
+  final Map<String, Failure> _customListFailures = <String, Failure>{};
   final Map<String, List<CustomListMembership>> _membershipsByAnime =
       <String, List<CustomListMembership>>{};
   LoadingState _state = LoadingState.initial;
@@ -68,6 +70,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
 
   AnimeCustomListDetail? customListDetail(String listId) =>
       _customListDetails[listId];
+  bool customListLoading(String listId) => _customListLoading.contains(listId);
+  Failure? customListFailure(String listId) => _customListFailures[listId];
 
   List<CustomListMembership> membershipsFor(String animeId) =>
       _membershipsByAnime[animeId] ?? const <CustomListMembership>[];
@@ -82,6 +86,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _characterFavorites.clear();
     _customListsById.clear();
     _customListDetails.clear();
+    _customListLoading.clear();
+    _customListFailures.clear();
     _membershipsByAnime.clear();
     _state = LoadingState.initial;
     _failure = null;
@@ -424,6 +430,9 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomList(String listId, {String? userId}) async {
+    _customListLoading.add(listId);
+    _customListFailures.remove(listId);
+    _safeNotify();
     final result = await _safe(
       () => _repository.getCustomList(
         listId: listId,
@@ -437,9 +446,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
         if (detail.list.id.isNotEmpty) {
           _customListsById[detail.list.id] = detail.list;
         }
+        _customListFailures.remove(listId);
       },
-      onFailure: (_) {},
+      onFailure: (failure) {
+        _customListFailures[listId] = failure;
+      },
     );
+    _customListLoading.remove(listId);
     _safeNotify();
   }
 
