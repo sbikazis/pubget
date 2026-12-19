@@ -38,7 +38,7 @@ The primary Jikan HTTP client had no circuit cooldown in production DI. During r
 
 The old details and character pages queried the optional legacy Edits extensions. They did not query the current Kirari collection even though Kirari uploads persist canonical `animeIds` and `characterIds` metadata. PR #251 adds:
 - `getReelsByEntity` to the Kirari domain, with a strict `anime|character` discriminator and bounded catalog ID validation.
-- Worker and Functions callable routing, explicitly allowlisted for public reads.
+- Worker and Functions callable routing through an authenticated read path, so the backend can apply the viewer's block/mute exclusions.
 - A client repository method used by both Anime Details and Anime Character pages.
 - Firestore composite indexes for published/approved reels filtered by `animeIds` or `characterIds`.
 - A shared compact Kirari reel card and canonical navigation to the unified Reel/Kirari viewer.
