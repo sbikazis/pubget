@@ -238,6 +238,10 @@ class PubgetApp extends StatelessWidget {
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // Jikan is primary. A short circuit cooldown prevents a
+                    // burst of catalog requests from serially paying the full
+                    // timeout during an outage before AniList fallback runs.
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
@@ -429,6 +433,12 @@ class PubgetApp extends StatelessWidget {
         provider.ChangeNotifierProvider<EventBuilderProvider>(
           create: (context) => EventBuilderProvider(
             repository: context.read<EventRepository>(),
+            analytics: context.read<Analytics>(),
+          ),
+        ),
+        provider.ChangeNotifierProvider<AnimeHubCatalogProvider>(
+          create: (context) => AnimeHubCatalogProvider(
+            repository: context.read<AnimeRepository>(),
             analytics: context.read<Analytics>(),
           ),
         ),
