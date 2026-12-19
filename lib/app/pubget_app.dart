@@ -242,12 +242,19 @@ class PubgetApp extends StatelessWidget {
                     // Jikan is primary. A short circuit cooldown prevents a
                     // burst of catalog requests from serially paying the full
                     // timeout during an outage before AniList fallback runs.
+                    maxRetries: 0,
+                    requestTimeout: const Duration(seconds: 6),
                     circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // The fallback also fails fast when both providers are
+                    // unavailable, instead of serially retrying every request.
+                    maxRetries: 0,
+                    requestTimeout: const Duration(seconds: 6),
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
               ],
