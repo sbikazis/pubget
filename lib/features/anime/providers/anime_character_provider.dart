@@ -40,17 +40,23 @@ final class AnimeCharacterProvider extends ChangeNotifier {
   Future<void> load(String characterId, {bool refresh = false}) async {
     final id = characterId.trim();
     if (id.isEmpty) {
+      _generation++;
+      _loadedId = null;
+      _character = null;
+      _stats = null;
+      _rank = null;
       _state = LoadingState.empty;
       _failure = const NotFoundError(AnimeStrings.detailsMissing);
       _safeNotify();
       return;
     }
     if (!refresh && _loadedId == id && _character != null) return;
+    final idChanged = _loadedId != id;
     final generation = ++_generation;
     _loadedId = id;
     _state = LoadingState.loading;
     _failure = null;
-    if (!refresh) {
+    if (idChanged || !refresh) {
       _character = null;
       _stats = null;
       _rank = null;
