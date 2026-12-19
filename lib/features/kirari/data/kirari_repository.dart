@@ -23,7 +23,6 @@ const Set<String> _publicKirariReads = <String>{
   'getKirariHashtagFeed',
   'getKirariReel',
   'getKirariReelsByAudio',
-  'getKirariReelsByEntity',
   'getKirariCreatorReels',
   'getKirariAudioLibrary',
   'getKirariComments',
