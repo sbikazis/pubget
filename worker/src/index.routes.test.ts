@@ -12,6 +12,8 @@ function base64Url(value: Uint8Array | string): string {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+let serviceAccountPrivateKey = "";
+
 function request(path: string, init: RequestInit = {}, token?: string): Request {
   return new Request(`${ORIGIN}${path}`, {
     ...init,
@@ -88,7 +90,7 @@ function makeEnv(bucket: ReturnType<typeof mockBucket>["bucket"]): Env {
     KIRARI_R2_SERVICE_ACCOUNT_EMAIL: "runner@developer.gserviceaccount.com",
     KIRARI_R2_SERVICE_AUDIENCE: ORIGIN,
     FIRESTORE_SERVICE_ACCOUNT_EMAIL: "runner@developer.gserviceaccount.com",
-    FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: "unused",
+    FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: serviceAccountPrivateKey,
   } as unknown as Env;
 }
 
@@ -112,6 +114,10 @@ describe("shared R2 media route lifecycle", () => {
     );
     jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey) as JsonWebKey & { kid?: string };
     jwk.kid = "route-test-key";
+    const privateDer = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey));
+    let privateBinary = "";
+    for (const byte of privateDer) privateBinary += String.fromCharCode(byte);
+    serviceAccountPrivateKey = `-----BEGIN PRIVATE KEY-----\n${btoa(privateBinary)}\n-----END PRIVATE KEY-----`;
   });
 
   beforeEach(async () => {
@@ -202,6 +208,75 @@ describe("shared R2 media route lifecycle", () => {
     const uploaded = await worker.fetch(request(signedPath, putInit, token), env);
     expect(uploaded.status).toBe(201);
     expect(bucket.puts).toEqual([signed.key]);
+  });
+
+  it("does not resolve chat media unless its Firestore registration is ready", async () => {
+    const key = "privateChats/chat-1/test-user/attachment.png";
+    bucket.objects.set(key, {
+      bytes: PNG,
+      contentType: "image/png",
+      customMetadata: {
+        uploadedBy: "test-user",
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+      },
+    });
+    let mediaStatus = "ready";
+    let metadataExists = true;
+    let firestoreUnavailable = false;
+    let queryBody: any;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url === "https://oauth2.googleapis.com/token") {
+        return new Response(JSON.stringify({
+          access_token: "test-firestore-access-token",
+          expires_in: 3600,
+          token_type: "Bearer",
+        }), { status: 200 });
+      }
+      if (url.endsWith("/documents/privateChats/chat-1")) {
+        return new Response(JSON.stringify({ fields: {
+          participantIds: { arrayValue: { values: [
+            { stringValue: "test-user" },
+            { stringValue: "other-user" },
+          ] } },
+        } }), { status: 200 });
+      }
+      if (url.endsWith("/documents/privateChats/chat-1:runQuery")) {
+        queryBody = JSON.parse(String(init?.body ?? "{}"));
+        if (firestoreUnavailable) return new Response("unavailable", { status: 503 });
+        return new Response(JSON.stringify(metadataExists ? [{
+          document: { fields: { status: { stringValue: mediaStatus } } },
+        }] : [{}]), { status: 200 });
+      }
+      throw new Error(`Unexpected chat media resolve request: ${url}`);
+    });
+
+    const resolve = () => worker.fetch(
+      request(`/resolve?key=${encodeURIComponent(key)}`, {}, token),
+      env,
+    );
+
+    expect((await resolve()).status).toBe(200);
+    expect(queryBody.structuredQuery.from).toEqual([{ collectionId: "media" }]);
+    expect(queryBody.structuredQuery.where.fieldFilter).toMatchObject({
+      field: { fieldPath: "originalPath" },
+      op: "EQUAL",
+      value: { stringValue: key },
+    });
+
+    mediaStatus = "deleting";
+    expect((await resolve()).status).toBe(410);
+
+    metadataExists = false;
+    expect((await resolve()).status).toBe(404);
+
+    metadataExists = true;
+    firestoreUnavailable = true;
+    expect((await resolve()).status).toBe(503);
   });
 
   it("presigns, uploads, resolves, seeks and deletes a private object", async () => {
