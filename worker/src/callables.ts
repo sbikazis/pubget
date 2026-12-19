@@ -10,7 +10,7 @@ import privateChatModule from "../../functions/src/privateChat.js";
 import socialGraphModule from "../../functions/src/socialGraph.js";
 import groupsDomainModule from "../../functions/src/groupsDomain.js";
 import animeCatalogModule from "../../functions/src/animeCatalogDomain.js";
-import { createChatMediaRegistrar } from "./chatMedia";
+import { createChatMediaDiscarder, createChatMediaRegistrar } from "./chatMedia";
 import eventsDomainModule from "../../functions/src/eventsDomain.js";
 import fanWorksDomainModule from "../../functions/src/fanWorksDomain.js";
 import kirariDomainModule from "../../functions/src/kirariDomain.js";
@@ -127,6 +127,7 @@ const PRIVATE_CHAT_ROUTES: Record<string, string> = {
 
 const CHAT_MEDIA_ROUTES: Record<string, string> = {
   registerChatMedia: "register",
+  discardChatMedia: "discard",
 };
 
 const SOCIAL_ROUTES: Record<string, string> = {
@@ -653,6 +654,9 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     FieldValue,
     HttpsError: CallableError,
   });
+  const discardChatMedia = createChatMediaDiscarder({
+    db, FieldValue, HttpsError: CallableError,
+  });
   const events = createEventsDomain({
     db, FieldValue, HttpsError: CallableError, economy, achievements,
   });
@@ -734,7 +738,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
   const homeSections = createHomeSections({ db, HttpsError: CallableError });
   return {
     economy,
-    groupChat, privateChat, social, groups, chatMedia: { register: chatMedia },
+    groupChat, privateChat, social, groups, chatMedia: { register: chatMedia, discard: discardChatMedia },
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
     mafia, mafiaActions, mafiaLeave, groupDisband, homeSections,
     checkWinCondition,

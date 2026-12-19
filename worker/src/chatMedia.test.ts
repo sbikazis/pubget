@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { createChatMediaRegistrar } from "./chatMedia";
+import { createChatMediaDiscarder, createChatMediaRegistrar } from "./chatMedia";
 
 class TestCallableError extends Error {
   constructor(public code: string, message: string) {
@@ -9,28 +9,42 @@ class TestCallableError extends Error {
 
 function fakeDb(seed: Record<string, Record<string, unknown>>) {
   const store = new Map(Object.entries(seed));
-  const collection = (name: string) => ({
+  const makeCollection = (path: string): any => ({
     doc(id: string) {
-      const path = `${name}/${id}`;
+      const docPath = `${path}/${id}`;
       return {
-        path,
+        path: docPath,
         collection(child: string) {
-          return {
-            doc(childId: string) {
-              const childPath = `${path}/${child}/${childId}`;
-              return { path: childPath };
-            },
-          };
+          return makeCollection(`${docPath}/${child}`);
         },
       };
     },
+    where(field: string, operator: string, value: unknown) {
+      if (operator !== "==") throw new Error(`Unsupported test query operator: ${operator}`);
+      return { kind: "query", path, field, value };
+    },
   });
+  const collection = (name: string) => makeCollection(name);
   return {
     store,
     collection,
     async runTransaction(callback: (transaction: any) => Promise<unknown>) {
       return callback({
-        async get(ref: { path: string }) {
+        async get(ref: { path: string; kind?: string; field?: string; value?: unknown }) {
+          if (ref.kind === "query") {
+            const prefix = `${ref.path}/`;
+            const docs = [...store.entries()]
+              .filter(([path, data]) => path.startsWith(prefix) &&
+                !path.slice(prefix.length).includes("/") &&
+                data[ref.field!] === ref.value)
+              .map(([path, data]) => ({
+                id: path.slice(prefix.length),
+                ref: { path },
+                exists: true,
+                data: () => data,
+              }));
+            return { empty: docs.length === 0, size: docs.length, docs };
+          }
           const value = store.get(ref.path);
           return {
             exists: value !== undefined,
@@ -40,6 +54,14 @@ function fakeDb(seed: Record<string, Record<string, unknown>>) {
         create(ref: { path: string }, value: Record<string, unknown>) {
           if (store.has(ref.path)) throw new Error("already-exists");
           store.set(ref.path, value);
+        },
+        update(ref: { path: string }, value: Record<string, unknown>) {
+          const current = store.get(ref.path);
+          if (!current) throw new Error("not-found");
+          store.set(ref.path, { ...current, ...value });
+        },
+        set(ref: { path: string }, value: Record<string, unknown>, _options?: unknown) {
+          store.set(ref.path, { ...(store.get(ref.path) ?? {}), ...value });
         },
       });
     },
@@ -284,5 +306,117 @@ describe("server-owned chat media registration", () => {
 
     await expect(register(request())).resolves.toMatchObject({ ok: true });
     expect(db.store.get("privateChats/chat-1/media/media-1")).toEqual(existing);
+  });
+});
+
+
+describe("safe discard of uncommitted chat media", () => {
+  const readyMedia = {
+    mediaId: "media-1",
+    uploaderId: "alice",
+    originalPath: "privateChats/chat-1/alice/photo.png",
+    thumbnailPath: "privateChats/chat-1/alice/photo.png",
+    mediumPath: "privateChats/chat-1/alice/photo.png",
+    status: "ready",
+  };
+
+  test("queues cleanup for sender-owned private media with no committed message", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "privateChats/chat-1/media/media-1": readyMedia,
+    });
+    const discard = createChatMediaDiscarder({
+      db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "alice" },
+      data: { scopeType: "privateChats", scopeId: "chat-1", mediaId: "media-1" },
+    })).resolves.toMatchObject({ ok: true, mediaId: "media-1" });
+    expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
+      status: "deleting", deletionRequestedAt: "server-time",
+    });
+    expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(true);
+  });
+
+  test("refuses to discard media once its message exists", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "privateChats/chat-1/messages/media-1": { senderId: "alice", mediaId: "media-1" },
+      "privateChats/chat-1/media/media-1": readyMedia,
+    });
+    const discard = createChatMediaDiscarder({
+      db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "alice" },
+      data: { scopeType: "privateChats", scopeId: "chat-1", mediaId: "media-1" },
+    })).rejects.toMatchObject({ code: "failed-precondition" });
+    expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({ status: "ready" });
+    expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(false);
+  });
+
+  test.each(["privateChats", "groups"] as const)(
+    "refuses to discard %s media referenced by a message with a different document ID",
+    async (scopeType) => {
+      const scopeId = scopeType === "groups" ? "group-1" : "chat-1";
+      const messagePath = `${scopeType}/${scopeId}/messages/message-doc-id`;
+      const mediaPath = `${scopeType}/${scopeId}/media/media-1`;
+      const seed: Record<string, Record<string, unknown>> = {
+        [`${scopeType}/${scopeId}`]: scopeType === "groups"
+          ? { deletionPending: false }
+          : { participantIds: ["alice", "bob"] },
+        [messagePath]: { senderId: "alice", mediaId: "media-1", deletedAt: null },
+        [mediaPath]: {
+          ...readyMedia,
+          originalPath: `${scopeType}/${scopeId}/alice/photo.png`,
+        },
+      };
+      if (scopeType === "groups") {
+        seed[`groups/group-1/members/alice`] = { role: "ronin" };
+      }
+      const db = fakeDb(seed);
+      const discard = createChatMediaDiscarder({
+        db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+      });
+
+      await expect(discard({
+        auth: { uid: "alice" },
+        data: { scopeType, scopeId, mediaId: "media-1" },
+      })).rejects.toMatchObject({ code: "failed-precondition" });
+      expect(db.store.get(mediaPath)).toMatchObject({ status: "ready" });
+      expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(false);
+    },
+  );
+
+  test("refuses another participant's media", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "privateChats/chat-1/media/media-1": readyMedia,
+    });
+    const discard = createChatMediaDiscarder({
+      db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "bob" },
+      data: { scopeType: "privateChats", scopeId: "chat-1", mediaId: "media-1" },
+    })).rejects.toMatchObject({ code: "permission-denied" });
+  });
+
+  test("supports group media only for an active group member", async () => {
+    const db = fakeDb({
+      "groups/group-1": { deletionPending: false },
+      "groups/group-1/members/alice": { role: "ronin" },
+      "groups/group-1/media/media-1": {
+        ...readyMedia, originalPath: "groups/group-1/alice/photo.png",
+      },
+    });
+    const discard = createChatMediaDiscarder({
+      db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "alice" },
+      data: { scopeType: "groups", scopeId: "group-1", mediaId: "media-1" },
+    })).resolves.toMatchObject({ ok: true });
+    expect(db.store.get("groups/group-1/media/media-1")).toMatchObject({ status: "deleting" });
   });
 });

@@ -386,7 +386,24 @@ final class PrivateChatProvider extends ChangeNotifier {
     _finishSend(message.id, result, chatId: chatId, generation: generation);
   }
 
-  void removeFailed(String messageId) {
+  Future<void> removeFailed(String messageId) async {
+    final initialIndex = _messageIndex[messageId];
+    if (initialIndex == null ||
+        _messages[initialIndex].sendState != ChatSendState.failed) {
+      return;
+    }
+    final chatId = _chatId;
+    final mediaId = _messages[initialIndex].mediaId;
+    if (chatId != null && mediaId != null &&
+        _repository is PrivateChatMediaDiscardRepository) {
+      final cleanup = await (_repository as PrivateChatMediaDiscardRepository)
+          .discardMedia(chatId: chatId, mediaId: mediaId);
+      if (!cleanup.isSuccess) {
+        _failure = cleanup.failureOrNull;
+        _safeNotify();
+        return;
+      }
+    }
     final index = _messageIndex[messageId];
     if (index == null || _messages[index].sendState != ChatSendState.failed) {
       return;
@@ -396,10 +413,7 @@ final class PrivateChatProvider extends ChangeNotifier {
     _messageIndex.remove(messageId);
     _reindexFrom(index);
     _pendingUploads.remove(messageId);
-    final chatId = _chatId;
-    if (chatId != null) {
-      unawaited(_outbox.remove(chatId, messageId));
-    }
+    if (chatId != null) unawaited(_outbox.remove(chatId, messageId));
     notifyListeners();
   }
 

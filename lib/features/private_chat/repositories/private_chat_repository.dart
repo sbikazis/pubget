@@ -62,3 +62,13 @@ abstract interface class PrivateChatRepository {
     required void Function(double progress) onProgress,
   });
 }
+
+
+/// Optional capability for safely discarding an uploaded private-chat
+/// attachment that was never committed as a message.
+abstract interface class PrivateChatMediaDiscardRepository {
+  Future<Result<void>> discardMedia({
+    required String chatId,
+    required String mediaId,
+  });
+}

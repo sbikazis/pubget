@@ -15,7 +15,7 @@ import '../../groups/services/chat_send_reliability.dart';
 import '../models/private_chat_models.dart';
 import 'private_chat_repository.dart';
 
-final class FirebasePrivateChatRepository implements PrivateChatRepository {
+final class FirebasePrivateChatRepository implements PrivateChatRepository, PrivateChatMediaDiscardRepository {
   FirebasePrivateChatRepository({
     FirebaseFirestore? firestore,
     // Retained for wiring compatibility; writes now use the free Worker path.
@@ -265,6 +265,16 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository {
       mediaId: mediaId,
       type: type,
     );
+  });
+
+  @override
+  Future<Result<void>> discardMedia({
+    required String chatId,
+    required String mediaId,
+  }) => _call('discardChatMedia', {
+    'scopeType': 'privateChats',
+    'scopeId': chatId,
+    'mediaId': mediaId,
   });
 
   String _extension(String fileName, String contentType) {

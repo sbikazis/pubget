@@ -1,3 +1,7 @@
+import cleanupModule from "../../functions/src/chatMediaCleanup.js";
+
+const { queueChatMediaCleanup } = cleanupModule as any;
+
 export type ChatMediaScope = "groups" | "privateChats";
 
 type ChatMediaRequest = {
@@ -205,5 +209,82 @@ export function createChatMediaRegistrar({
       mediaUrl: key,
       thumbnailUrl: storedMediaType === "image" ? key : null,
     };
+  };
+}
+
+
+/**
+ * Discards a ready attachment only while it is still unreferenced by a
+ * committed chat message. The message/media reads and cleanup outbox write
+ * share one transaction, preventing a send/discard race from deleting a
+ * message's attachment.
+ */
+export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMediaDependencies) {
+  return async function discardChatMedia(request: ChatMediaRequest) {
+    const uid = request.auth?.uid;
+    if (typeof uid !== "string" || !uid.trim()) {
+      return fail(HttpsError, "unauthenticated", "Authentication is required.");
+    }
+    const data = request.data ?? {};
+    const scopeType = data.scopeType;
+    const scopeId = data.scopeId;
+    const mediaId = data.mediaId;
+    if ((scopeType !== "groups" && scopeType !== "privateChats") ||
+        typeof scopeId !== "string" || !/^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) ||
+        typeof mediaId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(mediaId)) {
+      return fail(HttpsError, "invalid-argument", "Chat media details are invalid.");
+    }
+
+    const parent = db.collection(scopeType).doc(scopeId);
+    const messagesQuery = parent.collection("messages").where("mediaId", "==", mediaId);
+    const mediaRef = parent.collection("media").doc(mediaId);
+    await db.runTransaction(async (transaction: any) => {
+      const conversation = await transaction.get(parent);
+      if (!conversation.exists) {
+        fail(HttpsError, "not-found", "Conversation not found.");
+      }
+      if (scopeType === "groups") {
+        const [member, ban] = await Promise.all([
+          transaction.get(parent.collection("members").doc(uid)),
+          transaction.get(parent.collection("bans").doc(uid)),
+        ]);
+        if (!member.exists || ban.exists || conversation.data()?.deletionPending === true) {
+          fail(HttpsError, "permission-denied", "You cannot discard media in this group.");
+        }
+      } else {
+        const chat = conversation.data() ?? {};
+        const participants = Array.isArray(chat.participantIds)
+          ? chat.participantIds
+          : [chat.userA, chat.userB].filter((value: unknown) => typeof value === "string");
+        if (!participants.includes(uid)) {
+          fail(HttpsError, "permission-denied", "You are not a participant in this chat.");
+        }
+      }
+
+      // Message document IDs are independent from media IDs. Query the
+      // persisted mediaId field so every committed reference is detected.
+      // Firestore transaction queries participate in the transaction's
+      // serializable read set, preventing a concurrent send from racing discard.
+      const [messages, mediaSnapshot] = await Promise.all([
+        transaction.get(messagesQuery),
+        transaction.get(mediaRef),
+      ]);
+      if (!messages.empty) {
+        fail(HttpsError, "failed-precondition", "This attachment is already referenced by a chat message.");
+      }
+      if (!mediaSnapshot.exists) return;
+      const media = mediaSnapshot.data() ?? {};
+      if (media.uploaderId !== uid) {
+        fail(HttpsError, "permission-denied", "You can only discard media you uploaded.");
+      }
+      if (media.status === "deleting") return;
+      if (media.status !== "ready") {
+        fail(HttpsError, "failed-precondition", "This attachment is not ready to be discarded.");
+      }
+      queueChatMediaCleanup({
+        transaction, db, FieldValue, scopeType, scopeId, mediaId, media,
+      });
+    });
+    return { ok: true, mediaId };
   };
 }

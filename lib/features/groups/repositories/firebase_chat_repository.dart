@@ -14,7 +14,7 @@ import '../services/chat_send_reliability.dart';
 import 'chat_repository.dart';
 import 'group_worker_client.dart';
 
-final class FirebaseChatRepository implements ChatRepository {
+final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRepository {
   FirebaseChatRepository({
     FirebaseFirestore? firestore,
     // Kept for source compatibility with existing wiring; chat writes now go
@@ -302,6 +302,16 @@ final class FirebaseChatRepository implements ChatRepository {
   });
 
   @override
+  @override
+  Future<Result<void>> discardMedia({
+    required String groupId,
+    required String mediaId,
+  }) => _call('discardChatMedia', {
+    'scopeType': 'groups',
+    'scopeId': groupId,
+    'mediaId': mediaId,
+  });
+
   Future<Result<ChatMediaUpload?>> findReadyMedia({
     required String groupId,
     required String mediaId,
