@@ -34,6 +34,23 @@ abstract final class EventLifecycle {
   static bool canTransition(EventStatus from, EventStatus to) =>
       allowed[from]?.contains(to) ?? false;
 
+  /// Server-owned quiz deadline for question [index]. The answer window ends
+  /// `seconds` after the previous one, starting at the event's `startAt`.
+  /// Mirrors `quizQuestionDeadlines` in functions/src/eventsDomain.js.
+  static DateTime? quizQuestionDeadline(PubgetEvent event, int index) {
+    final start = event.startAt;
+    if (start == null || index < 0 || index >= event.configuration.questions.length) {
+      return null;
+    }
+    var offset = 0;
+    for (var i = 0; i <= index; i++) {
+      final seconds = event.configuration.questions[i].seconds;
+      if (seconds <= 0) return null;
+      offset += seconds;
+    }
+    return start.add(Duration(seconds: offset));
+  }
+
   /// Returns a validation key (see AppStrings.eventMessage) or null.
   static String? validateWindow(DateTime start, DateTime end) {
     if (!end.isAfter(start)) return 'ev.windowEndAfterStart';

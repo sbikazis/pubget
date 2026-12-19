@@ -217,4 +217,59 @@ void main() {
       isNotNull,
     );
   });
+
+  test('quiz deadlines follow the server start, not the screen mount', () {
+    final start = DateTime.utc(2026, 12, 19, 12);
+    final event = PubgetEvent(
+      id: 'quiz-1',
+      type: EventType.quiz,
+      creatorId: 'alice',
+      groupId: 'g1',
+      title: 'Timed quiz',
+      description: '',
+      configuration: EventConfiguration(
+        questions: <EventQuizQuestion>[
+          EventQuizQuestion(
+            id: 'q-1',
+            prompt: 'First',
+            options: const <EventOption>[
+              EventOption(id: 'opt-1', label: 'A'),
+              EventOption(id: 'opt-2', label: 'B'),
+            ],
+            correctOptionId: 'opt-1',
+            seconds: 30,
+          ),
+          EventQuizQuestion(
+            id: 'q-2',
+            prompt: 'Second',
+            options: const <EventOption>[
+              EventOption(id: 'opt-1', label: 'C'),
+              EventOption(id: 'opt-2', label: 'D'),
+            ],
+            correctOptionId: 'opt-2',
+            seconds: 5,
+          ),
+        ],
+      ),
+      status: EventStatus.active,
+      startAt: start,
+      endAt: start.add(const Duration(hours: 1)),
+      participantsCount: 0,
+      responsesCount: 0,
+      tally: const EventTally(),
+      result: null,
+      createdAt: start,
+      updatedAt: start,
+    );
+
+    expect(
+      EventLifecycle.quizQuestionDeadline(event, 0),
+      start.add(const Duration(seconds: 30)),
+    );
+    expect(
+      EventLifecycle.quizQuestionDeadline(event, 1),
+      start.add(const Duration(seconds: 35)),
+    );
+    expect(EventLifecycle.quizQuestionDeadline(event, 2), isNull);
+  });
 }

@@ -13,6 +13,7 @@ import '../../authentication/providers/auth_provider.dart';
 import '../../groups/providers/group_provider.dart';
 import '../../groups/widgets/chat_action_sheets.dart';
 import '../models/event_errors.dart';
+import '../models/event_lifecycle.dart';
 import '../models/event_models.dart';
 import '../models/event_type_registry.dart';
 import '../providers/event_providers.dart';
@@ -1047,18 +1048,23 @@ class _ResponseFormState extends State<_ResponseForm> {
                 : event.configuration.prompt,
           ),
         if (spec.usesQuiz)
-          ...event.configuration.questions.map(
-            (question) => _QuizQuestionTile(
-              question: question,
-              selectedId: widget.quizAnswers[question.id],
-              onSelect: (optionId) =>
-                  widget.onQuizAnswer(question.id, optionId),
-              onExpire: () {
-                if (widget.quizAnswers.containsKey(question.id)) {
-                  widget.onQuizAnswer(question.id, '');
-                }
-              },
-            ),
+          ...event.configuration.questions.asMap().entries.map(
+            (entry) {
+              final index = entry.key;
+              final question = entry.value;
+              return _QuizQuestionTile(
+                question: question,
+                deadlineAt: EventLifecycle.quizQuestionDeadline(event, index),
+                selectedId: widget.quizAnswers[question.id],
+                onSelect: (optionId) =>
+                    widget.onQuizAnswer(question.id, optionId),
+                onExpire: () {
+                  if (widget.quizAnswers.containsKey(question.id)) {
+                    widget.onQuizAnswer(question.id, '');
+                  }
+                },
+              );
+            },
           ),
         PubgetPrimaryButton(
           loading: provider.submitting,
@@ -1077,9 +1083,13 @@ class _QuizQuestionTile extends StatefulWidget {
     required this.selectedId,
     required this.onSelect,
     required this.onExpire,
+    this.deadlineAt,
   });
 
   final EventQuizQuestion question;
+
+  /// Deadline computed from the server's event start, never from widget mount.
+  final DateTime? deadlineAt;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final VoidCallback onExpire;
@@ -1096,22 +1106,27 @@ class _QuizQuestionTileState extends State<_QuizQuestionTile> {
   @override
   void initState() {
     super.initState();
-    if (widget.question.seconds > 0) {
-      _left = widget.question.seconds;
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted) return;
-        if (_left <= 1) {
-          _timer?.cancel();
-          setState(() {
-            _left = 0;
-            _expired = true;
-          });
-          widget.onExpire();
-        } else {
-          setState(() => _left -= 1);
-        }
-      });
+    final deadline = widget.deadlineAt;
+    if (deadline == null) return;
+    _left = deadline.difference(DateTime.now()).inSeconds.clamp(0, 1 << 30).toInt();
+    if (_left <= 0) {
+      _expired = true;
+      Future<void>.microtask(widget.onExpire);
+      return;
     }
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_left <= 1) {
+        _timer?.cancel();
+        setState(() {
+          _left = 0;
+          _expired = true;
+        });
+        widget.onExpire();
+      } else {
+        setState(() => _left -= 1);
+      }
+    });
   }
 
   @override
@@ -1141,7 +1156,7 @@ class _QuizQuestionTileState extends State<_QuizQuestionTile> {
                   style: theme.textTheme.titleMedium,
                 ),
               ),
-              if (widget.question.seconds > 0) ...[
+              if (widget.deadlineAt != null) ...[
                 const SizedBox(width: AppSpacing.sm),
                 Icon(
                   _expired ? Icons.timer_off_outlined : Icons.timer_outlined,

@@ -12,6 +12,8 @@ const {
   calculateResult,
   createEventsDomain,
   emptyTally,
+  filterExpiredQuizAnswers,
+  quizQuestionDeadlines,
   validateConfiguration,
   validateResponse,
 } = require("../src/eventsDomain");
@@ -938,6 +940,72 @@ test("quiz configuration accepts multiple ordered questions", () => {
   assert.equal(config.questions[0].id, "q-a");
   assert.equal(config.questions[1].correctOptionId, "opt-2");
   assert.equal(config.allowUpdate, false);
+});
+
+test("quiz deadlines are cumulative and anchored to server start", () => {
+  const start = new Date(Date.now() - 10_000);
+  const config = validateConfiguration("quiz", {
+    questions: [
+      { prompt: "First", options: ["A", "B"], correctIndex: 0, seconds: 30 },
+      { prompt: "Second", options: ["C", "D"], correctIndex: 1, seconds: 5 },
+    ],
+  });
+  const deadlines = quizQuestionDeadlines(config, start);
+  assert.equal(deadlines[0], start.getTime() + 30_000);
+  assert.equal(deadlines[1], start.getTime() + 35_000);
+  const kept = filterExpiredQuizAnswers(
+    { answers: { "q-1": "opt-1", "q-2": "opt-2" } },
+    config,
+    start,
+    start.getTime() + 32_000,
+  );
+  assert.deepEqual(kept.answers, { "q-2": "opt-2" });
+});
+
+test("quiz submit drops answers whose server window already closed", async () => {
+  const db = createFakeDb(seedGroup());
+  const events = handlers(db);
+  const draft = await events.saveEventDraft({
+    auth: { uid: "alice" },
+    data: {
+      type: "quiz",
+      title: "Timed quiz",
+      groupId: "g1",
+      questions: [
+        {
+          prompt: "First",
+          options: [
+            { label: "A", imageUrl: "https://img.example/a.png" },
+            { label: "B", imageUrl: "https://img.example/b.png" },
+          ],
+          correctIndex: 0,
+          seconds: 30,
+        },
+        { prompt: "Second", options: ["C", "D"], correctIndex: 1, seconds: 5 },
+      ],
+    },
+  });
+  await events.publishEvent({
+    auth: { uid: "alice" },
+    data: {
+      eventId: draft.eventId,
+      startAt: new Date(Date.now() - 40_000).toISOString(),
+      endAt: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+  });
+  await events.submitEventResponse({
+    auth: { uid: "bob" },
+    data: {
+      eventId: draft.eventId,
+      responseData: { answers: { "q-1": "opt-1", "q-2": "opt-2" } },
+    },
+  });
+  const stored = db.store.get(`events/${draft.eventId}`);
+  assert.equal(stored.tally.scoreboard.bob, 0);
+  assert.deepEqual(
+    db.store.get(`events/${draft.eventId}/responses/bob`).responseData.answers,
+    {},
+  );
 });
 
 test("quiz tracks a per-user scoreboard and ranks in the result", async () => {

@@ -253,6 +253,50 @@ function validateQuiz(questions) {
   return normalized;
 }
 
+/// Per-question deadlines are owned by the server. A question's window ends
+/// `seconds` after the previous one, starting at the event's `startAt`.
+/// Questions without a configured `seconds` value have no individual deadline.
+function quizQuestionDeadlines(configuration, start) {
+  const questions = Array.isArray(configuration && configuration.questions)
+    ? configuration.questions
+    : [];
+  const anchor = dateOf(start);
+  if (!anchor) return [];
+  let offset = 0;
+  return questions.map((question) => {
+    const seconds = Number.isInteger(question && question.seconds)
+      ? question.seconds
+      : 0;
+    if (seconds <= 0) return null;
+    offset += seconds;
+    return anchor.getTime() + offset * 1000;
+  });
+}
+
+function filterExpiredQuizAnswers(payload, configuration, start, now = Date.now()) {
+  const deadlines = quizQuestionDeadlines(configuration, start);
+  if (!deadlines.length) return payload;
+  const questions = Array.isArray(configuration && configuration.questions)
+    ? configuration.questions
+    : [];
+  const source = payload && typeof payload === "object" && payload.answers &&
+    typeof payload.answers === "object"
+    ? payload.answers
+    : {};
+  const answers = {};
+  questions.forEach((question, index) => {
+    const deadline = deadlines[index];
+    if (deadline != null && deadline <= now) return;
+    if (Object.prototype.hasOwnProperty.call(source, question.id)) {
+      answers[question.id] = source[question.id];
+    }
+  });
+  return {
+    ...(payload && typeof payload === "object" ? payload : {}),
+    answers,
+  };
+}
+
 function pickCriterion(input) {
   const value = input.criterion || input.question || input.prompt || input.title;
   return validString(value, 200) ? value.trim() : "";
@@ -1674,7 +1718,16 @@ function createEventsDomain({
         throw new HttpsError("failed-precondition", "This event has already ended.");
       }
       const configuration = current.configuration || {};
-      let responseData = validateResponse(current.type, configuration, request.data && request.data.responseData);
+      // Master Spec 14.7/14.10: a quiz question whose server-owned window has
+      // closed cannot score. Drop late answers before validation and tallying.
+      const responsePayload = current.type === "quiz"
+        ? filterExpiredQuizAnswers(
+            request.data && request.data.responseData,
+            configuration,
+            start,
+          )
+        : request.data && request.data.responseData;
+      let responseData = validateResponse(current.type, configuration, responsePayload);
       if (!responseData) {
         throw new HttpsError("invalid-argument", "The response does not match this event type.");
       }
@@ -2478,6 +2531,8 @@ module.exports = {
   calculateResult,
   createEventsDomain,
   emptyTally,
+  filterExpiredQuizAnswers,
+  quizQuestionDeadlines,
   validateConfiguration,
   validateResponse,
   CHALLENGE_KINDS,
