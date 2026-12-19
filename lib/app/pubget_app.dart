@@ -238,6 +238,11 @@ class PubgetApp extends StatelessWidget {
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // Jikan is the primary provider in a two-provider chain.
+                    // Once it is unreachable, fail queued catalog requests
+                    // quickly so AniList can answer instead of serially
+                    // spending a full timeout on every queued request.
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
