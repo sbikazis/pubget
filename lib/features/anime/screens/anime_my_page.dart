@@ -51,6 +51,7 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
         if (library != null) tasks.add(library.load());
       } else if (target != null &&
           profile.state != LoadingState.loading &&
+          profile.state != LoadingState.refreshing &&
           profile.publicProfile?.uid != target) {
         tasks.add(profile.load(viewerId: viewerId ?? '', profileId: target));
       }
@@ -185,13 +186,21 @@ class _FavoriteAnimeTab extends StatelessWidget {
     final onboarding = context.watch<OnboardingProvider>();
     final profile = context.watch<ProfileProvider>();
     final viewerId = context.watch<AuthProvider>().currentUser?.id ?? '';
-    if (own && onboarding.state == LoadingState.loading) {
-      return const Padding(
-        padding: EdgeInsets.all(AppSpacing.lg),
-        child: PubgetSkeleton.card(height: 160),
-      );
-    }
-    if (!own && profile.state == LoadingState.loading) {
+    final ownProfileMatches = onboarding.profile?.id == userId;
+    final publicProfileMatches = profile.publicProfile?.uid == userId;
+    final ownProfilePending =
+        userId != null &&
+        (onboarding.state == LoadingState.initial ||
+            onboarding.state == LoadingState.loading ||
+            onboarding.state == LoadingState.refreshing ||
+            (onboarding.profile != null && !ownProfileMatches));
+    final publicProfilePending =
+        userId != null &&
+        (profile.state == LoadingState.initial ||
+            profile.state == LoadingState.loading ||
+            profile.state == LoadingState.refreshing ||
+            (profile.publicProfile != null && !publicProfileMatches));
+    if ((own && ownProfilePending) || (!own && publicProfilePending)) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
         child: PubgetSkeleton.card(height: 160),
@@ -220,8 +229,12 @@ class _FavoriteAnimeTab extends StatelessWidget {
       );
     }
     final ids = own
-        ? onboarding.profile?.favoriteAnimeIds ?? const <String>[]
-        : profile.publicProfile?.favoriteAnimeIds ?? const <String>[];
+        ? (ownProfileMatches
+              ? onboarding.profile?.favoriteAnimeIds ?? const <String>[]
+              : const <String>[])
+        : (publicProfileMatches
+              ? profile.publicProfile?.favoriteAnimeIds ?? const <String>[]
+              : const <String>[]);
     if (ids.isEmpty) {
       return PubgetEmptyState(
         title: copy.noFavoriteAnime,
