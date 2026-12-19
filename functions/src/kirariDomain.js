@@ -43,7 +43,7 @@ const KIRARI_APPEALABLE_MODERATION = new Set([
 // personalized feeds always require an authenticated viewer.
 const KIRARI_PUBLIC_READS = new Set([
   "getFeed", "getHashtagFeed", "getReel", "getReelsByAudio",
-  "getCreatorReels", "getAudioLibrary", "getComments",
+  "getCreatorReels", "getAudioLibrary", "getComments", "getReelsByEntity",
 ]);
 
 const DIVERSITY_CAPS = Object.freeze({
@@ -1782,6 +1782,39 @@ async function getSavedReels(request) {
     return { items: await attachViewerState(items, uid) };
   }
 
+  async function getReelsByEntity(request) {
+    const uid = optionalAuth(request);
+    const entityType = request.data?.entityType;
+    if (entityType !== "anime" && entityType !== "character") {
+      fail("invalid-argument", "Entity type must be anime or character.");
+    }
+    let entityId;
+    try {
+      [entityId] = normalizeEntityIds(
+        [request.data?.entityId],
+        entityType === "anime" ? "animeId" : "characterId",
+        1,
+      );
+    } catch (error) {
+      fail("invalid-argument", error.message);
+    }
+    if (!entityId) fail("invalid-argument", "Catalog entity id is required.");
+    const limit = Math.round(clamp(request.data?.limit || 12, 1, 24));
+    const field = entityType === "anime" ? "animeIds" : "characterIds";
+    const snap = await reels()
+      .where("status", "==", "published")
+      .where("moderationStatus", "==", "approved")
+      .where(field, "array-contains", entityId)
+      .orderBy("publishedAt", "desc")
+      .limit(limit)
+      .get();
+    const excluded = await excludedCreatorIds(uid);
+    const items = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }))
+      .filter((item) => !excluded.has(item.creatorId));
+    return { items: await attachViewerState(items, uid) };
+  }
+
   async function getComments(request) {
     const uid = optionalAuth(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
@@ -2264,7 +2297,7 @@ async function getSavedReels(request) {
 
   return {
     startUpload, finalizeUpload, retryProcessing, cancelUpload, deleteReel, action, addComment, commentAction,
-    startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
+    startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
     submitKirariAppeal: submitKirariAppeal,
     getKirariAppealStatus: getKirariAppealStatus,
     resolveKirariAppeal: resolveKirariAppeal,
