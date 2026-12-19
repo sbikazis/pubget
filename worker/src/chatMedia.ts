@@ -236,7 +236,7 @@ export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMed
     }
 
     const parent = db.collection(scopeType).doc(scopeId);
-    const messageRef = parent.collection("messages").doc(mediaId);
+    const messagesQuery = parent.collection("messages").where("mediaId", "==", mediaId);
     const mediaRef = parent.collection("media").doc(mediaId);
     await db.runTransaction(async (transaction: any) => {
       const conversation = await transaction.get(parent);
@@ -261,11 +261,15 @@ export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMed
         }
       }
 
-      const [message, mediaSnapshot] = await Promise.all([
-        transaction.get(messageRef),
+      // Message document IDs are independent from media IDs. Query the
+      // persisted mediaId field so every committed reference is detected.
+      // Firestore transaction queries participate in the transaction's
+      // serializable read set, preventing a concurrent send from racing discard.
+      const [messages, mediaSnapshot] = await Promise.all([
+        transaction.get(messagesQuery),
         transaction.get(mediaRef),
       ]);
-      if (message.exists) {
+      if (!messages.empty) {
         fail(HttpsError, "failed-precondition", "This attachment is already referenced by a chat message.");
       }
       if (!mediaSnapshot.exists) return;
