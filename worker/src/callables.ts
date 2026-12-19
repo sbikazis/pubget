@@ -350,7 +350,6 @@ export const PUBLIC_CALLABLE_ROUTES = new Set([
   "getKirariHashtagFeed",
   "getKirariReel",
   "getKirariReelsByAudio",
-  "getKirariReelsByEntity",
   "getKirariCreatorReels",
   "getKirariAudioLibrary",
   "getKirariComments",
