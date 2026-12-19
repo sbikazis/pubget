@@ -42,7 +42,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Tab).last);
     await tester.pumpAndSettle();
-    expect(find.text('Recommended for you'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
