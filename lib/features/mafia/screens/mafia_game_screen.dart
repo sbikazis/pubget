@@ -106,6 +106,9 @@ class _MafiaGameScreenState extends State<MafiaGameScreen> {
             : ListView(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 children: <Widget>[
+                  if (state.self?.isDisconnected == true &&
+                      state.self?.hasLeft != true)
+                    const _ReconnectBanner(),
                   _LobbyHeader(game: game),
                   const SizedBox(height: AppSpacing.md),
                   _PlayerStrip(players: state.players, userId: uid),
@@ -119,7 +122,11 @@ class _MafiaGameScreenState extends State<MafiaGameScreen> {
                   for (final event in state.events.take(8))
                     ListTile(
                       dense: true,
-                      title: Text(event['message'] as String? ?? event['type'] as String? ?? ''),
+                      title: Text(_eventTitle(event['type'] as String?)),
+                      subtitle: Text(
+                        event['message'] as String? ?? '',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   if (_canChat(game, state.self)) ...[
                     PubgetTextField(controller: _chat, label: 'النقاش'),
@@ -190,10 +197,7 @@ class _MafiaGameScreenState extends State<MafiaGameScreen> {
     return self != null &&
         self.isAlive &&
         self.canSpeak &&
-        (game.currentPhase == 'day' ||
-            game.currentPhase == 'discussion' ||
-            game.currentPhase == 'voting' ||
-            game.currentPhase == 'revote');
+        (game.isDay || game.isDiscussion || game.isVoting);
   }
 }
 
@@ -204,14 +208,35 @@ class _LobbyHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    // Spec 13.12: the header carries a night/day atmosphere without ever
+    // revealing private information.
+    final night = game.isNight;
     return PubgetCard(
+      color: night ? colors.primaryContainer : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text('مافيا', style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            children: <Widget>[
+              Icon(
+                night ? Icons.nightlight_round : Icons.wb_sunny_outlined,
+                color: night
+                    ? colors.onPrimaryContainer
+                    : colors.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                'مافيا',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.sm),
-          Text(_phaseLabel(game.currentPhase),
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            game.isRevote ? 'إعادة التصويت' : _phaseLabel(game.currentPhase),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           Text('${game.playersCount}/${game.maxPlayers} لاعبين · الحد الأدنى ${game.minPlayers}'),
           GameDeadlineTimer(deadlineAt: game.phaseEndsAt ?? game.countdownEndsAt),
         ],
@@ -320,12 +345,19 @@ class _PlayActions extends StatelessWidget {
     final self = provider.self;
     final alive = provider.players.where((item) => item.isAlive && !item.hasLeft);
     if (self == null || !self.isAlive) {
-      if (self != null && !self.isAlive && self.hasLeft == false) {
+      if (self != null &&
+          !self.isAlive &&
+          self.hasLeft == false &&
+          self.canSayLastWords &&
+          self.lastWords == null) {
         return const _LastWordsPanel();
+      }
+      if (self?.lastWords != null) {
+        return Text('كلماتك الأخيرة: ${self!.lastWords}');
       }
       return const Text('أنت تشاهد اللعبة كمشاهد.');
     }
-    if (game.currentPhase == 'discussion') {
+    if (game.isDiscussion) {
       final isTurn = game.currentSpeakerId == userId;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,7 +372,7 @@ class _PlayActions extends StatelessWidget {
         ],
       );
     }
-    if (game.currentPhase == 'night' && self.canUseAbility) {
+    if (game.isNight && self.canUseAbility) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -357,20 +389,19 @@ class _PlayActions extends StatelessWidget {
         ],
       );
     }
-    if ((game.currentPhase == 'voting' || game.currentPhase == 'revote') &&
-        self.canVote) {
+    if (game.isVoting && self.canVote) {
+      final revote = game.isRevote;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            game.currentPhase == 'revote'
+            revote
                 ? 'إعادة تصويت سرية بين المتعادلين فقط.'
                 : 'تصويت سري. لا يمكنك التصويت لنفسك.',
           ),
           for (final player in alive)
             if (player.userId != userId &&
-                (game.currentPhase != 'revote' ||
-                    game.revoteCandidates.contains(player.userId)))
+                (!revote || game.revoteCandidates.contains(player.userId)))
               ListTile(
                 title: Text(player.username),
                 onTap: provider.busy ? null : () => provider.vote(player.userId),
@@ -379,6 +410,43 @@ class _PlayActions extends StatelessWidget {
       );
     }
     return Text(_phaseLabel(game.currentPhase));
+  }
+}
+
+/// Spec 13.12: a dropped connection is a visible state, not a frozen screen.
+/// The provider heartbeat restores play automatically; this only tells the
+/// player that the server is holding their seat.
+class _ReconnectBanner extends StatelessWidget {
+  const _ReconnectBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: colors.errorContainer,
+            borderRadius: BorderRadius.circular(AppSpacing.sm),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.wifi_off_outlined, color: colors.onErrorContainer),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'انقطع الاتصال مؤقتًا. مقعدك محفوظ في اللعبة.',
+                  style: TextStyle(color: colors.onErrorContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -436,17 +504,38 @@ class _Result extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMafiaWin = game.winner == 'mafias';
     final label = switch (game.winner) {
       'mafias' => 'فازت المافيا',
       'citizens' => 'فازت المدينة',
       _ => 'انتهت اللعبة',
     };
+    final colors = Theme.of(context).colorScheme;
     return PubgetCard(
+      highlighted: true,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Text(label, style: Theme.of(context).textTheme.titleLarge),
+          Icon(
+            isMafiaWin ? Icons.nightlight_round : Icons.wb_sunny_outlined,
+            size: 48,
+            color: colors.primary,
+          ),
           const SizedBox(height: AppSpacing.sm),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            game.winner == null
+                ? 'انتهت هذه الجولة دون فائز.'
+                : 'اكتملت الجولة وحُفظت نتيجتها في الأرشيف.',
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.md),
           PubgetSecondaryButton(
             onPressed: game.groupId.isEmpty
                 ? null
@@ -459,6 +548,25 @@ class _Result extends StatelessWidget {
     );
   }
 }
+
+/// Spec 13.12 requires an Arabic interface. Server events keep their stable
+/// English type as the key; the player-facing title is localized here.
+String _eventTitle(String? type) => switch (type) {
+      'GameCreated' => 'تم إنشاء اللعبة',
+      'GameStarting' => 'جارٍ بدء اللعبة',
+      'RolesAssigned' => 'تم توزيع الأدوار سرًا',
+      'MafiaStarted' => 'بدأت لعبة المافيا',
+      'PhaseChanged' => 'تغيّر طور اللعبة',
+      'NightResolved' => 'انتهى الليل',
+      'PlayerKilled' => 'وفاة لاعب',
+      'PlayerEliminated' => 'إقصاء لاعب',
+      'PlayerExecuted' => 'إعدام لاعب',
+      'VoteTie' => 'تعادل التصويت',
+      'VoteResolved' => 'نتيجة التصويت',
+      'Rewards' => 'توزيع المكافآت',
+      'GameFinished' => 'انتهت اللعبة',
+      _ => 'حدث في اللعبة',
+    };
 
 String _phaseLabel(String phase) => switch (phase) {
       'waiting' => 'غرفة الانتظار',

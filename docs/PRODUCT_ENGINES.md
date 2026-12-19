@@ -13,7 +13,7 @@ Generic lobby state lives in `games/{gameId}`. Specialized rules live in Cloud F
 | Guess Character | `games` | 2–2 | `guessCharacter.js` |
 | Anime Chain | `games` | 2–8 | `animeChain.js` |
 | Emoji Anime Guess | `games` | 2–4 | `emojiAnimeGuess.js` — server-owned catalog emoji clues, one guesser per turn |
-| Mafia | `mafia_games` | 4–8 | `mafia/` |
+| Mafia | `mafia_games` | 7–15 | `mafia/` |
 
 Mafia is not created through `createGame` (`genericCreate: false` on both registries). The Flutter create hub still lists it because that page branches to `/mafia/{id}` via `createMafiaGame`.
 
@@ -23,7 +23,7 @@ Generic games: `draft → waiting → active ⇄ paused → completed | cancelle
 
 Server phases for quiz/chain/emoji engines are stored in `currentPhase` (`waiting`, `round`, `resolution`, `game_over`). Invalid transitions are rejected. `stateVersion` plus optional `payload.stateVersion` reject stale clients.
 
-Mafia phases (server-owned, exact uppercase strings): `WAITING → STARTING → ROLE_REVEAL → NIGHT → DAY → DISCUSSION → VOTING → VOTE_RESULT → RESOLUTION`, with `CANCELLED` from a valid cancel and `GAME_OVER` after WIN_CHECK. `phaseFlow.js` is the single source of the order, durations, and transition guards. Four-player classic games assign one Mafia plus Doctor and Detective so the match does not start at parity. Night majority kills; a tie spares everyone. Vote ties request a revote among the tied players only (within the same `VOTING` phase via `voteRound`); a second tie spares everyone. Town wins when no Mafia remain. Mafia wins at parity/majority. Rewards are `earn_mafia_win` 10 / `earn_mafia_loss` 2; there is no draw reward and no reward on cancellation.
+Mafia phases (server-owned, exact uppercase strings): `WAITING → STARTING → ROLE_REVEAL → NIGHT → DAY → DISCUSSION → VOTING → VOTE_RESULT → RESOLUTION`, with `CANCELLED` from a valid cancel and `GAME_OVER` after WIN_CHECK. `phaseFlow.js` is the single source of the order, durations, and transition guards. Seven-player classic games assign a Don, two Mafia, a Detective, a Doctor and two Citizens so the match does not start at parity. Night majority kills; a tie spares everyone. Vote ties request a revote among the tied players only (within the same `VOTING` phase via `voteRound`); a second tie spares everyone. Town wins when no Mafia remain. Mafia wins at parity/majority. Rewards are `earn_mafia_win` 10 / `earn_mafia_loss` 2; there is no draw reward and no reward on cancellation.
 
 ## Server authority
 
@@ -83,4 +83,4 @@ Game actions use `clientActionId`. Mafia night/vote docs overwrite the same id. 
 
 ## Chat isolation
 
-Games and events emit domain events / compact notifications. They do not write `groups/{id}/messages`.
+Games and events never write chat messages themselves. They emit a domain activity contract, and the server-only `chatCardWriter` projects eligible activities into `groups/{id}/messages` as system cards.

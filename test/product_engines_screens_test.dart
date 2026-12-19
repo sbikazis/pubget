@@ -98,7 +98,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('تحتاج اللعبة إلى 4 لاعبين. المنضم الآن: 1.'), findsOneWidget);
+    expect(find.text('تحتاج اللعبة إلى 7 لاعبين. المنضم الآن: 1.'), findsOneWidget);
     final start = tester.widget<PubgetPrimaryButton>(
       find.byType(PubgetPrimaryButton).last,
     );
@@ -137,6 +137,193 @@ void main() {
     await tester.pump();
     expect(repository.leaveCalls, 1);
     mafia.dispose();
+  });
+
+  testWidgets('uppercase server phases still open Mafia night actions', (
+    tester,
+  ) async {
+    final auth = await _auth();
+    final repository = _FakeMafiaRepository(
+      status: 'NIGHT',
+      phase: 'NIGHT',
+      players: const <MafiaPlayer>[
+        MafiaPlayer(userId: 'alice', username: 'Alice'),
+        MafiaPlayer(userId: 'bob', username: 'Bob'),
+      ],
+      privateState: const MafiaPrivateState(
+        role: 'doctor',
+        team: 'citizens',
+        assigned: true,
+      ),
+    );
+    final mafia = MafiaProvider(repository: repository);
+    addTearDown(mafia.dispose);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<MafiaProvider>.value(value: mafia),
+        ],
+        child: const MaterialApp(home: MafiaGameScreen(gameId: 'm1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('قدرة الطبيب الليلية'), findsOneWidget);
+    expect(find.text('Bob'), findsWidgets);
+    expect(find.text('الليل'), findsWidgets);
+    mafia.dispose();
+  });
+
+  testWidgets('revote inside VOTING only offers tied candidates', (
+    tester,
+  ) async {
+    final auth = await _auth();
+    final repository = _FakeMafiaRepository(
+      status: 'VOTING',
+      phase: 'VOTING',
+      voteRound: 2,
+      revoteCandidates: const <String>['bob', 'carol'],
+      players: const <MafiaPlayer>[
+        MafiaPlayer(userId: 'alice', username: 'Alice'),
+        MafiaPlayer(userId: 'bob', username: 'Bob'),
+        MafiaPlayer(userId: 'carol', username: 'Carol'),
+        MafiaPlayer(userId: 'dave', username: 'Dave'),
+      ],
+    );
+    final mafia = MafiaProvider(repository: repository);
+    addTearDown(mafia.dispose);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<MafiaProvider>.value(value: mafia),
+        ],
+        child: const MaterialApp(home: MafiaGameScreen(gameId: 'm1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('إعادة تصويت سرية بين المتعادلين فقط.'),
+      findsOneWidget,
+    );
+    expect(find.text('Bob'), findsNWidgets(2));
+    expect(find.text('Carol'), findsNWidgets(2));
+    // Dave appears only in the player strip, never as a re-vote target.
+    expect(find.text('Dave'), findsOneWidget);
+    expect(find.text('إعادة التصويت'), findsWidgets);
+    mafia.dispose();
+  });
+
+  testWidgets('disconnected player sees a reconnect state', (tester) async {
+    final auth = await _auth();
+    final repository = _FakeMafiaRepository(
+      status: 'NIGHT',
+      phase: 'NIGHT',
+      players: const <MafiaPlayer>[
+        MafiaPlayer(
+          userId: 'alice',
+          username: 'Alice',
+          isDisconnected: true,
+        ),
+      ],
+    );
+    final mafia = MafiaProvider(repository: repository);
+    addTearDown(mafia.dispose);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<MafiaProvider>.value(value: mafia),
+        ],
+        child: const MaterialApp(home: MafiaGameScreen(gameId: 'm1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('انقطع الاتصال مؤقتًا. مقعدك محفوظ في اللعبة.'),
+      findsOneWidget,
+    );
+    mafia.dispose();
+  });
+
+  testWidgets('last words are not offered twice', (tester) async {
+    final auth = await _auth();
+    final repository = _FakeMafiaRepository(
+      status: 'DAY',
+      phase: 'DAY',
+      players: const <MafiaPlayer>[
+        MafiaPlayer(
+          userId: 'alice',
+          username: 'Alice',
+          isAlive: false,
+          lastWords: 'أحسنت يا فريق.',
+        ),
+      ],
+    );
+    final mafia = MafiaProvider(repository: repository);
+    addTearDown(mafia.dispose);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<MafiaProvider>.value(value: mafia),
+        ],
+        child: const MaterialApp(home: MafiaGameScreen(gameId: 'm1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('كلماتك الأخيرة: أحسنت يا فريق.'), findsOneWidget);
+    expect(find.text('أنت الآن مشاهد. يمكنك كتابة كلماتك الأخيرة مرة واحدة.'),
+        findsNothing);
+    mafia.dispose();
+  });
+
+  test('Mafia actions carry stable idempotency ids across retries', () async {
+    final repository = _FakeMafiaRepository(
+      status: 'NIGHT',
+      phase: 'NIGHT',
+      currentNight: 2,
+      currentDay: 3,
+      voteRound: 2,
+    );
+    final provider = MafiaProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(gameId: 'm1', userId: 'alice');
+
+    await provider.nightAction('bob');
+    await provider.nightAction('bob');
+    expect(repository.lastNightActionId, 'm1_n2_bob');
+
+    await provider.vote('bob');
+    await provider.vote('bob');
+    expect(repository.lastVoteActionId, 'm1_d3_r2_bob');
+    provider.dispose();
+  });
+
+  test('Mafia server phases normalize and defaults follow spec 13.2', () {
+    final game = MafiaGame.fromMap(
+      <String, dynamic>{
+        'status': 'VOTING',
+        'currentPhase': 'VOTING',
+        'voteRound': 2,
+        'revoteCandidates': <String>['bob'],
+      },
+      id: 'm1',
+    );
+    expect(game.currentPhase, 'voting');
+    expect(game.status, 'voting');
+    expect(game.isRevote, isTrue);
+    expect(game.minPlayers, MafiaLimits.minPlayers);
+    expect(game.maxPlayers, MafiaLimits.maxPlayers);
+    expect(MafiaLeaveCopy.canLeave('NIGHT'), isTrue);
   });
 
   testWidgets('guess character play locks the selected secret', (tester) async {
@@ -441,11 +628,27 @@ final class _FakeMafiaRepository implements MafiaRepository {
   _FakeMafiaRepository({
     this.status = 'waiting',
     this.phase = 'waiting',
+    this.voteRound = 1,
+    this.currentNight = 0,
+    this.currentDay = 0,
+    this.revoteCandidates = const <String>[],
+    this.players = const <MafiaPlayer>[
+      MafiaPlayer(userId: 'alice', username: 'Alice'),
+    ],
+    this.privateState = const MafiaPrivateState(),
   });
 
   final String status;
   final String phase;
+  final int voteRound;
+  final int currentNight;
+  final int currentDay;
+  final List<String> revoteCandidates;
+  final List<MafiaPlayer> players;
+  final MafiaPrivateState privateState;
   var leaveCalls = 0;
+  String? lastNightActionId;
+  String? lastVoteActionId;
 
   @override
   Future<Result<String>> create({
@@ -472,7 +675,10 @@ final class _FakeMafiaRepository implements MafiaRepository {
     required String targetId,
     required int nightNumber,
     String? actionId,
-  }) async => const Success<void>(null);
+  }) async {
+    lastNightActionId = actionId;
+    return const Success<void>(null);
+  }
 
   @override
   Future<Result<void>> submitVote({
@@ -480,7 +686,10 @@ final class _FakeMafiaRepository implements MafiaRepository {
     required String targetId,
     required int dayNumber,
     String? actionId,
-  }) async => const Success<void>(null);
+  }) async {
+    lastVoteActionId = actionId;
+    return const Success<void>(null);
+  }
 
   @override
   Future<Result<void>> endTurn(String gameId, {String? actionId}) async =>
@@ -521,28 +730,26 @@ final class _FakeMafiaRepository implements MafiaRepository {
             createdBy: 'alice',
             status: status,
             currentPhase: phase,
-            playersCount: status == 'waiting' ? 1 : 5,
-            minPlayers: 4,
-            maxPlayers: 8,
+            playersCount: status == 'waiting' ? 1 : 7,
+            minPlayers: MafiaLimits.minPlayers,
+            maxPlayers: MafiaLimits.maxPlayers,
+            voteRound: voteRound,
+            currentNight: currentNight,
+            currentDay: currentDay,
+            revoteCandidates: revoteCandidates,
           ),
         ),
       );
 
   @override
   Stream<Result<List<MafiaPlayer>>> watchPlayers(String gameId) =>
-      Stream<Result<List<MafiaPlayer>>>.value(
-        const Success(<MafiaPlayer>[
-          MafiaPlayer(userId: 'alice', username: 'Alice'),
-        ]),
-      );
+      Stream<Result<List<MafiaPlayer>>>.value(Success(players));
 
   @override
   Stream<Result<MafiaPrivateState>> watchPrivate({
     required String gameId,
     required String userId,
-  }) => Stream<Result<MafiaPrivateState>>.value(
-    const Success(MafiaPrivateState()),
-  );
+  }) => Stream<Result<MafiaPrivateState>>.value(Success(privateState));
 
   @override
   Stream<Result<List<Map<String, dynamic>>>> watchEvents(String gameId) =>

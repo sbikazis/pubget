@@ -107,8 +107,8 @@ final class MafiaProvider extends ChangeNotifier {
 
   Future<Result<String>> create({
     required String groupId,
-    int minPlayers = 4,
-    int maxPlayers = 8,
+    int minPlayers = MafiaLimits.minPlayers,
+    int maxPlayers = MafiaLimits.maxPlayers,
   }) {
     return _repository.create(
       groupId: groupId,
@@ -125,31 +125,49 @@ final class MafiaProvider extends ChangeNotifier {
 
   Future<Result<void>> nightAction(String targetId) {
     final night = _game?.currentNight ?? 0;
+    // Stable per night+target: a retry after a lost response returns the
+    // server's existing receipt instead of creating a second action.
     return _run(
       () => _repository.submitNightAction(
         gameId: _gameId!,
         targetId: targetId,
         nightNumber: night,
+        actionId: '${_gameId}_n${night}_$targetId',
       ),
     );
   }
 
   Future<Result<void>> vote(String targetId) {
     final day = _game?.currentDay ?? 0;
+    final round = _game?.voteRound ?? 1;
     return _run(
       () => _repository.submitVote(
         gameId: _gameId!,
         targetId: targetId,
         dayNumber: day,
+        actionId: '${_gameId}_d${day}_r${round}_$targetId',
       ),
     );
   }
 
-  Future<Result<void>> endTurn() =>
-      _run(() => _repository.endTurn(_gameId!));
+  Future<Result<void>> endTurn() {
+    final day = _game?.currentDay ?? 0;
+    final speaker = _game?.currentSpeakerId ?? '';
+    return _run(
+      () => _repository.endTurn(
+        _gameId!,
+        actionId: '${_gameId}_turn_d${day}_$speaker',
+      ),
+    );
+  }
 
-  Future<Result<void>> submitLastWords(String text) =>
-      _run(() => _repository.submitLastWords(_gameId!, text));
+  Future<Result<void>> submitLastWords(String text) => _run(
+        () => _repository.submitLastWords(
+          _gameId!,
+          text,
+          actionId: '${_gameId}_last_words',
+        ),
+      );
 
   Future<Result<void>> sendChat(String text) {
     final me = self;
@@ -163,8 +181,16 @@ final class MafiaProvider extends ChangeNotifier {
     );
   }
 
-  Future<Result<void>> sendMafiaMessage(String text) =>
-      _run(() => _repository.sendMafiaMessage(_gameId!, text));
+  Future<Result<void>> sendMafiaMessage(String text) {
+    final day = _game?.currentDay ?? 0;
+    return _run(
+      () => _repository.sendMafiaMessage(
+        _gameId!,
+        text,
+        actionId: '${_gameId}_mafia_d${day}_${text.hashCode}',
+      ),
+    );
+  }
 
   void bindUser(String? userId) {
     if (_userId == userId) return;

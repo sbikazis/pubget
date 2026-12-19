@@ -22,8 +22,8 @@ final class FirebaseMafiaRepository implements MafiaRepository {
   @override
   Future<Result<String>> create({
     required String groupId,
-    int minPlayers = 4,
-    int maxPlayers = 8,
+    int minPlayers = MafiaLimits.minPlayers,
+    int maxPlayers = MafiaLimits.maxPlayers,
   }) => _guard(() async {
     final data = await _workerClient.post('/callables/createMafiaGame', {
       'groupId': groupId,

@@ -23,12 +23,12 @@ enum MafiaPhase {
 }
 
 final class MafiaGame {
-  const MafiaGame({
+  MafiaGame({
     required this.id,
     required this.groupId,
     required this.createdBy,
-    required this.status,
-    required this.currentPhase,
+    required String status,
+    required String currentPhase,
     required this.playersCount,
     required this.minPlayers,
     required this.maxPlayers,
@@ -41,7 +41,10 @@ final class MafiaGame {
     this.endedAt,
     this.currentSpeakerId,
     this.revoteCandidates = const <String>[],
-  });
+    int? voteRound,
+  })  : status = normalizeMafiaPhase(status),
+        currentPhase = normalizeMafiaPhase(currentPhase),
+        voteRound = voteRound ?? 1;
 
   final String id;
   final String groupId;
@@ -61,15 +64,28 @@ final class MafiaGame {
   final String? currentSpeakerId;
   final List<String> revoteCandidates;
 
+  /// Server rounds are 1-based; a second round inside `VOTING` is a re-vote.
+  final int voteRound;
+
   bool get isLobby => status == 'waiting' || status == 'starting';
   bool get isFinished =>
       status == 'finished' || status == 'game_over' || status == 'cancelled';
   bool get canLeaveViaServer =>
       status == 'starting' ||
+      status == 'role_reveal' ||
       status == 'night' ||
       status == 'day' ||
       status == 'discussion' ||
-      status == 'voting' || status == 'revote';
+      status == 'voting' ||
+      status == 'revote' ||
+      status == 'vote_result' ||
+      status == 'resolution';
+
+  bool get isNight => currentPhase == 'night';
+  bool get isDay => currentPhase == 'day';
+  bool get isDiscussion => currentPhase == 'discussion';
+  bool get isVoting => currentPhase == 'voting';
+  bool get isRevote => isVoting && voteRound > 1;
 
   factory MafiaGame.fromMap(Map<String, dynamic> map, {required String id}) {
     return MafiaGame(
@@ -77,10 +93,11 @@ final class MafiaGame {
       groupId: map['groupId'] as String? ?? '',
       createdBy: map['createdBy'] as String? ?? '',
       status: map['status'] as String? ?? 'waiting',
-      currentPhase: map['currentPhase'] as String? ?? 'waiting',
+      currentPhase: map['currentPhase'] as String? ?? map['status'] as String? ??
+          'waiting',
       playersCount: (map['playersCount'] as num?)?.toInt() ?? 0,
-      minPlayers: (map['minPlayers'] as num?)?.toInt() ?? 4,
-      maxPlayers: (map['maxPlayers'] as num?)?.toInt() ?? 8,
+      minPlayers: (map['minPlayers'] as num?)?.toInt() ?? MafiaLimits.minPlayers,
+      maxPlayers: (map['maxPlayers'] as num?)?.toInt() ?? MafiaLimits.maxPlayers,
       currentDay: (map['currentDay'] as num?)?.toInt() ?? 0,
       currentNight: (map['currentNight'] as num?)?.toInt() ?? 0,
       winner: map['winner'] as String?,
@@ -92,9 +109,16 @@ final class MafiaGame {
       revoteCandidates: (map['revoteCandidates'] as List<dynamic>? ?? const [])
           .whereType<String>()
           .toList(growable: false),
+      voteRound: (map['voteRound'] as num?)?.toInt(),
     );
   }
 }
+
+/// The server persists phases as uppercase strings (`NIGHT`, `VOTING`, ...).
+/// The client works in one canonical lowercase vocabulary so a phase can be
+/// compared once, whichever side produced it.
+String normalizeMafiaPhase(String? value) =>
+    (value ?? '').trim().toLowerCase();
 
 final class MafiaPlayer {
   const MafiaPlayer({
@@ -108,6 +132,8 @@ final class MafiaPlayer {
     this.canVote = true,
     this.canUseAbility = true,
     this.revealedRole = false,
+    this.canSayLastWords = false,
+    this.lastWords,
   });
 
   final String userId;
@@ -120,6 +146,8 @@ final class MafiaPlayer {
   final bool canVote;
   final bool canUseAbility;
   final bool revealedRole;
+  final bool canSayLastWords;
+  final String? lastWords;
 
   factory MafiaPlayer.fromMap(Map<String, dynamic> map, {required String id}) {
     return MafiaPlayer(
@@ -133,6 +161,8 @@ final class MafiaPlayer {
       canVote: map['canVote'] != false,
       canUseAbility: map['canUseAbility'] != false,
       revealedRole: map['revealedRole'] == true,
+      canSayLastWords: map['canSayLastWords'] == true,
+      lastWords: map['lastWords'] as String?,
     );
   }
 }

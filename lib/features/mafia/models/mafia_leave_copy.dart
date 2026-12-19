@@ -9,20 +9,23 @@ abstract final class MafiaLeaveCopy {
   static const title = 'Leave Mafia?';
 
   static const _active = <String>{
-    'night', 'day', 'discussion', 'voting', 'revote', 'resolution',
+    'role_reveal', 'night', 'day', 'discussion', 'voting', 'vote_result',
+    'resolution',
   };
 
   static bool canLeave(String status) {
-    return status == 'starting' || _active.contains(status);
+    final normalized = status.trim().toLowerCase();
+    return normalized == 'starting' || _active.contains(normalized);
   }
 
   static String bodyFor(String status) {
-    if (status == 'starting') {
+    final normalized = status.trim().toLowerCase();
+    if (normalized == 'starting') {
       return 'If the lobby then has fewer than the minimum players, it is '
           'cancelled. Otherwise you leave and the start continues. Roles '
           'are not assigned yet.';
     }
-    if (_active.contains(status)) {
+    if (_active.contains(normalized)) {
       return 'You will be marked eliminated: you lose your vote, speech, and '
           'ability. Your role is not given to anyone else. The match '
           'continues, and if the remaining teams are unbalanced it can end '
