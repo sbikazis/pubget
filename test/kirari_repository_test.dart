@@ -108,6 +108,31 @@ void main() {
       expect(client.lastRequest!.url.path, '/callables/getKirariAudioLibrary');
     });
 
+    test('anime-tagged public reads omit credentials and preserve entity filters', () async {
+      final client = _RecordingClient('{"items":[]}');
+      final repository = FirebaseKirariRepository(
+        legacyResolver: LegacyMediaResolver(
+          call: (data) async => throw StateError('legacy resolver must not be used'),
+        ),
+        httpClient: client,
+        workerUrl: 'https://worker.test',
+        idTokenProvider: () async => throw StateError('guest must not request a token'),
+      );
+
+      final reels = await repository.getReelsByEntity(
+        entityType: 'anime',
+        entityId: 'jikan:21',
+      );
+      expect(reels, isEmpty);
+      expect(client.lastRequest!.url.path, '/callables/getKirariReelsByEntity');
+      expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
+      expect(jsonDecode(client.lastRequest!.body as String), {
+        'entityType': 'anime',
+        'entityId': 'jikan:21',
+        'limit': 12,
+      });
+    });
+
     test('private reads fail locally when no identity is available', () async {
       final client = _RecordingClient('{"items":[]}');
       final repository = FirebaseKirariRepository(
