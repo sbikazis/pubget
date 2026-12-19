@@ -2336,7 +2336,38 @@ class _RelatedFanWorksSection extends StatelessWidget {
       listenable: current,
       builder: (context, _) {
         final items = current.items;
-        if (items.isEmpty) return const SizedBox.shrink();
+        if (items.isEmpty) {
+          if (current.state == LoadingState.loading ||
+              current.state == LoadingState.refreshing) {
+            return const Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, 0,
+              ),
+              child: PubgetSkeleton.card(height: 150),
+            );
+          }
+          if (current.state == LoadingState.error ||
+              current.state == LoadingState.offline) {
+            final copy = AnimeCopy.of(context);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg, AppSpacing.xl, AppSpacing.lg, 0,
+              ),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: copy.checkConnection,
+                failure: current.failure,
+                onRetry: () => current.load(
+                  animeId: current.animeId,
+                  characterId: current.characterId,
+                  refresh: true,
+                ),
+                retryLabel: copy.retry,
+              ),
+            );
+          }
+          return const SizedBox.shrink();
+        }
         return Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
