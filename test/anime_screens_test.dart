@@ -195,10 +195,20 @@ void main() {
     tester,
   ) async {
     final profiles = FakeProfileRepository();
+    final onboarding = OnboardingProvider(repository: FakeUserRepository());
+    addTearDown(onboarding.dispose);
+    await onboarding.saveProfile(
+      authUser: const AuthUser(id: 'user-1', email: 'fan@example.com'),
+      username: 'fan',
+      displayName: 'Anime Fan',
+      avatarUrl: 'https://example.test/avatar.jpg',
+      isProfileCompleted: true,
+    );
     await tester.pumpWidget(
       _harness(
         repository: FakeAnimeRepository(),
         profiles: profiles,
+        onboarding: onboarding,
         child: const AnimeDetailsPage(animeId: '52991'),
       ),
     );
@@ -327,6 +337,7 @@ Widget _harness({
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
   FakeProfileRepository? profiles,
+  OnboardingProvider? onboarding,
   GroupRepository? groups,
   EventRepository? events,
   EditsRepository? edits,
@@ -347,7 +358,8 @@ Widget _harness({
       user: const AuthUser(id: 'user-1', email: 'fan@example.com'),
     ),
   )..initialize();
-  final onboarding = OnboardingProvider(repository: FakeUserRepository());
+  final onboardingState =
+      onboarding ?? OnboardingProvider(repository: FakeUserRepository());
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<NetworkService>.value(value: network),
@@ -361,7 +373,7 @@ Widget _harness({
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
-      ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      ChangeNotifierProvider<OnboardingProvider>.value(value: onboardingState),
       if (groups != null) Provider<GroupRepository>.value(value: groups),
       if (events != null) Provider<EventRepository>.value(value: events),
       if (edits != null) Provider<EditsRepository>.value(value: edits),
