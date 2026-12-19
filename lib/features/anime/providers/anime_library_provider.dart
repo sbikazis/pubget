@@ -29,6 +29,9 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       <String, AnimeCustomListDetail>{};
   final Set<String> _customListLoading = <String>{};
   final Map<String, Failure> _customListFailures = <String, Failure>{};
+  final Map<String, int> _customListRequestGenerations = <String, int>{};
+  int _customListRequestGeneration = 0;
+  int _userGeneration = 0;
   final Map<String, List<CustomListMembership>> _membershipsByAnime =
       <String, List<CustomListMembership>>{};
   LoadingState _state = LoadingState.initial;
@@ -82,6 +85,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   void bindUser(String? userId) {
     if (userId == _userId) return;
     _userId = userId;
+    _userGeneration += 1;
+    _customListRequestGenerations.clear();
     _entries.clear();
     _characterFavorites.clear();
     _customListsById.clear();
@@ -430,6 +435,9 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomList(String listId, {String? userId}) async {
+    final userGeneration = _userGeneration;
+    final requestGeneration = ++_customListRequestGeneration;
+    _customListRequestGenerations[listId] = requestGeneration;
     _customListLoading.add(listId);
     _customListFailures.remove(listId);
     _safeNotify();
@@ -439,7 +447,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
         userId: userId,
       ),
     );
-    if (_disposed) return;
+    if (_disposed ||
+        userGeneration != _userGeneration ||
+        _customListRequestGenerations[listId] != requestGeneration) {
+      return;
+    }
     result.fold(
       onSuccess: (detail) {
         _customListDetails[listId] = detail;
@@ -453,6 +465,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       },
     );
     _customListLoading.remove(listId);
+    _customListRequestGenerations.remove(listId);
     _safeNotify();
   }
 
