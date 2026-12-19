@@ -219,7 +219,7 @@ class AnimeKirariReelCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    reel.caption.isEmpty ? copy.characterReels : reel.caption,
+                    reel.caption.isEmpty ? copy.relatedReels : reel.caption,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium,
