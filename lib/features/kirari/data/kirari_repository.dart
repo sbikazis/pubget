@@ -16,6 +16,7 @@ const Set<String> _publicKirariReads = <String>{
   'getKirariHashtagFeed',
   'getKirariReel',
   'getKirariReelsByAudio',
+  'getKirariReelsByEntity',
   'getKirariCreatorReels',
   'getKirariAudioLibrary',
   'getKirariComments',
@@ -498,6 +499,11 @@ abstract interface class KirariRepository {
   });
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30});
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24});
+  Future<List<KirariReel>> getReelsByEntity({
+    required String entityType,
+    required String entityId,
+    int limit = 12,
+  });
   Future<List<KirariReel>> getCreatorReels(String creatorId, {int limit = 20});
   Future<KirariAnalytics> getCreatorAnalytics({int limit = 5});
   Future<KirariReel> getReel(String reelId);
@@ -800,6 +806,20 @@ class FirebaseKirariRepository implements KirariRepository {
   }) async {
     final result = await _call('getKirariReelsByAudio', {
       'audioId': audioId,
+      'limit': limit,
+    });
+    return _resolveReels(result['items']);
+  }
+
+  @override
+  Future<List<KirariReel>> getReelsByEntity({
+    required String entityType,
+    required String entityId,
+    int limit = 12,
+  }) async {
+    final result = await _call('getKirariReelsByEntity', {
+      'entityType': entityType,
+      'entityId': entityId,
       'limit': limit,
     });
     return _resolveReels(result['items']);
@@ -1263,6 +1283,12 @@ class UnavailableKirariRepository implements KirariRepository {
   Future<List<KirariReel>> getReelsByAudio(
     String audioId, {
     int limit = 24,
+  }) async => throw _unavailable();
+  @override
+  Future<List<KirariReel>> getReelsByEntity({
+    required String entityType,
+    required String entityId,
+    int limit = 12,
   }) async => throw _unavailable();
   @override
   Future<List<Map<String, dynamic>>> getModerationQueue({
