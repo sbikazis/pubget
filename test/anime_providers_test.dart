@@ -7,6 +7,7 @@ import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_character_provider.dart';
+import 'package:pubget/features/anime/providers/anime_cast_provider.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/models/pubget_user.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
@@ -97,6 +98,22 @@ void main() {
     expect(details.isFavorite, isTrue);
     expect(profiles.lastUpdate?.favoriteAnimeIds, <String>['52991']);
     expect(onboarding.profile?.favoriteAnimeIds, <String>['52991']);
+  });
+
+  test('cast provider converts thrown cast reads into retryable errors', () async {
+    final repository = FakeAnimeRepository()..throwCharacters = true;
+    final provider = AnimeCastProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('52991');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.throwCharacters = false;
+    await provider.retry();
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.characters, isEmpty);
+    expect(provider.failure, isNull);
   });
 
   test('character provider converts thrown detail reads into retryable errors', () async {
