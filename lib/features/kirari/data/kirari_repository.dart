@@ -11,6 +11,13 @@ import 'r2_kirari_source_uploader.dart';
 
 /// Kept in sync with the Worker's public callable allowlist. Guests can read
 /// published Kirari content but never call write or private-read routes.
+/// Public routes that still accept an optional identity. An owner needs the
+/// token on `getKirariReel` to see a restricted reel and appeal it; guests and
+/// all other public reads remain token-free.
+const Set<String> _optionalIdentityKirariReads = <String>{
+  'getKirariReel',
+};
+
 const Set<String> _publicKirariReads = <String>{
   'getKirariFeed',
   'getKirariHashtagFeed',
@@ -46,6 +53,10 @@ class KirariReel {
     this.characterNames = const <String>[],
     this.mentionMetadata = const <Map<String, dynamic>>[],
     this.mediaBackend = '',
+    this.state = '',
+    this.moderationStatus = '',
+    this.moderationReason = '',
+    this.appealEligible = false,
   });
 
   final String id;
@@ -71,6 +82,10 @@ class KirariReel {
   final List<String> characterNames;
   final List<Map<String, dynamic>> mentionMetadata;
   final String mediaBackend;
+  final String state;
+  final String moderationStatus;
+  final String moderationReason;
+  final bool appealEligible;
 
   KirariReel copyWith({
     int? likesCount,
@@ -98,9 +113,13 @@ class KirariReel {
     hashtags: hashtags,
     animeTitles: animeTitles,
     characterNames: characterNames,
-    mentionMetadata: mentionMetadata,
-    mediaBackend: mediaBackend,
-  );
+      mentionMetadata: mentionMetadata,
+      mediaBackend: mediaBackend,
+      state: state,
+      moderationStatus: moderationStatus,
+      moderationReason: moderationReason,
+      appealEligible: appealEligible,
+    );
 
   factory KirariReel.fromMap(Map<dynamic, dynamic> map) {
     return KirariReel(
@@ -155,6 +174,10 @@ class KirariReel {
           .map((item) => Map<String, dynamic>.from(item))
           .toList(),
       mediaBackend: map['mediaBackend'] as String? ?? '',
+      state: map['state'] as String? ?? '',
+      moderationStatus: map['moderationStatus'] as String? ?? '',
+      moderationReason: map['moderationReason'] as String? ?? '',
+      appealEligible: map['appealEligible'] == true,
     );
   }
 }
@@ -515,7 +538,12 @@ abstract interface class KirariRepository {
     String? before,
     int limit = 30,
   });
-  Future<void> addComment(String reelId, String text, {String? parentId});
+  Future<void> addComment(
+    String reelId,
+    String text, {
+    String? parentId,
+    String? stickerKey,
+  });
   Future<void> commentAction(String reelId, String commentId, String kind);
   Future<void> setCreatorMute({required String creatorId, required bool muted});
   Future<List<Map<String, dynamic>>> getModerationQueue({int limit = 50});
@@ -689,9 +717,10 @@ class FirebaseKirariRepository implements KirariRepository {
   ) async {
     final uri = Uri.parse('$_workerUrl/callables/$name');
     final isPublicRead = _publicKirariReads.contains(name);
+    final wantsOptionalIdentity = _optionalIdentityKirariReads.contains(name);
     final headers = await _authHeaders(const <String, String>{
       'Content-Type': 'application/json',
-    }, !isPublicRead);
+    }, !isPublicRead || wantsOptionalIdentity);
     if (!isPublicRead && !headers.containsKey('Authorization')) {
       throw StateError('Sign in before using this Kirari action.');
     }
@@ -829,15 +858,23 @@ class FirebaseKirariRepository implements KirariRepository {
     final variants = map['renditions'];
     final paths = variants is Map ? variants : const <dynamic, dynamic>{};
     final preferred = paths['540'] ?? paths['360'] ?? paths['720'];
+    final state = map['state'] as String? ?? '';
+    final moderationStatus = map['moderationStatus'] as String? ?? '';
+    final publiclyPlayable = state.isEmpty ||
+        (state == 'published' && moderationStatus == 'approved');
     final videoPath = preferred is Map ? preferred['path'] as String? : null;
-    if (videoPath == null || videoPath.isEmpty)
-      throw StateError('This video is not available.');
     final coverPath = map['coverPath'] as String?;
     final mediaBackend = map['mediaBackend'] as String?;
+    // Restricted/removed owner reels are metadata-only. The Worker's signed
+    // media gate intentionally refuses their bytes, so requesting a URL would
+    // produce a dead player; the viewer shows the real state and, for the
+    // owner, an appeal control instead.
+    final playbackUrl = !publiclyPlayable || videoPath == null || videoPath.isEmpty
+        ? '' : await _downloadUrl(videoPath, mediaBackend: mediaBackend);
     return KirariReel.fromMap({
       ...map,
-      'playbackUrl': await _downloadUrl(videoPath, mediaBackend: mediaBackend),
-      'coverUrl': coverPath == null || coverPath.isEmpty
+      'playbackUrl': playbackUrl,
+      'coverUrl': !publiclyPlayable || coverPath == null || coverPath.isEmpty
           ? ''
           : await _downloadUrl(coverPath, mediaBackend: mediaBackend),
     });
@@ -978,9 +1015,11 @@ class FirebaseKirariRepository implements KirariRepository {
     String reelId,
     String text, {
     String? parentId,
+    String? stickerKey,
   }) async {
     final payload = <String, dynamic>{'reelId': reelId, 'text': text};
     if (parentId != null) payload['parentId'] = parentId;
+    if (stickerKey != null) payload['stickerKey'] = stickerKey;
     await _call('addKirariComment', payload);
   }
 
@@ -1305,6 +1344,7 @@ class UnavailableKirariRepository implements KirariRepository {
     String reelId,
     String text, {
     String? parentId,
+    String? stickerKey,
   }) async => throw _unavailable();
   @override
   Future<void> commentAction(

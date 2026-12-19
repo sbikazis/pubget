@@ -6,6 +6,7 @@ const {
   KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings, rankKirari,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
   trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
+  normalizeKirariStickerKey, KIRARI_STICKER_KEYS,
 } = require("../src/kirariDomain");
 
 class TestHttpsError extends Error {
@@ -54,6 +55,14 @@ test("Kirari editor metadata clamps settings and strips control characters from 
   assert.equal(settings.originalAudioVolume, 1);
   assert.equal(settings.addedAudioVolume, 0);
   assert.equal(normalizeEditSettings({ overlayText: "x".repeat(100) }).overlayText.length, 80);
+});
+
+test("Kirari sticker comments accept only the original Pubget sticker catalog", () => {
+  assert.equal(KIRARI_STICKER_KEYS.size, 12);
+  assert.equal(normalizeKirariStickerKey("reactions/heart"), "reactions/heart");
+  assert.equal(normalizeKirariStickerKey(null), null);
+  assert.throws(() => normalizeKirariStickerKey("user/local-file"));
+  assert.throws(() => normalizeKirariStickerKey("reactions/heart\nmalicious"));
 });
 
 test("Kirari ranking is bounded and reacts to relevance and negative feedback", () => {
@@ -1166,6 +1175,57 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
   assert.equal(writes.length, countAfterUnpin, "repeated unpin must not write again");
 });
 
+test("sticker comments are stored server-side with a validated catalog key", async () => {
+  const created = [];
+  const values = new Map([
+    ["kirari/reel-1", { status: "published", moderationStatus: "approved", creatorId: "creator" }],
+  ]);
+  const makeRef = (path) => ({
+    path,
+    id: path.split("/").pop(),
+    async get() {
+      const value = values.get(path);
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    collection(name) { return { doc: (id) => makeRef(`${path}/${name}/${id}`) }; },
+  });
+  const domain = createKirariDomain({
+    db: {
+      collection(name) { return { doc: (id) => makeRef(`${name}/${id}`) }; },
+      async runTransaction(work) {
+        return work({
+          async get(ref) {
+            const value = values.get(ref.path);
+            return { exists: value != null, data: () => value ? { ...value } : undefined };
+          },
+          create(ref, data) { created.push({ path: ref.path, data }); },
+          update() {},
+          set() {},
+        });
+      },
+    },
+    FieldValue: { serverTimestamp: () => "now", increment: (value) => value },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  await assert.rejects(
+    domain.addComment({
+      auth: { uid: "viewer" },
+      data: { reelId: "reel-1", stickerKey: "user/not-approved" },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+  await domain.addComment({
+    auth: { uid: "viewer" },
+    data: { reelId: "reel-1", stickerKey: "reactions/heart" },
+  });
+  const comment = created.find((entry) => entry.path.startsWith("kirari/reel-1/comments/"));
+  assert.ok(comment, "a sticker comment must be created");
+  assert.equal(comment.data.stickerKey, "reactions/heart");
+  assert.equal(comment.data.commentType, "sticker");
+  assert.equal(comment.data.text, "");
+});
+
 test("getComments projects pinned comments first without duplicating them in later pages", async () => {
   const docs = [
     {
@@ -1254,6 +1314,46 @@ test("getComments projects pinned comments first without duplicating them in lat
   assert.ok(!second.items.some((item) => item.id === "old-pinned"));
 });
 
+
+test("owners can read an appealable reel while guests and other users get not-found", async () => {
+  const reel = {
+    status: "published",
+    moderationStatus: "restricted",
+    moderationReason: "rights review",
+    creatorId: "owner",
+    renditions: { "540": { path: "kirari/owner/reel/540.mp4" } },
+  };
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        return {
+          doc: (id) => ({
+            async get() {
+              if (name === "kirari" && id === "reel-1") {
+                return { exists: true, id, data: () => ({ ...reel }) };
+              }
+              return { exists: false, data: () => ({}) };
+            },
+          }),
+        };
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const owner = await domain.getReel({ auth: { uid: "owner" }, data: { reelId: "reel-1" } });
+  assert.equal(owner.state, "restricted");
+  assert.equal(owner.moderationStatus, "restricted");
+  assert.equal(owner.moderationReason, "rights review");
+  assert.equal(owner.appealEligible, true);
+  for (const auth of [undefined, { uid: "stranger" }]) {
+    await assert.rejects(
+      domain.getReel({ auth, data: { reelId: "reel-1" } }),
+      (error) => error.code === "not-found",
+    );
+  }
+});
 
 test("free-plan source fallback publishes an unedited R2 source without waiting for FFmpeg", async () => {
   const sourcePath = "kirari/alice/reel-1/source.mp4";

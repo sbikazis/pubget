@@ -26,6 +26,19 @@ const KIRARI = Object.freeze({
 
 const PINNED_COMMENT_LIMIT = 3;
 
+// Only the original Pubget sticker catalog may be used as a comment. Client
+// keys are untrusted input; arbitrary keys would render as broken stickers.
+// Keep this list in sync with lib/features/groups/data/sticker_catalog.dart.
+const KIRARI_STICKER_KEYS = new Set([
+  "reactions/heart", "reactions/laugh", "reactions/wow", "reactions/sad",
+  "reactions/fire", "gestures/wave", "gestures/thumbsup", "gestures/clap",
+  "gestures/bow", "pubget/torii", "pubget/spark", "pubget/moon",
+]);
+
+const KIRARI_APPEALABLE_MODERATION = new Set([
+  "review_pending", "removed", "restricted",
+]);
+
 // Public reads are allowed without an account. Writes, private reads and
 // personalized feeds always require an authenticated viewer.
 const KIRARI_PUBLIC_READS = new Set([
@@ -105,6 +118,15 @@ function normalizeCatalogMetadata(value, ids, field, labelField) {
     seen.add(item.id);
     return { id: item.id, [labelField]: label };
   });
+}
+
+function normalizeKirariStickerKey(value) {
+  if (value == null) return null;
+  const key = cleanString(value, 64, "stickerKey");
+  if (!KIRARI_STICKER_KEYS.has(key)) {
+    throw new Error("stickerKey is not a supported Pubget sticker.");
+  }
+  return key;
 }
 
 function normalizeMentions(value) {
@@ -991,10 +1013,12 @@ function createKirariDomain({
   async function addComment(request) {
     const uid = auth(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
-    let text;
-    try { text = inputString(request.data?.text, KIRARI.maxComment, "text"); }
-    catch (error) { fail("invalid-argument", error.message); }
-    if (!text) fail("invalid-argument", "A comment cannot be empty.");
+    let text, stickerKey;
+    try {
+      text = inputString(request.data?.text || "", KIRARI.maxComment, "text");
+      stickerKey = normalizeKirariStickerKey(request.data?.stickerKey);
+    } catch (error) { fail("invalid-argument", error.message); }
+    if (!text && !stickerKey) fail("invalid-argument", "A comment cannot be empty.");
     const moderation = moderateEditCopy({ caption: text, animeTag: "" });
     if (moderation.flagged) fail("failed-precondition", moderation.reason || "This comment needs moderation.");
     const parentId = request.data?.parentId
@@ -1017,7 +1041,8 @@ function createKirariDomain({
         }
       }
       tx.create(commentRef, {
-        authorId: uid, text, parentId,
+        authorId: uid, text, parentId, stickerKey,
+        commentType: stickerKey ? "sticker" : "text",
         createdAt: FieldValue.serverTimestamp(),
         likesCount: 0, status: "published",
         creatorComment: uid === reel.data().creatorId,
@@ -1717,14 +1742,30 @@ async function getSavedReels(request) {
     const snap = await reelRef(reelId).get();
     if (!snap.exists) fail("not-found", "Kirari video not found.");
     const reel = snap.data();
-    if (reel.status !== "published" || reel.moderationStatus !== "approved" ||
-        await isBlockedPair(uid, reel.creatorId)) {
+    const isOwner = Boolean(uid && reel.creatorId === uid);
+    const publiclyVisible = reel.status === "published" &&
+      reel.moderationStatus === "approved";
+    // Owners must be able to open the canonical link for their own reel to
+    // read its real state and appeal a moderation decision. Everyone else
+    // only ever sees approved, published content.
+    if (!publiclyVisible && !isOwner) fail("not-found", "Kirari video not found.");
+    if (!isOwner && await isBlockedPair(uid, reel.creatorId)) {
       fail("not-found", "Kirari video not found.");
     }
     const [enriched] = await attachViewerState([
       { id: snap.id, ...reel },
     ], uid);
-    return enriched;
+    return {
+      ...enriched,
+      state: kirariState(reel),
+      moderationStatus: reel.moderationStatus || "approved",
+      moderationReason: typeof reel.moderationReason === "string"
+        ? reel.moderationReason : "",
+      appealEligible: isOwner && (
+        KIRARI_APPEALABLE_MODERATION.has(String(reel.moderationStatus || "")) ||
+        reel.status === "rejected"
+      ),
+    };
   }
 
   async function getReelsByAudio(request) {
@@ -1809,7 +1850,6 @@ async function getSavedReels(request) {
     return { ok: true, muted };
   }
 
-  const APPEALABLE_MODERATION = new Set(["review_pending", "removed", "restricted"]);
   const APPEAL_REOPEN_MS = 7 * 24 * 60 * 60 * 1000;
 
   async function submitKirariAppeal(request) {
@@ -1827,7 +1867,7 @@ async function getSavedReels(request) {
       fail("not-found", "Kirari video not found.");
     }
     const reel = reelSnap.data();
-    if (!APPEALABLE_MODERATION.has(String(reel.moderationStatus || "")) &&
+    if (!KIRARI_APPEALABLE_MODERATION.has(String(reel.moderationStatus || "")) &&
         reel.status !== "rejected") {
       fail("failed-precondition", "This reel is not eligible for an appeal.");
     }
@@ -2234,6 +2274,7 @@ async function getSavedReels(request) {
 module.exports = {
   KIRARI, KIRARI_PUBLIC_READS, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings,
   normalizeEntityIds, normalizeMentions, normalizeCatalogMetadata, rankKirari,
+  normalizeKirariStickerKey, KIRARI_STICKER_KEYS, KIRARI_APPEALABLE_MODERATION,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
   trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
 };

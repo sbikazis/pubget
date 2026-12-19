@@ -9,6 +9,8 @@ import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../groups/data/sticker_catalog.dart';
+import '../../groups/widgets/sticker_picker_sheet.dart';
 
 import '../data/kirari_repository.dart';
 import '../data/kirari_video_cache.dart';
@@ -799,6 +801,29 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
     }
   }
 
+  Future<void> _sendSticker() async {
+    if (_sending) return;
+    final key = await StickerPickerSheet.show(context);
+    // The picker may return a user-created sticker key. Kirari comments use
+    // the original Pubget catalog only; the server enforces the same allowlist.
+    if (key == null || stickerByKey(key) == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      await widget.repository.addComment(
+        widget.reel.id,
+        '',
+        parentId: _replyToId,
+        stickerKey: key,
+      );
+      if (mounted) setState(() { _replyToId = null; _replyToAuthor = null; });
+      await _load();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not send comment. Please retry.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = KirariCopy.of(context);
@@ -842,12 +867,22 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                               final deleted = item['status'] == 'deleted';
                               final commentId = item['id'] as String? ?? '';
                               final authorId = item['authorId'] as String? ?? '';
+                              final stickerKey = item['stickerKey'] as String?;
+                              final sticker = stickerKey == null
+                                  ? null : stickerByKey(stickerKey);
                               return ListTile(
                                 contentPadding: EdgeInsets.only(
                                   left: item['parentId'] == null ? 16 : 36,
                                   right: 16,
                                 ),
-                                title: Text(deleted ? 'Comment removed' : item['text'] as String? ?? ''),
+                                title: deleted
+                                    ? Text(copy.commentRemoved)
+                                    : sticker != null
+                                        ? Semantics(
+                                            label: '${copy.stickerComment}: ${sticker.name}',
+                                            child: StickerMark(stickerKey: sticker.key),
+                                          )
+                                        : Text(item['text'] as String? ?? ''),
                                 subtitle: Wrap(
                                   spacing: 8,
                                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -946,6 +981,11 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                 child: Row(children: [
+                  IconButton(
+                    tooltip: copy.sendSticker,
+                    onPressed: _sending ? null : _sendSticker,
+                    icon: const Icon(Icons.emoji_emotions_outlined),
+                  ),
                   Expanded(child: TextField(
                     controller: _controller,
                     maxLength: 500,

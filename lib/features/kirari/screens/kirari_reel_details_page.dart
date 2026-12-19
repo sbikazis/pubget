@@ -30,6 +30,8 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
   String? _error;
   bool _likeBusy = false;
   bool _saveBusy = false;
+  bool _appealBusy = false;
+  Map<String, dynamic>? _appealStatus;
 
   Future<void> _toggleLike() async {
     final reel = _reel;
@@ -94,11 +96,14 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
   Future<void> _load() async {
     try {
       final reel = await context.read<KirariRepository>().getReel(widget.reelId);
-      final controller = VideoPlayerController.networkUrl(Uri.parse(reel.videoUrl));
-      await controller.initialize();
-      await controller.setLooping(true);
+      VideoPlayerController? controller;
+      if (reel.videoUrl.isNotEmpty) {
+        controller = VideoPlayerController.networkUrl(Uri.parse(reel.videoUrl));
+        await controller.initialize();
+        await controller.setLooping(true);
+      }
       if (!mounted) {
-        await controller.dispose();
+        await controller?.dispose();
         return;
       }
       setState(() {
@@ -107,7 +112,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
         _loading = false;
         _error = null;
       });
-      await controller.play();
+      await controller?.play();
     } catch (error) {
       if (!mounted) return;
       final copy = KirariCopy.of(context);
@@ -117,6 +122,120 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
         _loading = false;
         _error = unavailable ? copy.reelUnavailable : copy.loadError;
       });
+    }
+  }
+
+  Future<void> _loadAppealStatus() async {
+    if (!mounted) return;
+    setState(() => _appealBusy = true);
+    try {
+      final status = await context.read<KirariRepository>().getKirariAppealStatus(widget.reelId);
+      if (mounted) setState(() => _appealStatus = status);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).appealLoadError)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _appealBusy = false);
+    }
+  }
+
+  Future<void> _showAppealDialog() async {
+    final copy = KirariCopy.of(context);
+    final reasonController = TextEditingController();
+    final evidenceController = TextEditingController();
+    await _loadAppealStatus();
+    if (!mounted) return;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final status = _appealStatus;
+        final statusText = status == null
+            ? ''
+            : status['status'] == 'pending'
+                ? copy.appealPending
+                : status['status'] == 'approved' || status['status'] == 'rejected'
+                    ? copy.appealResolved
+                    : copy.appealNone;
+        return AlertDialog(
+          title: Text(copy.appealTitle),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (statusText.isNotEmpty) ...[
+                  Text(statusText),
+                  if (status?['reviewNote'] is String &&
+                      (status!['reviewNote'] as String).isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(status['reviewNote'] as String),
+                    ),
+                  const SizedBox(height: 12),
+                ],
+                TextField(
+                  controller: reasonController,
+                  maxLength: 1000,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: copy.appealReason,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: evidenceController,
+                  maxLength: 500,
+                  decoration: InputDecoration(
+                    labelText: copy.appealEvidence,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(copy.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(copy.appealSubmit),
+            ),
+          ],
+        );
+      },
+    );
+    final reason = reasonController.text.trim();
+    final evidence = evidenceController.text.trim();
+    reasonController.dispose();
+    evidenceController.dispose();
+    if (result != true || !mounted || reason.isEmpty) return;
+    setState(() => _appealBusy = true);
+    try {
+      await context.read<KirariRepository>().submitKirariAppeal(
+        reelId: widget.reelId,
+        reason: reason,
+        evidenceUrl: evidence.isEmpty ? null : evidence,
+      );
+      await _loadAppealStatus();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(copy.appealPending)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(copy.appealSubmitError)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _appealBusy = false);
     }
   }
 
@@ -131,11 +250,22 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
     final copy = KirariCopy.of(context);
     final reel = _reel;
     final controller = _controller;
+    final currentUserId = context.read<AuthProvider>().currentUser?.id ?? '';
+    final isOwner = reel != null && currentUserId.isNotEmpty &&
+        currentUserId == reel.creatorId;
+    final canAppeal = reel?.appealEligible == true;
+    final appealStatus = _appealStatus?['status'] as String?;
     return Scaffold(
       appBar: AppBar(
         title: Text(copy.title),
         leading: AppBackButton.maybeOf(context),
         actions: [
+          if (canAppeal)
+            IconButton(
+              tooltip: copy.appeal,
+              icon: const Icon(Icons.gavel_outlined),
+              onPressed: _appealBusy ? null : _showAppealDialog,
+            ),
           IconButton(
             tooltip: 'Share',
             onPressed: reel == null ? null : () => PubgetLinks.share(
@@ -180,7 +310,11 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                                 ),
                               ),
                             if (controller == null || !controller.value.isPlaying)
-                              const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 58)),
+                              Center(
+                                child: controller == null && reel.videoUrl.isEmpty
+                                    ? const Icon(Icons.block, color: Colors.white, size: 58)
+                                    : const Icon(Icons.play_circle_fill, color: Colors.white, size: 58),
+                              ),
                           ]),
                         ),
                       ),
@@ -210,6 +344,29 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                               ),
                             ]),
                           ),
+                          if (reel.state.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Row(children: [
+                              Icon(
+                                reel.appealEligible
+                                    ? Icons.report_problem_outlined
+                                    : Icons.check_circle_outline,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${copy.reelStateLabel}: ${copy.moderationLabel(reel.state)}',
+                              ),
+                            ]),
+                            if (reel.moderationReason.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  reel.moderationReason,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                          ],
                           if (reel.caption.isNotEmpty) ...[
                             const SizedBox(height: 14),
                             Text(reel.caption, style: Theme.of(context).textTheme.bodyLarge),
@@ -286,6 +443,18 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                                 reel.audioAttribution['attribution'] as String? ?? '',
                               ].where((value) => value.isNotEmpty).join(' · ')),
                               onTap: () => AppNavigation.go(context, PubgetLinks.audioPath(reel.audioId!)),
+                            ),
+                          ],
+                          if (isOwner && appealStatus != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              appealStatus == 'pending'
+                                  ? copy.appealPending
+                                  : appealStatus == 'approved' ||
+                                          appealStatus == 'rejected'
+                                      ? copy.appealResolved
+                                      : copy.appealNone,
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
                           const SizedBox(height: 14),

@@ -31,7 +31,7 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 
 ## Moderation and abuse controls
 
-- Caption and comment text pass the existing text moderation filter.
+- Caption and comment text pass the existing text moderation filter. Sticker comments accept only the 12 keys in the original Pubget sticker catalog (`lib/features/groups/data/sticker_catalog.dart`); user-local sticker keys are rejected so a comment never renders as a broken asset on another device.
 - A creator cannot create more than one active upload session; upload quota is 10 sessions per UTC day and source file size is capped at 500 MB.
 - Upload idempotency keys are format-validated. Canceling an upload releases its active lock, idempotency key and quota slot.
 - Duplicate storage-finalize processing is guarded by a ten-minute processing lease.
@@ -39,7 +39,7 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 - Interactions and counters are server-authoritative. Guests can watch but cannot earn playback credit or write counters; a playback session is bound to the authenticated viewer, heartbeat credit is capped by elapsed server time. A qualified view requires at least three seconds; completion is recorded at 95%.
 - A user can mute creators or mark videos not interested. Blocked creators, muted creators and negative-feedback videos are excluded from For You.
 - Three unique reports queue a reel or comment for review. Admin-only `getKirariModerationQueue` and `reviewKirariContent` support approve/reject decisions. Storage playback is gated on approved publication.
-- An owner whose reel is in review, restricted or removed can submit one active appeal through `submitKirariAppeal` with a bounded reason and optional https evidence URL. `getKirariAppealStatus` is private to the owner; a resolved appeal cannot be reopened for seven days. `resolveKirariAppeal` requires `admin: true`, restores an approved reel to the canonical `published` state and records the review note.
+- An owner whose reel is in review, restricted or removed can submit one active appeal through `submitKirariAppeal` with a bounded reason and optional https evidence URL. `getKirariAppealStatus` is private to the owner; a resolved appeal cannot be reopened for seven days. `resolveKirariAppeal` requires `admin: true`, restores an approved reel to the canonical `published` state and records the review note. The canonical `/reel/:id` page sends optional identity only for its own read: owners see their real state, reason and appeal action, while guests and other users still receive `not-found`. Restricted/removed reels are metadata-only on that page because signed media deliberately refuses them.
 
 **Moderation limitation:** automated moderation is still text-based with a manual admin queue. There is no automated visual/audio classification yet; the appeal path is server-side and does not by itself provide a polished creator UI.
 
