@@ -10,6 +10,7 @@ void main() {
     final repository = _FakeLibraryRepository()
       ..throwOnList = true
       ..throwOnCustomLists = true
+      ..throwOnCustomListDetail = true
       ..throwOnWrite = true;
     final library = AnimeLibraryProvider(repository: repository);
     addTearDown(library.dispose);
@@ -26,6 +27,15 @@ void main() {
     repository.throwOnCustomLists = false;
     await library.load();
     expect(library.customListsState, LoadingState.loaded);
+
+    await library.loadCustomList('list-1');
+    expect(library.customListLoading('list-1'), isFalse);
+    expect(library.customListFailure('list-1'), isNotNull);
+    repository.throwOnCustomListDetail = false;
+    await library.loadCustomList('list-1');
+    expect(library.customListLoading('list-1'), isFalse);
+    expect(library.customListFailure('list-1'), isNull);
+    expect(library.customListDetail('list-1'), isNotNull);
 
     final saved = await library.setStatus(
       animeId: '21',
@@ -91,6 +101,7 @@ void main() {
 final class _FakeLibraryRepository implements AnimeLibraryRepository {
   bool throwOnList = false;
   bool throwOnCustomLists = false;
+  bool throwOnCustomListDetail = false;
   bool throwOnWrite = false;
   final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
   final Set<String> characters = <String>{};
@@ -158,6 +169,24 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
     }
     return Success(
       CharacterFavorite(characterId: characterId, name: name, rating: rating),
+    );
+  }
+
+  @override
+  Future<Result<AnimeCustomListDetail>> getCustomList({
+    required String listId,
+    String? userId,
+  }) async {
+    if (throwOnCustomListDetail) {
+      throw StateError('custom list detail failed');
+    }
+    return Success(
+      AnimeCustomListDetail(
+        list: AnimeCustomList(id: listId, name: 'My list'),
+        items: const <AnimeCustomListItem>[
+          AnimeCustomListItem(animeId: '21', title: 'One Piece'),
+        ],
+      ),
     );
   }
 
