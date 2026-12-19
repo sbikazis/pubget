@@ -80,6 +80,17 @@ void main() {
     expect(updated.path, '/anime/updated');
   });
 
+  test('Kirari catalog reel links bypass the legacy edits resolver', () async {
+    final parser = AppRouteInformationParser();
+    final route = await parser.parseRouteInformation(
+      RouteInformation(uri: Uri.parse('/kirari/reel/reel-42')),
+    );
+    expect(route, isA<ParameterizedRoute>());
+    final reel = route as ParameterizedRoute;
+    expect(reel.path, '/kirari/reel');
+    expect(reel.parameters['reelId'], 'reel-42');
+  });
+
   test('route parser preserves the full cast browser destination', () async {
     final parser = AppRouteInformationParser();
     final route = await parser.parseRouteInformation(
