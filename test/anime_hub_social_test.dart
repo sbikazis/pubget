@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
@@ -5,7 +7,10 @@ import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_list_models.dart';
 import 'package:pubget/features/anime/models/anime_rating_models.dart';
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/repositories/anime_hub_social_repository.dart';
+
+import 'anime_test_support.dart';
 
 void main() {
   test('details, rankings, and profile panel load fixture ratings', () async {
@@ -119,6 +124,40 @@ void main() {
     );
     expect(retried.isSuccess, isTrue);
     expect(social.discussionFailure, isNull);
+  });
+
+  test('recommendations clear on logout and ignore stale account loads', () async {
+    final social = AnimeHubSocialProvider(
+      repository: _FakeHubSocialRepository(),
+    );
+    final animeRepository = FakeAnimeRepository();
+    final recommendations = AnimeRecommendationProvider(
+      social: social,
+      repository: animeRepository,
+      userId: 'alice',
+    );
+    addTearDown(recommendations.dispose);
+    addTearDown(social.dispose);
+
+    await recommendations.load();
+    expect(recommendations.recommendations, isNotEmpty);
+
+    recommendations.bindUser('');
+    expect(recommendations.state, LoadingState.empty);
+    expect(recommendations.recommendations, isEmpty);
+
+    final gate = Completer<void>();
+    animeRepository.gate = gate;
+    recommendations.bindUser('alice');
+    final staleLoad = recommendations.load();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(animeRepository.detailsCalls, greaterThan(0));
+
+    recommendations.bindUser('');
+    gate.complete();
+    await staleLoad;
+    expect(recommendations.state, LoadingState.empty);
+    expect(recommendations.recommendations, isEmpty);
   });
 
   test('unweighted mean of the six default criteria', () {
