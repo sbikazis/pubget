@@ -72,6 +72,31 @@ void main() {
     expect(attempt, 0);
   });
 
+  test('open circuit rejects queued requests without repeating timeouts', () async {
+    final inner = FakeAnimeHttpClient()
+      ..throwError = TimeoutException('provider unreachable')
+      ..alwaysThrow = true;
+    final client = ResilientAnimeHttpClient(
+      inner: inner,
+      minInterval: Duration.zero,
+      maxRetries: 0,
+      circuitCooldown: const Duration(seconds: 20),
+      delay: (_) async {},
+    );
+
+    await expectLater(
+      client.get(Uri.parse('https://example.test/v4/anime')),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect(inner.calls, hasLength(1));
+
+    await expectLater(
+      client.get(Uri.parse('https://example.test/v4/top')),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect(inner.calls, hasLength(1));
+  });
+
   test('interactive requests jump ahead of queued catalog fetches', () async {
     final inner = _HoldHttpClient();
     final client = ResilientAnimeHttpClient(
