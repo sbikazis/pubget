@@ -70,6 +70,7 @@ import '../features/edits/widgets/global_edit_upload_bar.dart';
 import '../features/anime/data/anime_http_client.dart';
 import '../features/anime/models/anime_models.dart';
 import '../features/anime/providers/anime_providers.dart';
+import '../features/anime/providers/anime_hub_runtime_providers.dart';
 import '../features/anime/repositories/anime_repository.dart';
 import '../features/anime/repositories/anilist_anime_repository.dart';
 import '../features/anime/repositories/cached_anime_repository.dart';
@@ -442,14 +443,6 @@ class PubgetApp extends StatelessWidget {
             analytics: context.read<Analytics>(),
           ),
         ),
-        // AnimeHubPage reads this owner for its tab-specific catalogs. Keep it
-        // in the production graph; widget-only harnesses previously masked its absence.
-        provider.ChangeNotifierProvider<AnimeHubCatalogProvider>(
-          create: (context) => AnimeHubCatalogProvider(
-            repository: context.read<AnimeRepository>(),
-            analytics: context.read<Analytics>(),
-          ),
-        ),
         provider.ChangeNotifierProvider<AnimeListProvider>(
           create: (context) => AnimeListProvider(
             repository: context.read<AnimeRepository>(),
@@ -486,26 +479,7 @@ class PubgetApp extends StatelessWidget {
             repository: context.read<AnimeHubSocialRepository>(),
           ),
         ),
-        // The Community destination renders this provider and its personalized
-        // rail must follow the authenticated account without leaking prior data.
-        provider.ChangeNotifierProxyProvider<
-          AuthProvider,
-          AnimeRecommendationProvider
-        >(
-          create: (context) {
-            final recommendations = AnimeRecommendationProvider(
-              social: context.read<AnimeHubSocialProvider>(),
-              repository: context.read<AnimeRepository>(),
-              userId: context.read<AuthProvider>().currentUser?.id ?? '',
-            );
-            unawaited(recommendations.load());
-            return recommendations;
-          },
-          update: (_, auth, recommendations) {
-            recommendations!.bindUser(auth.currentUser?.id ?? '');
-            return recommendations;
-          },
-        ),
+        ...animeHubRuntimeProviders(),
         provider.ChangeNotifierProvider<GameListProvider>(
           create: (context) =>
               GameListProvider(repository: context.read<GameRepository>()),
