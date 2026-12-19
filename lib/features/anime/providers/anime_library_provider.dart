@@ -98,6 +98,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   Future<void> load() async {
     if (_userId == null) {
       _state = LoadingState.empty;
+      _customListsState = LoadingState.empty;
+      _customListsFailure = null;
       _safeNotify();
       return;
     }
