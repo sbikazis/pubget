@@ -4,12 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:pubget/core/analytics/analytics.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/core/theme/app_theme.dart';
 import 'package:pubget/core/widgets/pubget_design_system.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/repositories/anime_repository.dart';
+import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
 import 'package:pubget/features/anime/repositories/provider_chain_anime_repository.dart';
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
@@ -23,6 +28,22 @@ import 'authentication_test_support.dart';
 import 'social_test_support.dart';
 
 void main() {
+  testWidgets('community tab has its production recommendation provider', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeHubPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Recommended for you'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('hub shows loading then trending titles', (tester) async {
     final repository = FakeAnimeRepository()..gate = Completer<void>();
     await tester.pumpWidget(
@@ -303,7 +324,6 @@ Widget _harness({
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
-  final hubCatalogs = AnimeHubCatalogProvider(repository: repository);
   final list = AnimeListProvider(
     repository: repository,
     debounce: Duration.zero,
@@ -325,17 +345,33 @@ Widget _harness({
         value: ValueNotifier(AnimeProviderStatus.primary),
       ),
       ChangeNotifierProvider<AnimeHubProvider>.value(value: hub),
-      ChangeNotifierProvider<AnimeHubCatalogProvider>.value(
-        value: hubCatalogs,
-      ),
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      if (child is AnimeHubPage) ...<SingleChildWidget>[
+        Provider<AnimeRepository>.value(value: repository),
+        Provider<Analytics>.value(value: const _NoopAnalytics()),
+        ChangeNotifierProvider<AnimeHubSocialProvider>(
+          create: (_) => AnimeHubSocialProvider(
+            repository: const UnavailableAnimeHubSocialRepository(
+              'Unavailable in this widget test.',
+            ),
+          ),
+        ),
+        ...animeHubRuntimeProviders(),
+      ],
     ],
     child: MaterialApp(
       theme: theme ?? AppTheme.light,
       home: Directionality(textDirection: textDirection, child: child),
     ),
   );
+}
+
+final class _NoopAnalytics implements Analytics {
+  const _NoopAnalytics();
+
+  @override
+  void logEvent(String name, {Map<String, Object?> parameters = const {}}) {}
 }
