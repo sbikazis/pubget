@@ -239,6 +239,9 @@ class PubgetApp extends StatelessWidget {
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // If Jikan is unreachable, do not make every queued hub
+                    // request pay the full timeout before AniList can answer.
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
