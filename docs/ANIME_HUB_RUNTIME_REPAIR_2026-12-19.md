@@ -1,6 +1,6 @@
 # Anime Hub runtime and connected-systems audit — 2026-12-19
 
-Status: active repair; this report records confirmed findings and the scope of PR #250.
+Status: active repair; this report records confirmed findings and the scope of PR #251.
 Authority: `docs/PUBGET_MASTER_SPEC.md`, Anime Hub axis 16, plus the Anime Hub data-foundation contract. This report does not replace or amend either authority.
 
 ## Scope boundary
@@ -20,23 +20,23 @@ Only Anime Hub and systems it directly consumes are in scope: catalog providers,
 
 `AnimeHubPage` reads `AnimeHubCatalogProvider` to build and page its independent destinations. The production `MultiProvider` registered `AnimeHubProvider` and `AnimeListProvider`, but did not register `AnimeHubCatalogProvider`. Existing widget tests manually inserted the missing provider, so they could pass while the production route failed at runtime.
 
-PR #250 introduces `animeHubRuntimeProviders()` as the shared registration graph for the production app and Anime Hub widget tests. It registers the catalog provider and the community recommendation provider, with the latter following the authenticated user.
+PR #251 introduces `animeHubRuntimeProviders()` as the shared registration graph for the production app and Anime Hub widget tests. It registers the catalog provider and the community recommendation provider, with the latter following the authenticated user.
 
 ### 2. The character route omitted its route-scoped provider
 
-`AnimeCharacterPage` used an optional provider lookup and rendered an empty content state when `AnimeCharacterProvider` was absent. The production route did not register that provider. PR #250 makes the page own a route-scoped `AnimeCharacterProvider`, using the existing Anime repository and social repository; the provider now guards thrown reads, stale route completions, and disposal.
+`AnimeCharacterPage` used an optional provider lookup and rendered an empty content state when `AnimeCharacterProvider` was absent. The production route did not register that provider. PR #251 makes the page own a route-scoped `AnimeCharacterProvider`, using the existing Anime repository and social repository; the provider now guards thrown reads, stale route completions, and disposal.
 
 ### 3. The cast route was generated but not resolved as a subroute
 
-The Anime Hub generated `/anime/cast?animeId=...`, and `AnimeCastPage` plus its route builder existed. The route parser's reserved Anime subroute list omitted `cast`, causing the second path segment to be interpreted as an anime ID. PR #250 adds `cast` to the recognized Anime subroutes and a parser regression test.
+The Anime Hub generated `/anime/cast?animeId=...`, and `AnimeCastPage` plus its route builder existed. The route parser's reserved Anime subroute list omitted `cast`, causing the second path segment to be interpreted as an anime ID. PR #251 adds `cast` to the recognized Anime subroutes and a parser regression test.
 
 ### 4. Jikan outage could serialize long waits across queued catalog requests
 
-The primary Jikan HTTP client had no circuit cooldown in production DI. During reachability failures, queued catalog requests could repeat the same timeout/retry path instead of quickly falling through to AniList. PR #250 configures a 20-second circuit cooldown and adds a focused regression test for queued requests after the circuit opens.
+The primary Jikan HTTP client had no circuit cooldown in production DI. During reachability failures, queued catalog requests could repeat the same timeout/retry path instead of quickly falling through to AniList. PR #251 configures a 20-second circuit cooldown and adds a focused regression test for queued requests after the circuit opens.
 
 ### 5. Anime/character context rails were not querying Kirari
 
-The old details and character pages queried the optional legacy Edits extensions. They did not query the current Kirari collection even though Kirari uploads persist canonical `animeIds` and `characterIds` metadata. PR #250 adds:
+The old details and character pages queried the optional legacy Edits extensions. They did not query the current Kirari collection even though Kirari uploads persist canonical `animeIds` and `characterIds` metadata. PR #251 adds:
 - `getReelsByEntity` to the Kirari domain, with a strict `anime|character` discriminator and bounded catalog ID validation.
 - Worker and Functions callable routing, explicitly allowlisted for public reads.
 - A client repository method used by both Anime Details and Anime Character pages.
@@ -48,7 +48,7 @@ The server query filters to `status=published` and `moderationStatus=approved`, 
 
 ### 6. Related rails could remain loading after thrown repository exceptions
 
-Anime details and character context reads previously assumed repositories always returned typed `Result` values. Unexpected thrown exceptions could bypass cleanup and leave the related-reel or event loading indicator active. PR #250 adds guarded loading/failure/retry handling for Kirari reels, anime-linked groups, anime-linked events, and Fan Works. The Fan Work feed provider now contains thrown reads, prevents stale feed results from overwriting a changed query, and exposes retryable states to the Anime Details and Character rails. The Anime Hub social provider now contains thrown catalog/community reads, and clears prior-account list/rating/custom-list/character data before loading another account. Anime Library, My List metadata hydration, and Cast reads also map unexpected exceptions to recoverable failure states. The Anime recommendation provider clears old-account recommendations on sign-out/account change, ignores stale completions, maps thrown failures, excludes already-rated titles, and bounds per-user detail enrichment to at most 16 recent list/rating entries.
+Anime details and character context reads previously assumed repositories always returned typed `Result` values. Unexpected thrown exceptions could bypass cleanup and leave the related-reel or event loading indicator active. PR #251 adds guarded loading/failure/retry handling for Kirari reels, anime-linked groups, anime-linked events, and Fan Works. The Fan Work feed provider now contains thrown reads, prevents stale feed results from overwriting a changed query, and exposes retryable states to the Anime Details and Character rails. The Anime Hub social provider now contains thrown catalog/community reads, and clears prior-account list/rating/custom-list/character data before loading another account. Anime Library, My List metadata hydration, and Cast reads also map unexpected exceptions to recoverable failure states. The Anime recommendation provider clears old-account recommendations on sign-out/account change, ignores stale completions, maps thrown failures, excludes already-rated titles, and bounds per-user detail enrichment to at most 16 recent list/rating entries.
 
 ## Connected surfaces reviewed
 
@@ -70,4 +70,4 @@ Anime details and character context reads previously assumed repositories always
 
 ## Verification state
 
-PR #250 contains focused regression tests. At the time this report was written, CI had not yet reported a completed result. No APK/device visual acceptance, production Worker deployment, Firebase Functions deployment, or merge is claimed.
+PR #251 contains focused regression tests. At the time this report was written, CI had not yet reported a completed result. No APK/device visual acceptance, production Worker deployment, Firebase Functions deployment, or merge is claimed.
