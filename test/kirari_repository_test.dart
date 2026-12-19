@@ -98,13 +98,13 @@ void main() {
         ),
         httpClient: client,
         workerUrl: 'https://worker.test',
-        idTokenProvider: () async => throw StateError('guest must not request a token'),
+        idTokenProvider: () async => 'test-token',
       );
 
       final tracks = await repository.getAudioLibrary();
       expect(tracks, isEmpty);
       expect(client.lastRequest, isNotNull);
-      expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
+      expect(client.lastRequest!.headers['Authorization'], 'Bearer test-token');
       expect(client.lastRequest!.url.path, '/callables/getKirariAudioLibrary');
     });
 
@@ -179,7 +179,7 @@ void main() {
       expect(reel.coverUrl, isEmpty);
     });
 
-    test('anime-tagged public reads omit credentials and preserve entity filters', () async {
+    test('anime-tagged reads authenticate the viewer and preserve entity filters', () async {
       final client = _RecordingClient('{"items":[]}');
       final repository = FirebaseKirariRepository(
         legacyResolver: LegacyMediaResolver(
