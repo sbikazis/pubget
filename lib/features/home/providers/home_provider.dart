@@ -335,22 +335,27 @@ final class HomeProvider extends ChangeNotifier {
   }
 
   Future<void> _prefetchFeed({bool refresh = false}) async {
-    final result = await _repository.getDiscoveryFeed(limit: _pageSize);
-    if (_disposed) return;
-    result.fold(
-      onSuccess: (feed) {
-        _feed = feed;
-        _analytics?.logEvent(
-          'home_feed_loaded',
-          parameters: {
-            'coldStart': feed.coldStart ? 1 : 0,
-            'sections': feed.sections.length,
-            if (refresh) 'refresh': 1,
-          },
-        );
-      },
-      onFailure: (_) {},
-    );
+    try {
+      final result = await _repository.getDiscoveryFeed(limit: _pageSize);
+      if (_disposed) return;
+      result.fold(
+        onSuccess: (feed) {
+          _feed = feed;
+          _analytics?.logEvent(
+            'home_feed_loaded',
+            parameters: {
+              'coldStart': feed.coldStart ? 1 : 0,
+              'sections': feed.sections.length,
+              if (refresh) 'refresh': 1,
+            },
+          );
+        },
+        onFailure: (_) {},
+      );
+    } on Object catch (_) {
+      // The ranked sections have their own visible state and retry. Feed
+      // prefetch is enrichment and must never surface an unhandled exception.
+    }
     _safeNotify();
   }
 
