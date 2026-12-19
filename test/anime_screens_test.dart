@@ -20,6 +20,7 @@ import 'package:pubget/features/anime/repositories/provider_chain_anime_reposito
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/providers/auth_provider.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
@@ -43,6 +44,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Recommended for you'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('anime details loads its Kirari rail by canonical anime id', (
+    tester,
+  ) async {
+    final kirari = _FakeAnimeKirariRepository();
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        kirari: kirari,
+        child: const AnimeDetailsPage(animeId: '21'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(kirari.entityType, 'anime');
+    expect(kirari.entityId, '21');
+    expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
   });
 
   testWidgets('hub shows loading then trending titles', (tester) async {
@@ -322,6 +341,7 @@ Widget _harness({
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
   FakeProfileRepository? profiles,
+  KirariRepository? kirari,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -350,6 +370,7 @@ Widget _harness({
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      if (kirari != null) Provider<KirariRepository>.value(value: kirari),
       if (child is AnimeHubPage) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
         Provider<Analytics>.value(value: const _NoopAnalytics()),
@@ -375,4 +396,33 @@ final class _NoopAnalytics implements Analytics {
 
   @override
   void logEvent(String name, {Map<String, Object?> parameters = const {}}) {}
+}
+
+final class _FakeAnimeKirariRepository extends Fake
+    implements KirariRepository {
+  String? entityType;
+  String? entityId;
+
+  @override
+  Future<List<KirariReel>> getReelsByEntity({
+    required String entityType,
+    required String entityId,
+    int limit = 12,
+  }) async {
+    this.entityType = entityType;
+    this.entityId = entityId;
+    return const <KirariReel>[
+      KirariReel(
+        id: 'reel-1',
+        creatorId: 'creator-1',
+        caption: 'A Kirari edit for One Piece',
+        videoUrl: 'https://cdn.example/reel.mp4',
+        coverUrl: 'https://cdn.example/cover.jpg',
+        durationSeconds: 15,
+        likesCount: 4,
+        commentsCount: 1,
+        creatorUsername: 'animefan',
+      ),
+    ];
+  }
 }
