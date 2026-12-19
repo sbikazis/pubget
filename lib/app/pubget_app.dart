@@ -77,6 +77,7 @@ import '../features/anime/repositories/firestore_cached_anime_repository.dart';
 import '../features/anime/repositories/jikan_anime_repository.dart';
 import '../features/anime/repositories/provider_chain_anime_repository.dart';
 import '../features/anime/screens/anime_browse_page.dart';
+import '../features/anime/screens/anime_cast_page.dart';
 import '../features/anime/screens/anime_character_page.dart';
 import '../features/anime/screens/anime_details_page.dart';
 import '../features/anime/screens/anime_favorite_characters_page.dart';
@@ -953,6 +954,8 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
         },
         '/anime/details': (parameters) =>
             AnimeDetailsPage(animeId: parameters['animeId'] ?? ''),
+        '/anime/cast': (parameters) =>
+            AnimeCastPage(animeId: parameters['animeId'] ?? ''),
         '/anime/browse': (parameters) {
           final match = AnimeCatalogKind.values.where(
             (kind) => kind.routeValue == parameters['kind'],
