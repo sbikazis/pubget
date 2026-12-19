@@ -180,6 +180,25 @@ void main() {
     );
   });
 
+  test('anime cast and direct Kirari reel routes remain protected', () {
+    for (final path in ['/anime/cast', '/kirari/reel']) {
+      expect(
+        AuthRouteGuard.resolve(
+          path: path,
+          isInitialized: true,
+          authState: LoadingState.loaded,
+          isAuthenticated: false,
+          isEmailVerified: true,
+          isVersionGatePassed: true,
+          onboardingState: LoadingState.loaded,
+          canEnterHome: true,
+        ),
+        '/login',
+        reason: '$path must keep the same auth boundary as its parent surface',
+      );
+    }
+  });
+
   test('unauthenticated event deep links still return to login', () {
     expect(
       AuthRouteGuard.resolve(
