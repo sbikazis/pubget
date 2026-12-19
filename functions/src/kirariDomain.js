@@ -43,7 +43,7 @@ const KIRARI_APPEALABLE_MODERATION = new Set([
 // personalized feeds always require an authenticated viewer.
 const KIRARI_PUBLIC_READS = new Set([
   "getFeed", "getHashtagFeed", "getReel", "getReelsByAudio",
-  "getCreatorReels", "getAudioLibrary", "getComments", "getReelsByEntity",
+  "getCreatorReels", "getAudioLibrary", "getComments",
 ]);
 
 const DIVERSITY_CAPS = Object.freeze({
@@ -1783,7 +1783,7 @@ async function getSavedReels(request) {
   }
 
   async function getReelsByEntity(request) {
-    const uid = optionalAuth(request);
+    const uid = auth(request);
     const entityType = request.data?.entityType;
     if (entityType !== "anime" && entityType !== "character") {
       fail("invalid-argument", "Entity type must be anime or character.");
