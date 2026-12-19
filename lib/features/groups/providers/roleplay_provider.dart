@@ -36,25 +36,43 @@ final class RoleplayProvider extends ChangeNotifier {
   List<RoleplayCharacter> _characters = const <RoleplayCharacter>[];
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
+  String? _groupId;
+  int _generation = 0;
+  bool _disposed = false;
+  final Set<String> _reservingKeys = <String>{};
 
   List<RoleplayCharacter> get characters => _characters;
   LoadingState get state => _state;
   Failure? get failure => _failure;
 
   Future<void> load(String groupId) async {
+    final generation = ++_generation;
+    _groupId = groupId;
+    _characters = const <RoleplayCharacter>[];
+    _failure = null;
     _state = LoadingState.loading;
-    notifyListeners();
+    _notify();
     final context = await _repository.roleplayContext(groupId);
+    if (!_isCurrent(generation, groupId)) return;
     if (context.isSuccess) {
-      await _loadCatalog(context.valueOrNull!);
+      await _loadCatalog(
+        context.valueOrNull!,
+        generation: generation,
+        groupId: groupId,
+      );
     } else {
       _setFailure(context.failureOrNull!);
     }
   }
 
-  Future<void> _loadCatalog(RoleplayGroupContext context) async {
+  Future<void> _loadCatalog(
+    RoleplayGroupContext context, {
+    required int generation,
+    required String groupId,
+  }) async {
     final reserved = context.reservedKeys;
     final catalog = await _roster(context, reserved);
+    if (!_isCurrent(generation, groupId)) return;
     catalog.fold(
       onSuccess: (characters) {
         _characters = characters;
@@ -63,7 +81,7 @@ final class RoleplayProvider extends ChangeNotifier {
       },
       onFailure: _setFailure,
     );
-    notifyListeners();
+    _notify();
   }
 
   /// Reads the roster page by page and drops the characters the group has
@@ -111,31 +129,54 @@ final class RoleplayProvider extends ChangeNotifier {
     String groupId,
     RoleplayCharacter character,
   ) async {
+    if (_groupId != groupId || !_reservingKeys.add(character.key)) {
+      return const FailureResult<void>(
+        ValidationError('This character is already being reserved.'),
+      );
+    }
     _state = LoadingState.refreshing;
-    notifyListeners();
+    _notify();
     final result = await _repository.reserveCharacter(
       groupId: groupId,
       characterKey: character.key,
       character: character,
     );
+    _reservingKeys.remove(character.key);
+    if (_disposed || _groupId != groupId) return result;
     result.fold(
       onSuccess: (_) {
         _characters = _characters
             .where((item) => item.key != character.key)
             .toList(growable: false);
-        _state = LoadingState.loaded;
-        notifyListeners();
+        _state = _characters.isEmpty ? LoadingState.empty : LoadingState.loaded;
+        _failure = null;
+        _notify();
       },
       onFailure: _setFailure,
     );
     return result;
   }
 
+  bool _isCurrent(int generation, String groupId) =>
+      !_disposed && generation == _generation && _groupId == groupId;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _setFailure(Failure failure) {
+    if (_disposed) return;
     _failure = failure;
     _state = failure is NetworkError
         ? LoadingState.offline
         : LoadingState.error;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    super.dispose();
   }
 }
