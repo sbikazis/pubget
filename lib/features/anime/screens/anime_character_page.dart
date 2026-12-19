@@ -113,33 +113,53 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = _characterProvider;
-    final social = maybeAnimeHubSocial(context, listen: false);
-    final copy = AnimeCopy.of(context);
-    final character = provider?.character;
-    return Scaffold(
-      appBar: AppBar(
-        leading: AppBackButton.maybeOf(context),
-        title: Text(character?.name ?? copy.charactersTitle),
-        actions: <Widget>[
-          if (character != null)
-            _CharacterFavoriteAction(
-              characterId: character.id,
-              name: character.name,
-              imageUrl: character.imageUrl,
+    final characterProvider = _characterProvider;
+    if (characterProvider == null) {
+      final copy = AnimeCopy.of(context);
+      return Scaffold(
+        appBar: AppBar(
+          leading: AppBackButton.maybeOf(context),
+          title: Text(copy.charactersTitle),
+        ),
+        body: PubgetErrorState(
+          title: copy.unableToLoad,
+          message: copy.checkConnection,
+        ),
+      );
+    }
+    return ChangeNotifierProvider<AnimeCharacterProvider>.value(
+      value: characterProvider,
+      child: Consumer<AnimeCharacterProvider>(
+        builder: (context, provider, _) {
+          final social = maybeAnimeHubSocial(context, listen: false);
+          final copy = AnimeCopy.of(context);
+          final character = provider.character;
+          return Scaffold(
+            appBar: AppBar(
+              leading: AppBackButton.maybeOf(context),
+              title: Text(character?.name ?? copy.charactersTitle),
+              actions: <Widget>[
+                if (character != null)
+                  _CharacterFavoriteAction(
+                    characterId: character.id,
+                    name: character.name,
+                    imageUrl: character.imageUrl,
+                  ),
+              ],
             ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await _characterProvider?.load(widget.characterId, refresh: true);
-          await social?.loadCharacterDiscussion(
-            widget.characterId,
-            refresh: true,
+            body: RefreshIndicator(
+              onRefresh: () async {
+                await provider.load(widget.characterId, refresh: true);
+                await social?.loadCharacterDiscussion(
+                  widget.characterId,
+                  refresh: true,
+                );
+                await _loadReels();
+              },
+              child: _body(context, copy, provider),
+            ),
           );
-          await _loadReels();
         },
-        child: _body(context, copy, provider),
       ),
     );
   }
