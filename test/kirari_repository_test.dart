@@ -126,7 +126,8 @@ void main() {
       expect(reels, isEmpty);
       expect(client.lastRequest!.url.path, '/callables/getKirariReelsByEntity');
       expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
-      expect(jsonDecode(client.lastRequest!.body as String), {
+      final request = client.lastRequest! as http.Request;
+      expect(jsonDecode(request.body), {
         'entityType': 'anime',
         'entityId': 'jikan:21',
         'limit': 12,
