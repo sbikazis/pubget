@@ -54,6 +54,6 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 
 ## Current branch
 
-Branch: `fix/anime-hub-production-runtime`.
+Branch: `feature/16-anime-hub-runtime-repair`.
 
 The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
