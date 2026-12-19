@@ -59,7 +59,10 @@ abstract final class AnimeLinks {
 
   /// Opens the unified Reel/Kirari viewer for a catalog-linked clip.
   static void openReel(BuildContext context, String reelId) =>
-      AppNavigation.go(context, PubgetLinks.reelPath(reelId));
+      AppNavigation.go(
+        context,
+        '/kirari/reel/${Uri.encodeComponent(reelId)}',
+      );
 
   static String castPath(String animeId) =>
       '/anime/cast?animeId=${Uri.encodeComponent(animeId)}';
