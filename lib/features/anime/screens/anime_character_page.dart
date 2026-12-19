@@ -17,21 +17,40 @@ import '../theme/anime_hub_colors.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
 import '../providers/anime_character_provider.dart';
+import '../repositories/anime_hub_social_repository.dart';
+import '../repositories/anime_repository.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_library_provider.dart';
 import '../widgets/anime_hub_widgets.dart';
 import '../widgets/anime_widgets.dart';
 
-class AnimeCharacterPage extends StatefulWidget {
+class AnimeCharacterPage extends StatelessWidget {
   const AnimeCharacterPage({required this.characterId, super.key});
 
   final String characterId;
 
   @override
-  State<AnimeCharacterPage> createState() => _AnimeCharacterPageState();
+  Widget build(BuildContext context) => ChangeNotifierProvider<AnimeCharacterProvider>(
+    create: (context) => AnimeCharacterProvider(
+      repository: context.read<AnimeRepository>(),
+      social: context.read<AnimeHubSocialRepository>(),
+    ),
+    child: _AnimeCharacterPageContent(characterId: characterId),
+  );
 }
 
-class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
+class _AnimeCharacterPageContent extends StatefulWidget {
+  const _AnimeCharacterPageContent({required this.characterId});
+
+  final String characterId;
+
+  @override
+  State<_AnimeCharacterPageContent> createState() =>
+      _AnimeCharacterPageContentState();
+}
+
+class _AnimeCharacterPageContentState
+    extends State<_AnimeCharacterPageContent> {
   FanWorkFeedProvider? _relatedFanWorks;
   KirariRepository? _kirariRepository;
   List<KirariReel> _relatedReels = const <KirariReel>[];
