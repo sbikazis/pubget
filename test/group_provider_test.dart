@@ -61,6 +61,41 @@ void main() {
     expect(provider.joinedState, LoadingState.empty);
   });
 
+  test('joined stream errors leave loading and expose retryable failure', () async {
+    final repository = _FakeGroupRepository()..streamError = true;
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.openJoined('alice');
+
+    expect(provider.joinedState, LoadingState.error);
+    expect(provider.joinedFailure, isA<UnavailableError>());
+  });
+
+  test('group details fail closed when ban status cannot be checked', () async {
+    final repository = _FakeGroupRepository()..banCheckFailure = true;
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load(groupId: 'g1', userId: 'alice');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.group, isNull);
+    expect(provider.membership, isNull);
+  });
+
+  test('group details fail closed when pending-request status cannot be checked', () async {
+    final repository = _FakeGroupRepository()..pendingCheckFailure = true;
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load(groupId: 'g1', userId: 'alice');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.group, isNull);
+    expect(provider.membership, isNull);
+  });
+
   test('create ignores a second tap while the first call is in flight', () async {
     final repository = _FakeGroupRepository();
     repository.createStarted = Completer<void>();
@@ -217,6 +252,9 @@ final class _FakeGroupRepository implements GroupRepository {
   Completer<void>? createStarted;
   final GroupMember? membershipAfterJoin;
   final bool failMembershipRead;
+  bool streamError = false;
+  bool banCheckFailure = false;
+  bool pendingCheckFailure = false;
   final membershipReads = <String>[];
   final settingsUpdates = <GroupSettingsUpdate>[];
   Group _group = group;
@@ -289,8 +327,9 @@ final class _FakeGroupRepository implements GroupRepository {
       const Success(<Group>[]);
 
   @override
-  Stream<Result<List<Group>>> watchJoinedGroups(String userId) =>
-      Stream.fromFuture(listJoinedGroups(userId));
+  Stream<Result<List<Group>>> watchJoinedGroups(String userId) => streamError
+      ? Stream<Result<List<Group>>>.error(StateError('stream failed'))
+      : Stream.fromFuture(listJoinedGroups(userId));
 
   @override
   Future<Result<void>> updateGroupSettings({
@@ -312,13 +351,17 @@ final class _FakeGroupRepository implements GroupRepository {
   Future<Result<bool>> isBanned({
     required String groupId,
     required String userId,
-  }) async => const Success(false);
+  }) async => banCheckFailure
+      ? const FailureResult<bool>(UnavailableError('ban check unavailable'))
+      : const Success(false);
 
   @override
   Future<Result<bool>> hasPendingRequest({
     required String groupId,
     required String userId,
-  }) async => const Success(false);
+  }) async => pendingCheckFailure
+      ? const FailureResult<bool>(UnavailableError('pending check unavailable'))
+      : const Success(false);
 
   @override
   Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) async =>
