@@ -330,12 +330,9 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
         list.failureOrNull ??
         customs.failureOrNull ??
         characters.failureOrNull;
-    _userState = ratings.failureOrNull != null &&
-            list.failureOrNull != null &&
-            customs.failureOrNull != null &&
-            characters.failureOrNull != null
-        ? _stateFor(_userFailure!)
-        : LoadingState.loaded;
+    _userState = _userFailure == null
+        ? LoadingState.loaded
+        : _stateFor(_userFailure!);
     _safeNotify();
   }
 
