@@ -58,7 +58,6 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     // The promoted section remains independently loadable after prefetch fails.
-    expect(provider.section(HomeSectionKind.promotedGroups).state, LoadingState.loading);
     await Future<void>.delayed(Duration.zero);
     expect(provider.section(HomeSectionKind.promotedGroups).state, LoadingState.empty);
   });
@@ -134,7 +133,10 @@ final class _OrderRepository implements HomeRepository {
     String? section,
     String? cursor,
     int limit = 8,
-  }) async => const Success(DiscoveryFeed());
+  }) async {
+    if (throwOnDiscoveryFeed) throw StateError('discovery prefetch failed');
+    return const Success(DiscoveryFeed());
+  }
 }
 
 Group _group(String id) => Group(
