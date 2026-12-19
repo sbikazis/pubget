@@ -132,6 +132,25 @@ void main() {
     expect(search.hits.where((hit) => hit.type.name == 'user'), isEmpty);
   });
 
+  test('unexpected repository exception clears loading and allows retry', () async {
+    final home = FakeDiscoveryRepository()
+      ..throwOnSearch = StateError('temporary repository failure');
+    final search = SearchProvider(
+      homeRepository: home,
+      debounce: Duration.zero,
+    );
+    addTearDown(search.dispose);
+
+    search.searchChanged('frieren');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(search.state, LoadingState.error);
+
+    home.throwOnSearch = null;
+    await search.retry();
+    expect(search.state, LoadingState.loaded);
+    expect(search.hits, isNotEmpty);
+  });
+
   test('account switch clears previous hits', () async {
     final search = SearchProvider(
       homeRepository: FakeDiscoveryRepository(),
@@ -150,6 +169,7 @@ void main() {
 
 final class FakeDiscoveryRepository implements HomeRepository {
   Failure? failure;
+  Object? throwOnSearch;
   Duration delay = Duration.zero;
   int searchCalls = 0;
   final List<String> queries = <String>[];
@@ -196,6 +216,7 @@ final class FakeDiscoveryRepository implements HomeRepository {
     searchCalls++;
     queries.add(query);
     if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (throwOnSearch != null) throw throwOnSearch!;
     if (failure != null) return FailureResult(failure!);
     if (query == 'nana' && failure == null && searchCalls > 0) {
       return const Success(DiscoverySearchResults());
