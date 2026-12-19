@@ -95,10 +95,15 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
       Future<void>.microtask(() => _loadRelatedReels(editsRepo));
     }
     Future<void>.microtask(() async {
-      await details.load(widget.animeId);
-      await library?.load();
-      await social?.loadAnime(widget.animeId);
-      await library?.loadCustomListMembership(widget.animeId);
+      final tasks = <Future<void>>[details.load(widget.animeId)];
+      if (library != null) {
+        tasks.addAll(<Future<void>>[
+          library.load(),
+          library.loadCustomListMembership(widget.animeId),
+        ]);
+      }
+      if (social != null) tasks.add(social.loadAnime(widget.animeId));
+      await Future.wait(tasks);
     });
   }
 
