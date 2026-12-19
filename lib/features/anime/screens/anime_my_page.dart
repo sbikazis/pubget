@@ -10,6 +10,7 @@ import '../../authentication/providers/auth_provider.dart';
 import '../../authentication/providers/onboarding_provider.dart';
 import '../../social/providers/profile_provider.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
 import '../providers/anime_hub_social_provider.dart';
@@ -67,10 +68,10 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
         ),
         body: TabBarView(
           children: <Widget>[
-            _FavoriteCharactersTab(own: own),
+            _FavoriteCharactersTab(own: own, userId: target),
             _FavoriteAnimeTab(own: own, userId: target),
             _ListsTab(own: own, userId: target),
-            _RatingsTab(),
+            _RatingsTab(userId: target),
           ],
         ),
       ),
@@ -79,9 +80,10 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
 }
 
 class _FavoriteCharactersTab extends StatelessWidget {
-  const _FavoriteCharactersTab({required this.own});
+  const _FavoriteCharactersTab({required this.own, required this.userId});
 
   final bool own;
+  final String? userId;
 
   @override
   Widget build(BuildContext context) {
@@ -89,10 +91,20 @@ class _FavoriteCharactersTab extends StatelessWidget {
     final social = maybeAnimeHubSocial(context);
     final library = maybeAnimeLibrary(context);
     final items = social?.userCharacters ?? const [];
-    if ((social?.userState ?? LoadingState.loading) == LoadingState.loading) {
+    if (social?.userState == LoadingState.loading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
         child: PubgetSkeleton.card(height: 160),
+      );
+    }
+    if (social?.userState == LoadingState.error ||
+        social?.userState == LoadingState.offline) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, social?.userFailure),
+        onRetry: social == null || userId == null
+            ? null
+            : () => social.loadUser(userId!),
       );
     }
     if (items.isEmpty) {
@@ -191,6 +203,23 @@ class _ListsTab extends StatelessWidget {
     final library = maybeAnimeLibrary(context);
     final copy = AnimeCopy.of(context);
     const statuses = AnimeListStatus.tabs;
+    if (!own && social?.userState == LoadingState.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: PubgetSkeleton.card(height: 180),
+      );
+    }
+    if (!own &&
+        (social?.userState == LoadingState.error ||
+            social?.userState == LoadingState.offline)) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, social?.userFailure),
+        onRetry: social == null || userId == null
+            ? null
+            : () => social.loadUser(userId!),
+      );
+    }
     final customLists = own
         ? library?.customLists ?? const <AnimeCustomList>[]
         : social?.userCustomLists ?? const <AnimeCustomList>[];
@@ -228,7 +257,20 @@ class _ListsTab extends StatelessWidget {
         ],
         Text(copy.customLists, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.md),
-        if (customLists.isEmpty)
+        if (own && library?.customListsState == LoadingState.loading)
+          const PubgetSkeleton.card(height: 112)
+        else if (own &&
+            (library?.customListsState == LoadingState.error ||
+                library?.customListsState == LoadingState.offline))
+          PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(
+              copy,
+              library?.customListsFailure,
+            ),
+            onRetry: library?.load,
+          )
+        else if (customLists.isEmpty)
           Text(
             copy.customListsEmpty,
             style: Theme.of(context).textTheme.bodyMedium,
@@ -272,10 +314,31 @@ class _ListsTab extends StatelessWidget {
 }
 
 class _RatingsTab extends StatelessWidget {
+  const _RatingsTab({required this.userId});
+
+  final String? userId;
+
   @override
   Widget build(BuildContext context) {
     final social = maybeAnimeHubSocial(context);
     final items = social?.userRatings ?? const [];
+    final copy = AnimeCopy.of(context);
+    if (social?.userState == LoadingState.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: PubgetSkeleton.card(height: 160),
+      );
+    }
+    if (social?.userState == LoadingState.error ||
+        social?.userState == LoadingState.offline) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, social?.userFailure),
+        onRetry: social == null || userId == null
+            ? null
+            : () => social.loadUser(userId!),
+      );
+    }
     if (items.isEmpty) {
       return PubgetEmptyState(
         title: AnimeCopy.of(context).noRatingsYet,
