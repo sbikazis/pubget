@@ -42,6 +42,21 @@ void main() {
     expect(library.isCharacterFavorite('luffy'), isFalse);
   });
 
+  test('thrown library reads leave an error state and can retry', () async {
+    final repository = _FakeLibraryRepository()..throwOnRead = true;
+    final library = AnimeLibraryProvider(repository: repository);
+    addTearDown(library.dispose);
+
+    library.bindUser('alice');
+    await library.load();
+    expect(library.state, LoadingState.error);
+    expect(library.failure, isNotNull);
+
+    repository.throwOnRead = false;
+    await library.load();
+    expect(library.state, LoadingState.loaded);
+  });
+
   test('unauthenticated library stays empty', () async {
     final library = AnimeLibraryProvider(repository: _FakeLibraryRepository());
     addTearDown(library.dispose);
@@ -54,6 +69,7 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
   final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
   final Set<String> characters = <String>{};
   int writes = 0;
+  bool throwOnRead = false;
 
   @override
   Future<Result<AnimeListPage>> getList({
@@ -61,6 +77,7 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
     String? cursor,
     int limit = 20,
   }) async {
+    if (throwOnRead) throw StateError('library read failed');
     final items = entries.values
         .where((entry) => status == null || entry.status == status)
         .toList(growable: false);
