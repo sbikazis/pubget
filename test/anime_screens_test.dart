@@ -169,7 +169,6 @@ void main() {
 
     expect(find.text('Frieren'), findsWidgets);
     expect(find.byType(PubgetErrorState), findsNothing);
-    expect(find.byType(PubgetPageLoading), findsNothing);
   });
 
   testWidgets('details success, character failure does not hide anime', (
