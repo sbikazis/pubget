@@ -382,6 +382,62 @@ async function authorizePublishedOwnerAsset(
   return false;
 }
 
+type ChatMediaResolveState = "ready" | "deleting" | "missing" | "unavailable";
+
+/**
+ * Chat attachments are registered under the conversation's media subcollection.
+ * Resolve by the immutable originalPath, never by guessing a media ID from the
+ * uploader-controlled R2 filename. Service credentials are required because
+ * chat media metadata is intentionally not client-readable.
+ */
+async function getChatMediaResolveState(
+  env: Env,
+  scopeType: string,
+  scopeId: string,
+  key: string,
+): Promise<ChatMediaResolveState> {
+  try {
+    const token = await getGoogleAccessToken(
+      env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
+      env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
+      ["https://www.googleapis.com/auth/datastore"],
+    );
+    const parent = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${scopeType}/${encodeURIComponent(scopeId)}:runQuery`;
+    const response = await fetch(parent, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "media" }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: "originalPath" },
+              op: "EQUAL",
+              value: { stringValue: key },
+            },
+          },
+          limit: 1,
+        },
+      }),
+    });
+    if (!response.ok) return "unavailable";
+    const rows = await response.json() as Array<{
+      document?: { fields?: Record<string, { stringValue?: string }> };
+    }>;
+    const document = rows.find((row) => row.document)?.document;
+    if (!document) return "missing";
+    const status = document.fields?.status?.stringValue;
+    if (status === "ready") return "ready";
+    if (status === "deleting") return "deleting";
+    return "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
 async function authorizeConversation(
   request: Request,
   projectId: string,
@@ -1606,6 +1662,16 @@ export default {
             object.customMetadata?.scopeId !== scopeId ||
             !await authorizeConversation(request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid)) {
           return json({ error: "Forbidden." }, 403);
+        }
+        const mediaState = await getChatMediaResolveState(env, scopeType, scopeId, key);
+        if (mediaState === "deleting") {
+          return json({ error: "Media is being deleted." }, 410);
+        }
+        if (mediaState === "missing") {
+          return json({ error: "Chat media registration not found." }, 404);
+        }
+        if (mediaState !== "ready") {
+          return json({ error: "Chat media status is unavailable." }, 503);
         }
       } else if (parts[1] !== uid &&
           (object.customMetadata?.uploadedBy !== parts[1] ||
