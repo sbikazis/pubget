@@ -108,6 +108,77 @@ void main() {
       expect(client.lastRequest!.url.path, '/callables/getKirariAudioLibrary');
     });
 
+    test('sticker comments send only the validated catalog key', () async {
+      final client = _RecordingClient('{"ok":true}');
+      final repository = FirebaseKirariRepository(
+        legacyResolver: LegacyMediaResolver(
+          call: (data) async => throw StateError('legacy resolver must not be used'),
+        ),
+        httpClient: client,
+        workerUrl: 'https://worker.test',
+        idTokenProvider: () async => 'token',
+      );
+
+      await repository.addComment(
+        'reel-1',
+        '',
+        parentId: 'parent-1',
+        stickerKey: 'reactions/heart',
+      );
+
+      final request = client.lastRequest!;
+      expect(request.url.path, '/callables/addKirariComment');
+      final bytes = await request.finalize().toList();
+      final body = jsonDecode(utf8.decode(bytes.expand((chunk) => chunk).toList()))
+          as Map<String, dynamic>;
+      expect(body['stickerKey'], 'reactions/heart');
+      expect(body['parentId'], 'parent-1');
+      expect(body['text'], '');
+    });
+
+    test('owner reel mapping retains the moderation state and appeal eligibility', () {
+      final reel = KirariReel.fromMap({
+        'id': 'reel-1',
+        'creatorId': 'creator-1',
+        'state': 'restricted',
+        'moderationStatus': 'restricted',
+        'moderationReason': 'rights review',
+        'appealEligible': true,
+      });
+      expect(reel.state, 'restricted');
+      expect(reel.moderationReason, 'rights review');
+      expect(reel.appealEligible, isTrue);
+      expect(reel.copyWith().appealEligible, isTrue);
+    });
+
+    test('owner reel reads carry optional identity and keep restricted reels metadata-only', () async {
+      final client = _RecordingClient(jsonEncode({
+        'id': 'reel-1',
+        'creatorId': 'owner',
+        'state': 'restricted',
+        'moderationStatus': 'restricted',
+        'moderationReason': 'rights review',
+        'appealEligible': true,
+        'renditions': {'540': {'path': 'kirari/owner/reel-1/540.mp4'}},
+      }));
+      final repository = FirebaseKirariRepository(
+        legacyResolver: LegacyMediaResolver(
+          call: (data) async => throw StateError('legacy resolver must not be used'),
+        ),
+        httpClient: client,
+        workerUrl: 'https://worker.test',
+        idTokenProvider: () async => 'owner-token',
+      );
+
+      final reel = await repository.getReel('reel-1');
+
+      expect(client.lastRequest!.headers['Authorization'], 'Bearer owner-token');
+      expect(reel.state, 'restricted');
+      expect(reel.appealEligible, isTrue);
+      expect(reel.videoUrl, isEmpty);
+      expect(reel.coverUrl, isEmpty);
+    });
+
     test('anime-tagged public reads omit credentials and preserve entity filters', () async {
       final client = _RecordingClient('{"items":[]}');
       final repository = FirebaseKirariRepository(
