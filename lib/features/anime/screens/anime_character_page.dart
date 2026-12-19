@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -14,14 +16,25 @@ import '../../fan_works/providers/fan_work_providers.dart';
 import '../../fan_works/repositories/fan_work_repository.dart';
 import '../../fan_works/widgets/fan_work_widgets.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../theme/anime_hub_colors.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
 import '../providers/anime_character_provider.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_library_provider.dart';
+import '../repositories/anime_repository.dart';
+import '../repositories/anime_hub_social_repository.dart';
 import '../widgets/anime_hub_widgets.dart';
 import '../widgets/anime_widgets.dart';
+
+AnimeHubSocialRepository? _animeSocialRepository(BuildContext context) {
+  try {
+    return context.read<AnimeHubSocialRepository>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
 
 class AnimeCharacterPage extends StatefulWidget {
   const AnimeCharacterPage({required this.characterId, super.key});
@@ -34,16 +47,21 @@ class AnimeCharacterPage extends StatefulWidget {
 
 class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
   FanWorkFeedProvider? _relatedFanWorks;
+  AnimeCharacterProvider? _characterProvider;
   CharacterEditsRepository? _reelsRepository;
   List<Edit> _relatedReels = const <Edit>[];
   bool _loadingReels = false;
+  Failure? _reelsFailure;
 
   @override
   void initState() {
     super.initState();
-    final character = maybeAnimeCharacter(context, listen: false);
     final social = maybeAnimeHubSocial(context, listen: false);
     final library = maybeAnimeLibrary(context, listen: false);
+    _characterProvider = AnimeCharacterProvider(
+      repository: context.read<AnimeRepository>(),
+      social: _animeSocialRepository(context),
+    );
     final fanWorks = _fanWorkRepository(context);
     _reelsRepository = _characterEditsRepository(context);
     if (fanWorks != null) {
@@ -52,60 +70,103 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
       Future<void>.microtask(() => feed.load(characterId: widget.characterId));
     }
     Future<void>.microtask(() async {
-      await character?.load(widget.characterId);
-      await library?.load();
-      await social?.loadCharacterDiscussion(widget.characterId);
+      final tasks = <Future<void>>[];
+      final character = _characterProvider;
+      if (character != null) {
+        tasks.add(character.load(widget.characterId));
+      }
+      if (library != null) tasks.add(library.load());
+      if (social != null) {
+        tasks.add(social.loadCharacterDiscussion(widget.characterId));
+      }
+      await Future.wait(tasks);
     });
     Future<void>.microtask(_loadReels);
   }
 
   Future<void> _loadReels() async {
     final repository = _reelsRepository;
-    if (repository == null) return;
-    setState(() => _loadingReels = true);
-    final result = await repository.getCharacterEdits(widget.characterId);
-    if (!mounted) return;
+    if (repository == null || !mounted) return;
     setState(() {
-      _relatedReels = result.valueOrNull ?? const <Edit>[];
-      _loadingReels = false;
+      _loadingReels = true;
+      _reelsFailure = null;
     });
+    try {
+      final result = await repository.getCharacterEdits(widget.characterId);
+      if (!mounted) return;
+      setState(() {
+        _relatedReels = result.valueOrNull ?? const <Edit>[];
+        _reelsFailure = result.failureOrNull;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _reelsFailure = mapFirebaseFailure(
+          error,
+          message: 'Related character reels could not be loaded.',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingReels = false);
+    }
   }
 
   @override
   void dispose() {
     _relatedFanWorks?.dispose();
+    _characterProvider?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = maybeAnimeCharacter(context);
-    final social = maybeAnimeHubSocial(context, listen: false);
-    final copy = AnimeCopy.of(context);
-    final character = provider?.character;
-    return Scaffold(
-      appBar: AppBar(
-        leading: AppBackButton.maybeOf(context),
-        title: Text(character?.name ?? copy.charactersTitle),
-        actions: <Widget>[
-          if (character != null)
-            _CharacterFavoriteAction(
-              characterId: character.id,
-              name: character.name,
-              imageUrl: character.imageUrl,
+    final characterProvider = _characterProvider;
+    if (characterProvider == null) {
+      final copy = AnimeCopy.of(context);
+      return Scaffold(
+        appBar: AppBar(
+          leading: AppBackButton.maybeOf(context),
+          title: Text(copy.charactersTitle),
+        ),
+        body: PubgetErrorState(
+          title: copy.unableToLoad,
+          message: copy.checkConnection,
+        ),
+      );
+    }
+    return ChangeNotifierProvider<AnimeCharacterProvider>.value(
+      value: characterProvider,
+      child: Consumer<AnimeCharacterProvider>(
+        builder: (context, provider, _) {
+          final social = maybeAnimeHubSocial(context, listen: false);
+          final copy = AnimeCopy.of(context);
+          final character = provider.character;
+          return Scaffold(
+            appBar: AppBar(
+              leading: AppBackButton.maybeOf(context),
+              title: Text(character?.name ?? copy.charactersTitle),
+              actions: <Widget>[
+                if (character != null)
+                  _CharacterFavoriteAction(
+                    characterId: character.id,
+                    name: character.name,
+                    imageUrl: character.imageUrl,
+                  ),
+              ],
             ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await provider?.load(widget.characterId, refresh: true);
-          await social?.loadCharacterDiscussion(
-            widget.characterId,
-            refresh: true,
+            body: RefreshIndicator(
+              onRefresh: () async {
+                await provider.load(widget.characterId, refresh: true);
+                await social?.loadCharacterDiscussion(
+                  widget.characterId,
+                  refresh: true,
+                );
+                await _loadReels();
+              },
+              child: _body(context, copy, provider),
+            ),
           );
-          await _loadReels();
         },
-        child: _body(context, copy, provider),
       ),
     );
   }
@@ -121,6 +182,8 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
         relatedFanWorks: _relatedFanWorks,
         relatedReels: _relatedReels,
         loadingReels: _loadingReels,
+        reelsFailure: _reelsFailure,
+        onRetryReels: _loadReels,
       );
     }
     return PubgetLoadingStateView(
@@ -141,6 +204,8 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
         relatedFanWorks: _relatedFanWorks,
         relatedReels: _relatedReels,
         loadingReels: _loadingReels,
+        reelsFailure: _reelsFailure,
+        onRetryReels: _loadReels,
       ),
     );
   }
@@ -152,12 +217,16 @@ class _CharacterScroll extends StatelessWidget {
     required this.relatedFanWorks,
     required this.relatedReels,
     required this.loadingReels,
+    required this.reelsFailure,
+    required this.onRetryReels,
   });
 
   final AnimeCharacter? character;
   final FanWorkFeedProvider? relatedFanWorks;
   final List<Edit> relatedReels;
   final bool loadingReels;
+  final Failure? reelsFailure;
+  final VoidCallback onRetryReels;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +249,12 @@ class _CharacterScroll extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         _CharacterProfileBody(character: current),
         _CharacterFanWorksSection(feed: relatedFanWorks),
-        _CharacterReelsSection(reels: relatedReels, loading: loadingReels),
+        _CharacterReelsSection(
+          reels: relatedReels,
+          loading: loadingReels,
+          failure: reelsFailure,
+          onRetry: onRetryReels,
+        ),
         _CharacterDiscussionSection(characterId: current.id),
       ],
     );
@@ -587,14 +661,39 @@ class _CharacterFanWorksSection extends StatelessWidget {
 }
 
 class _CharacterReelsSection extends StatelessWidget {
-  const _CharacterReelsSection({required this.reels, required this.loading});
+  const _CharacterReelsSection({
+    required this.reels,
+    required this.loading,
+    required this.failure,
+    required this.onRetry,
+  });
 
   final List<Edit> reels;
   final bool loading;
+  final Failure? failure;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    if (!loading && reels.isEmpty) return const SizedBox.shrink();
+    final copy = AnimeCopy.of(context);
+    if (!loading && failure == null && reels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (failure != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.lg,
+          0,
+        ),
+        child: PubgetErrorState(
+          title: copy.unableToLoad,
+          message: animeFailureMessage(copy, failure),
+          onRetry: onRetry,
+        ),
+      );
+    }
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

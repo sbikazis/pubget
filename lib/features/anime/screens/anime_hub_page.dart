@@ -55,16 +55,16 @@ class _AnimeHubPageState extends State<AnimeHubPage>
     if (!mounted) return;
     final catalogs = context.read<AnimeHubCatalogProvider>();
     // Only the landing destination fetches eagerly; the rest wait for the tab.
-    await catalogs.openLanding();
-    if (!mounted) return;
     final social = maybeAnimeHubSocial(context, listen: false);
+    final tasks = <Future<void>>[catalogs.openLanding()];
     if (social != null) {
-      await Future.wait(<Future<void>>[
+      tasks.addAll(<Future<void>>[
         social.loadTopRated(),
         social.loadMostListed(),
         social.loadPopularCharacters(),
       ]);
     }
+    await Future.wait(tasks);
   }
 
   void _onTabChanged() {

@@ -6,6 +6,7 @@ import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../providers/anime_library_provider.dart';
 import '../widgets/anime_widgets.dart';
@@ -47,6 +48,8 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
     final detail = library.customListDetail(widget.listId);
     final list = detail?.list ?? widget.list;
     final items = detail?.items ?? const <AnimeCustomListItem>[];
+    final failure = library.customListFailure(widget.listId);
+    final copy = AnimeCopy.of(context);
     final title =
         list?.name ?? AnimeCopy.of(context).customList;
     return Scaffold(
@@ -57,11 +60,22 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           if (widget.own && list != null) _EditMenu(list: list),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: detail == null ? LoadingState.loading : LoadingState.loaded,
+      body: failure != null
+          ? PubgetErrorState(
+              title: copy.unableToLoad,
+              message: animeFailureMessage(copy, failure),
+              onRetry: () => library.loadCustomList(
+                widget.listId,
+                userId: widget.userId,
+              ),
+            )
+          : PubgetLoadingStateView(
+        state: detail == null
+            ? LoadingState.loading
+            : LoadingState.loaded,
         empty: PubgetEmptyState(
-          title: AnimeCopy.of(context).emptyCatalog,
-          message: AnimeCopy.of(context).libraryEmptyMessage,
+          title: copy.emptyCatalog,
+          message: copy.libraryEmptyMessage,
           icon: Icons.list,
         ),
         child: ListView.separated(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,7 @@ final class FakeProfileRepository implements ProfileRepository {
   PublicProfile publicProfile;
   Failure? failure;
   ProfileUpdate? lastUpdate;
+  Completer<Result<PubgetUser>>? updateGate;
 
   @override
   Future<Result<PubgetUser>> getOwnProfile(String userId) async =>
@@ -56,6 +58,8 @@ final class FakeProfileRepository implements ProfileRepository {
     ProfileUpdate update,
   ) async {
     lastUpdate = update;
+    final gate = updateGate;
+    if (gate != null) return gate.future;
     ownProfile = ownProfile.copyWith(
       username: update.username,
       displayName: update.displayName,

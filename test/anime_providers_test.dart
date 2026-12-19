@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_character_provider.dart';
+import 'package:pubget/features/anime/providers/anime_cast_provider.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
+import 'package:pubget/features/authentication/models/pubget_user.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
 
 import 'anime_test_support.dart';
@@ -92,6 +98,104 @@ void main() {
     expect(details.isFavorite, isTrue);
     expect(profiles.lastUpdate?.favoriteAnimeIds, <String>['52991']);
     expect(onboarding.profile?.favoriteAnimeIds, <String>['52991']);
+  });
+
+  test('cast provider converts thrown cast reads into retryable errors', () async {
+    final repository = FakeAnimeRepository()..throwCharacters = true;
+    final provider = AnimeCastProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('52991');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.throwCharacters = false;
+    await provider.retry();
+    expect(provider.state, LoadingState.empty);
+    expect(provider.characters, isEmpty);
+    expect(provider.failure, isNull);
+  });
+
+  test('character provider converts thrown detail reads into retryable errors', () async {
+    final repository = FakeAnimeRepository()..throwCharacterDetails = true;
+    final provider = AnimeCharacterProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('10');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.throwCharacterDetails = false;
+    await provider.retry();
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.character?.id, '10');
+    expect(provider.failure, isNull);
+  });
+
+  test('in-flight favorite write cannot leak across account switch', () async {
+    final profiles = FakeProfileRepository();
+    final onboarding = OnboardingProvider(repository: FakeUserRepository());
+    addTearDown(onboarding.dispose);
+    await onboarding.saveProfile(
+      authUser: const AuthUser(id: 'user-1', email: 'one@example.com'),
+      username: 'one',
+      displayName: 'User One',
+      avatarUrl: 'https://example.test/one.jpg',
+      favoriteAnimeIds: const <String>['52991'],
+      isProfileCompleted: true,
+    );
+
+    final details = AnimeDetailsProvider(
+      repository: FakeAnimeRepository(),
+      profiles: profiles,
+    );
+    addTearDown(details.dispose);
+    details.bindFavorites(
+      userId: 'user-1',
+      favoriteIds: const <String>['52991'],
+      onboarding: onboarding,
+    );
+    await details.load('52991');
+
+    final gate = Completer<Result<PubgetUser>>();
+    profiles.updateGate = gate;
+    final pendingWrite = details.toggleFavorite();
+    await Future<void>.delayed(Duration.zero);
+    expect(details.savingFavorite, isTrue);
+
+    onboarding.clearSession();
+    await onboarding.saveProfile(
+      authUser: const AuthUser(id: 'user-2', email: 'two@example.com'),
+      username: 'two',
+      displayName: 'User Two',
+      avatarUrl: 'https://example.test/two.jpg',
+      favoriteAnimeIds: const <String>['21'],
+      isProfileCompleted: true,
+    );
+    details.bindFavorites(
+      userId: 'user-2',
+      favoriteIds: const <String>['21'],
+      onboarding: onboarding,
+    );
+
+    gate.complete(
+      Success<PubgetUser>(
+        profiles.ownProfile.copyWith(
+          favoriteAnimeIds: const <String>[],
+        ),
+      ),
+    );
+    await pendingWrite;
+    details.bindFavorites(
+      userId: 'user-2',
+      favoriteIds: const <String>['21'],
+      onboarding: onboarding,
+    );
+
+    expect(onboarding.profile?.id, 'user-2');
+    expect(onboarding.profile?.favoriteAnimeIds, <String>['21']);
+    expect(details.isFavorite, isFalse);
+    expect(details.savingFavorite, isFalse);
   });
 
   test('offline catalog maps to offline state', () async {

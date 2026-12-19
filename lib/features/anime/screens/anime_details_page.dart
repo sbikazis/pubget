@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/network/network_service.dart';
@@ -23,6 +25,7 @@ import '../../groups/models/group_models.dart';
 import '../../groups/repositories/group_repository.dart';
 import '../../groups/widgets/group_list_card.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
 import '../theme/anime_hub_colors.dart';
@@ -52,8 +55,12 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
   List<Group> _relatedGroups = const <Group>[];
   List<Edit> _relatedReels = const <Edit>[];
   List<PubgetEvent> _relatedEvents = const <PubgetEvent>[];
+  bool _loadingGroups = false;
   bool _loadingReels = false;
   bool _loadingEvents = false;
+  Failure? _groupsFailure;
+  Failure? _reelsFailure;
+  Failure? _eventsFailure;
 
   @override
   void initState() {
@@ -77,48 +84,109 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     }
     final groups = _animeLinkedGroups(context);
     if (groups != null) {
-      Future<void>.microtask(() async {
-        final result = await groups.listGroupsByAnime(widget.animeId);
-        if (!mounted) return;
-        setState(() {
-          _relatedGroups = result.valueOrNull ?? const <Group>[];
-        });
-      });
+      Future<void>.microtask(() => _loadRelatedGroups(groups));
     }
     final eventRepo = _eventRepository(context);
     if (eventRepo != null) {
-      Future<void>.microtask(() async {
-        if (!mounted) return;
-        setState(() => _loadingEvents = true);
-        final result = await eventRepo.getEventsByAnime(
-          animeId: widget.animeId,
-        );
-        if (!mounted) return;
-        setState(() {
-          _relatedEvents = result.valueOrNull ?? const <PubgetEvent>[];
-          _loadingEvents = false;
-        });
-      });
+      Future<void>.microtask(() => _loadRelatedEvents(eventRepo));
     }
     final editsRepo = _animeEditsRepository(context);
     if (editsRepo != null) {
-      Future<void>.microtask(() async {
-        if (!mounted) return;
-        setState(() => _loadingReels = true);
-        final result = await editsRepo.getAnimeEdits(widget.animeId);
-        if (!mounted) return;
-        setState(() {
-          _relatedReels = result.valueOrNull ?? const <Edit>[];
-          _loadingReels = false;
-        });
-      });
+      Future<void>.microtask(() => _loadRelatedReels(editsRepo));
     }
     Future<void>.microtask(() async {
-      await details.load(widget.animeId);
-      await library?.load();
-      await social?.loadAnime(widget.animeId);
-      await library?.loadCustomListMembership(widget.animeId);
+      final tasks = <Future<void>>[details.load(widget.animeId)];
+      if (library != null) {
+        tasks.addAll(<Future<void>>[
+          library.load(),
+          library.loadCustomListMembership(widget.animeId),
+        ]);
+      }
+      if (social != null) tasks.add(social.loadAnime(widget.animeId));
+      await Future.wait(tasks);
     });
+  }
+
+  Future<void> _loadRelatedGroups(
+    AnimeLinkedGroupRepository repository,
+  ) async {
+    if (!mounted) return;
+    setState(() {
+      _loadingGroups = true;
+      _groupsFailure = null;
+    });
+    try {
+      final result = await repository.listGroupsByAnime(widget.animeId);
+      if (!mounted) return;
+      setState(() {
+        _relatedGroups = result.valueOrNull ?? const <Group>[];
+        _groupsFailure = result.failureOrNull;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _groupsFailure = mapFirebaseFailure(
+          error,
+          message: 'Related anime groups could not be loaded.',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingGroups = false);
+    }
+  }
+
+  Future<void> _loadRelatedEvents(EventRepository repository) async {
+    if (!mounted) return;
+    setState(() {
+      _loadingEvents = true;
+      _eventsFailure = null;
+    });
+    try {
+      final result = await repository.getEventsByAnime(
+        animeId: widget.animeId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _relatedEvents = result.valueOrNull ?? const <PubgetEvent>[];
+        _eventsFailure = result.failureOrNull;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _eventsFailure = mapFirebaseFailure(
+          error,
+          message: 'Related anime events could not be loaded.',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingEvents = false);
+    }
+  }
+
+  Future<void> _loadRelatedReels(AnimeEditsRepository repository) async {
+    if (!mounted) return;
+    setState(() {
+      _loadingReels = true;
+      _reelsFailure = null;
+    });
+    try {
+      final result = await repository.getAnimeEdits(widget.animeId);
+      if (!mounted) return;
+      setState(() {
+        _relatedReels = result.valueOrNull ?? const <Edit>[];
+        _reelsFailure = result.failureOrNull;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _reelsFailure = mapFirebaseFailure(
+          error,
+          message: 'Related anime reels could not be loaded.',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingReels = false);
+    }
   }
 
   @override
@@ -198,8 +266,24 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                     relatedGroups: _relatedGroups,
                     relatedReels: _relatedReels,
                     relatedEvents: _relatedEvents,
+                    loadingGroups: _loadingGroups,
                     loadingReels: _loadingReels,
                     loadingEvents: _loadingEvents,
+                    groupsFailure: _groupsFailure,
+                    reelsFailure: _reelsFailure,
+                    eventsFailure: _eventsFailure,
+                    onRetryGroups: () {
+                      final repository = _animeLinkedGroups(context);
+                      if (repository != null) _loadRelatedGroups(repository);
+                    },
+                    onRetryReels: () {
+                      final repository = _animeEditsRepository(context);
+                      if (repository != null) _loadRelatedReels(repository);
+                    },
+                    onRetryEvents: () {
+                      final repository = _eventRepository(context);
+                      if (repository != null) _loadRelatedEvents(repository);
+                    },
                   ),
                   _CharactersTab(details: details),
                   _StatsTab(anime: anime, details: details, social: social),
@@ -283,8 +367,15 @@ class _InfoTab extends StatelessWidget {
     required this.relatedGroups,
     required this.relatedReels,
     required this.relatedEvents,
+    required this.loadingGroups,
     required this.loadingReels,
     required this.loadingEvents,
+    required this.groupsFailure,
+    required this.reelsFailure,
+    required this.eventsFailure,
+    required this.onRetryGroups,
+    required this.onRetryReels,
+    required this.onRetryEvents,
   });
 
   final Anime anime;
@@ -295,8 +386,15 @@ class _InfoTab extends StatelessWidget {
   final List<Group> relatedGroups;
   final List<Edit> relatedReels;
   final List<PubgetEvent> relatedEvents;
+  final bool loadingGroups;
   final bool loadingReels;
   final bool loadingEvents;
+  final Failure? groupsFailure;
+  final Failure? reelsFailure;
+  final Failure? eventsFailure;
+  final VoidCallback onRetryGroups;
+  final VoidCallback onRetryReels;
+  final VoidCallback onRetryEvents;
 
   @override
   Widget build(BuildContext context) {
@@ -450,9 +548,24 @@ class _InfoTab extends StatelessWidget {
         _ReviewsSection(social: social, anime: anime),
         _RelatedWorksSection(anime: anime),
         _RelatedFanWorksSection(feed: relatedFanWorks),
-        _RelatedGroupsSection(groups: relatedGroups),
-        _RelatedReelsSection(reels: relatedReels, loading: loadingReels),
-        _RelatedEventsSection(events: relatedEvents, loading: loadingEvents),
+        _RelatedGroupsSection(
+          groups: relatedGroups,
+          loading: loadingGroups,
+          failure: groupsFailure,
+          onRetry: onRetryGroups,
+        ),
+        _RelatedReelsSection(
+          reels: relatedReels,
+          loading: loadingReels,
+          failure: reelsFailure,
+          onRetry: onRetryReels,
+        ),
+        _RelatedEventsSection(
+          events: relatedEvents,
+          loading: loadingEvents,
+          failure: eventsFailure,
+          onRetry: onRetryEvents,
+        ),
       ],
     );
   }
@@ -898,15 +1011,42 @@ class _CriteriaBars extends StatelessWidget {
 }
 
 class _RelatedReelsSection extends StatelessWidget {
-  const _RelatedReelsSection({required this.reels, required this.loading});
+  const _RelatedReelsSection({
+    required this.reels,
+    required this.loading,
+    required this.failure,
+    required this.onRetry,
+  });
 
   final List<Edit> reels;
   final bool loading;
+  final Failure? failure;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
-    if (!loading && reels.isEmpty) return const SizedBox.shrink();
+    if (!loading && failure == null && reels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (failure != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.lg,
+          0,
+        ),
+        child: KeyedSubtree(
+          key: const Key('anime-related-reels-error'),
+          child: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(copy, failure),
+            onRetry: onRetry,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1024,15 +1164,42 @@ class _ReelCard extends StatelessWidget {
 }
 
 class _RelatedEventsSection extends StatelessWidget {
-  const _RelatedEventsSection({required this.events, required this.loading});
+  const _RelatedEventsSection({
+    required this.events,
+    required this.loading,
+    required this.failure,
+    required this.onRetry,
+  });
 
   final List<PubgetEvent> events;
   final bool loading;
+  final Failure? failure;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
-    if (!loading && events.isEmpty) return const SizedBox.shrink();
+    if (!loading && failure == null && events.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (failure != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.lg,
+          0,
+        ),
+        child: KeyedSubtree(
+          key: const Key('anime-related-events-error'),
+          child: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(copy, failure),
+            onRetry: onRetry,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -2343,13 +2510,53 @@ class _RelatedFanWorksSection extends StatelessWidget {
 }
 
 class _RelatedGroupsSection extends StatelessWidget {
-  const _RelatedGroupsSection({required this.groups});
+  const _RelatedGroupsSection({
+    required this.groups,
+    required this.loading,
+    required this.failure,
+    required this.onRetry,
+  });
 
   final List<Group> groups;
+  final bool loading;
+  final Failure? failure;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    if (groups.isEmpty) return const SizedBox.shrink();
+    final copy = AnimeCopy.of(context);
+    if (!loading && failure == null && groups.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (failure != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.lg,
+          0,
+        ),
+        child: KeyedSubtree(
+          key: const Key('anime-related-groups-error'),
+          child: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(copy, failure),
+            onRetry: onRetry,
+          ),
+        ),
+      );
+    }
+    if (loading && groups.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.lg,
+          0,
+        ),
+        child: PubgetSkeleton.card(height: 112),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
