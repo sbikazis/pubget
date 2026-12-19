@@ -52,6 +52,11 @@ void main() {
       contains('ChangeNotifierProvider<AnimeHubCatalogProvider>'),
     );
     expect(source, contains('repository: context.read<AnimeRepository>()'));
+    expect(source, contains('maxRetries: 0'));
+    expect(
+      source,
+      contains('requestTimeout: const Duration(seconds: 6)'),
+    );
     expect(
       source,
       contains('circuitCooldown: const Duration(seconds: 20)'),
