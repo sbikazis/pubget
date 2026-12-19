@@ -268,6 +268,25 @@ class _ListsTab extends StatelessWidget {
     final library = maybeAnimeLibrary(context);
     final copy = AnimeCopy.of(context);
     const statuses = AnimeListStatus.tabs;
+    if (own &&
+        userId != null &&
+        (library?.state == LoadingState.initial ||
+            library?.state == LoadingState.loading ||
+            library?.state == LoadingState.refreshing)) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: PubgetSkeleton.card(height: 180),
+      );
+    }
+    if (own &&
+        (library?.state == LoadingState.error ||
+            library?.state == LoadingState.offline)) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, library?.failure),
+        onRetry: library?.load,
+      );
+    }
     if (!own && social?.userState == LoadingState.loading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
