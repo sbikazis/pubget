@@ -9,6 +9,7 @@ void main() {
   test('thrown library reads and writes leave retryable states', () async {
     final repository = _FakeLibraryRepository()
       ..throwOnList = true
+      ..throwOnCustomLists = true
       ..throwOnWrite = true;
     final library = AnimeLibraryProvider(repository: repository);
     addTearDown(library.dispose);
@@ -20,6 +21,11 @@ void main() {
     repository.throwOnList = false;
     await library.load();
     expect(library.state, LoadingState.loaded);
+    expect(library.customListsState, LoadingState.error);
+
+    repository.throwOnCustomLists = false;
+    await library.load();
+    expect(library.customListsState, LoadingState.loaded);
 
     final saved = await library.setStatus(
       animeId: '21',
@@ -84,6 +90,7 @@ void main() {
 
 final class _FakeLibraryRepository implements AnimeLibraryRepository {
   bool throwOnList = false;
+  bool throwOnCustomLists = false;
   bool throwOnWrite = false;
   final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
   final Set<String> characters = <String>{};
@@ -155,8 +162,10 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
   }
 
   @override
-  Future<Result<List<AnimeCustomList>>> getCustomLists({String? userId}) async =>
-      const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+  Future<Result<List<AnimeCustomList>>> getCustomLists({String? userId}) async {
+    if (throwOnCustomLists) throw StateError('custom lists failed');
+    return const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
