@@ -8,8 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
-import '../../edits/models/edit_models.dart';
-import '../../edits/repositories/edits_repository.dart';
+import '../../kirari/data/kirari_repository.dart';
 import '../../fan_works/providers/fan_work_providers.dart';
 import '../../fan_works/repositories/fan_work_repository.dart';
 import '../../fan_works/widgets/fan_work_widgets.dart';
@@ -34,9 +33,10 @@ class AnimeCharacterPage extends StatefulWidget {
 
 class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
   FanWorkFeedProvider? _relatedFanWorks;
-  CharacterEditsRepository? _reelsRepository;
-  List<Edit> _relatedReels = const <Edit>[];
+  KirariRepository? _kirariRepository;
+  List<KirariReel> _relatedReels = const <KirariReel>[];
   bool _loadingReels = false;
+  bool _relatedReelsFailed = false;
 
   @override
   void initState() {
@@ -45,7 +45,7 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
     final social = maybeAnimeHubSocial(context, listen: false);
     final library = maybeAnimeLibrary(context, listen: false);
     final fanWorks = _fanWorkRepository(context);
-    _reelsRepository = _characterEditsRepository(context);
+    _kirariRepository = maybeKirariRepository(context, listen: false);
     if (fanWorks != null) {
       final feed = FanWorkFeedProvider(repository: fanWorks);
       _relatedFanWorks = feed;
@@ -60,15 +60,29 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
   }
 
   Future<void> _loadReels() async {
-    final repository = _reelsRepository;
-    if (repository == null) return;
-    setState(() => _loadingReels = true);
-    final result = await repository.getCharacterEdits(widget.characterId);
-    if (!mounted) return;
+    final repository = _kirariRepository;
+    if (repository == null || !mounted) return;
     setState(() {
-      _relatedReels = result.valueOrNull ?? const <Edit>[];
-      _loadingReels = false;
+      _loadingReels = true;
+      _relatedReelsFailed = false;
     });
+    try {
+      final reels = await repository.getReelsByEntity(
+        entityType: 'character',
+        entityId: widget.characterId,
+        limit: 12,
+      );
+      if (!mounted) return;
+      setState(() => _relatedReels = reels);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _relatedReels = const <KirariReel>[];
+        _relatedReelsFailed = true;
+      });
+    } finally {
+      if (mounted) setState(() => _loadingReels = false);
+    }
   }
 
   @override
@@ -121,6 +135,8 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
         relatedFanWorks: _relatedFanWorks,
         relatedReels: _relatedReels,
         loadingReels: _loadingReels,
+        relatedReelsFailed: _relatedReelsFailed,
+        onRetryReels: _loadReels,
       );
     }
     return PubgetLoadingStateView(
@@ -152,12 +168,16 @@ class _CharacterScroll extends StatelessWidget {
     required this.relatedFanWorks,
     required this.relatedReels,
     required this.loadingReels,
+    required this.relatedReelsFailed,
+    required this.onRetryReels,
   });
 
   final AnimeCharacter? character;
   final FanWorkFeedProvider? relatedFanWorks;
-  final List<Edit> relatedReels;
+  final List<KirariReel> relatedReels;
   final bool loadingReels;
+  final bool relatedReelsFailed;
+  final VoidCallback onRetryReels;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +200,12 @@ class _CharacterScroll extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         _CharacterProfileBody(character: current),
         _CharacterFanWorksSection(feed: relatedFanWorks),
-        _CharacterReelsSection(reels: relatedReels, loading: loadingReels),
+        _CharacterReelsSection(
+              reels: relatedReels,
+              loading: loadingReels,
+              failed: relatedReelsFailed,
+              onRetry: onRetryReels,
+            ),
         _CharacterDiscussionSection(characterId: current.id),
       ],
     );
@@ -587,14 +612,21 @@ class _CharacterFanWorksSection extends StatelessWidget {
 }
 
 class _CharacterReelsSection extends StatelessWidget {
-  const _CharacterReelsSection({required this.reels, required this.loading});
+  const _CharacterReelsSection({
+    required this.reels,
+    required this.loading,
+    required this.failed,
+    required this.onRetry,
+  });
 
-  final List<Edit> reels;
+  final List<KirariReel> reels;
   final bool loading;
+  final bool failed;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    if (!loading && reels.isEmpty) return const SizedBox.shrink();
+    if (!loading && reels.isEmpty && !failed) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,77 +636,26 @@ class _CharacterReelsSection extends StatelessWidget {
           style: theme.textTheme.titleLarge,
         ),
         const SizedBox(height: AppSpacing.md),
-        SizedBox(
-          height: 210,
-          child: loading && reels.isEmpty
-              ? const PubgetPageLoading()
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: reels.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final edit = reels[index];
-                    return SizedBox(
-                      width: 150,
-                      child: PubgetCard(
-                        padding: EdgeInsets.zero,
-                        onTap: () => AnimeLinks.openReel(context, edit.id),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Expanded(
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: edit.thumbnailUrl.isEmpty
-                                    ? const ColoredBox(
-                                        color: AppColors.royalDusk,
-                                        child: Icon(Icons.play_circle_outline),
-                                      )
-                                    : AnimePoster(
-                                        images: AnimeImages(
-                                          thumbnailUrl: edit.thumbnailUrl,
-                                        ),
-                                        fit: BoxFit.cover,
-                                        memCacheWidth: 320,
-                                      ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    edit.caption.isEmpty
-                                        ? edit.animeTag
-                                        : edit.caption,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Row(
-                                    children: <Widget>[
-                                      const Icon(Icons.favorite, size: 12),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '${edit.likesCount}',
-                                        style: theme.textTheme.labelSmall,
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
+        if (failed && reels.isEmpty) ...<Widget>[
+          Text(AnimeCopy.of(context).checkConnection),
+          PubgetTextButton(
+            onPressed: onRetry,
+            child: Text(AnimeCopy.of(context).retry),
+          ),
+        ] else if (loading && reels.isEmpty)
+          const PubgetPageLoading()
+        else
+          SizedBox(
+            height: 220,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: reels.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: AppSpacing.sm),
+              itemBuilder: (context, index) =>
+                  AnimeKirariReelCard(reel: reels[index]),
+            ),
+          ),
       ],
     );
   }
@@ -836,16 +817,7 @@ FanWorkRepository? _fanWorkRepository(BuildContext context) {
   }
 }
 
-CharacterEditsRepository? _characterEditsRepository(BuildContext context) {
-  try {
-    final repository = Provider.of<EditsRepository>(context, listen: false);
-    return repository is CharacterEditsRepository
-        ? repository as CharacterEditsRepository
-        : null;
-  } on ProviderNotFoundException {
-    return null;
-  }
-}
+
 
 /// The app bar heart for a character.
 ///
