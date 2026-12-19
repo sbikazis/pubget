@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
+import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_models.dart';
 import '../repositories/anime_repository.dart';
@@ -60,7 +62,17 @@ final class AnimeCastProvider extends ChangeNotifier {
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
-    final result = await _repository.getCharacters(id);
+    Result<List<AnimeCharacter>> result;
+    try {
+      result = await _repository.getCharacters(id);
+    } on Object catch (error) {
+      result = FailureResult<List<AnimeCharacter>>(
+        mapFirebaseFailure(
+          error,
+          message: 'Anime cast could not be loaded.',
+        ),
+      );
+    }
     if (_disposed || _loadedId != id) return;
     result.fold(
       onSuccess: (characters) {
@@ -82,10 +94,10 @@ final class AnimeCastProvider extends ChangeNotifier {
     _safeNotify();
   }
 
-  void retry() {
+  Future<void> retry() {
     final id = _loadedId;
-    if (id == null) return;
-    load(id, refresh: true);
+    if (id == null) return Future<void>.value();
+    return load(id, refresh: true);
   }
 
   void _safeNotify() {
