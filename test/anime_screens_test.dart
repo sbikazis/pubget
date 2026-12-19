@@ -16,8 +16,10 @@ import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
 import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
+import 'package:pubget/features/anime/repositories/anime_hub_social_repository.dart';
 import 'package:pubget/features/anime/repositories/provider_chain_anime_repository.dart';
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
+import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
@@ -61,6 +63,21 @@ void main() {
     expect(kirari.entityType, 'anime');
     expect(kirari.entityId, '21');
     expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
+  });
+
+  testWidgets('character page owns and loads its route-scoped provider', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeCharacterPage(characterId: '10'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Frieren'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('hub shows loading then trending titles', (tester) async {
@@ -370,6 +387,14 @@ Widget _harness({
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
       if (kirari != null) Provider<KirariRepository>.value(value: kirari),
+      if (child is AnimeCharacterPage) ...<SingleChildWidget>[
+        Provider<AnimeRepository>.value(value: repository),
+        Provider<AnimeHubSocialRepository>.value(
+          value: const UnavailableAnimeHubSocialRepository(
+            'Unavailable in this widget test.',
+          ),
+        ),
+      ],
       if (child is AnimeHubPage) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
         Provider<Analytics>.value(value: const _NoopAnalytics()),
