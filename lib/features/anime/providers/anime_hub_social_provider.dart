@@ -156,13 +156,22 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     }
     _saving = true;
     _safeNotify();
-    final result = await _repository.upsertRating(
-      animeId: animeId,
-      criteria: criteria,
-      title: title,
-      imageUrl: imageUrl,
-      comment: comment,
-    );
+    late final Result<AnimeReview> result;
+    try {
+      result = await _repository.upsertRating(
+        animeId: animeId,
+        criteria: criteria,
+        title: title,
+        imageUrl: imageUrl,
+        comment: comment,
+      );
+    } on Object catch (error) {
+      if (_disposed) return FailureResult<void>(mapFirebaseFailure(error));
+      _animeFailure = mapFirebaseFailure(error);
+      _saving = false;
+      _safeNotify();
+      return FailureResult<void>(_animeFailure!);
+    }
     if (_disposed) return _asVoid(result);
     result.fold(
       onSuccess: (review) {
@@ -460,10 +469,21 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   }) async {
     _saving = true;
     _safeNotify();
-    final result = await _repository.postCharacterDiscussion(
-      characterId: characterId,
-      text: text,
-    );
+    late final Result<CharacterDiscussion> result;
+    try {
+      result = await _repository.postCharacterDiscussion(
+        characterId: characterId,
+        text: text,
+      );
+    } on Object catch (error) {
+      final failure = mapFirebaseFailure(error);
+      if (!_disposed) {
+        _discussionFailure = failure;
+        _saving = false;
+        _safeNotify();
+      }
+      return FailureResult<void>(failure);
+    }
     if (_disposed) return _asVoid(result);
     result.fold(
       onSuccess: (post) {
@@ -484,10 +504,20 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String postId,
   }) async {
-    final result = await _repository.deleteCharacterDiscussion(
-      characterId: characterId,
-      postId: postId,
-    );
+    late final Result<void> result;
+    try {
+      result = await _repository.deleteCharacterDiscussion(
+        characterId: characterId,
+        postId: postId,
+      );
+    } on Object catch (error) {
+      final failure = mapFirebaseFailure(error);
+      if (!_disposed) {
+        _discussionFailure = failure;
+        _safeNotify();
+      }
+      return FailureResult<void>(failure);
+    }
     if (_disposed) return _asVoid(result);
     if (result.isSuccess) {
       final current =
