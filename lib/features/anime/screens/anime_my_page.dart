@@ -38,19 +38,23 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
     final onboarding = context.read<OnboardingProvider>();
     final profile = context.read<ProfileProvider>();
     Future<void>.microtask(() async {
-      if (target != null) await social?.loadUser(target);
+      final tasks = <Future<void>>[];
+      if (target != null && social != null) {
+        tasks.add(social.loadUser(target));
+      }
       if (target != null && target == viewerId) {
         if (onboarding.state != LoadingState.loading &&
             (onboarding.profile?.id != target ||
                 onboarding.state != LoadingState.loaded)) {
-          await onboarding.loadProfile(target);
+          tasks.add(onboarding.loadProfile(target).then((_) {}));
         }
-        await library?.load();
+        if (library != null) tasks.add(library.load());
       } else if (target != null &&
           profile.state != LoadingState.loading &&
           profile.publicProfile?.uid != target) {
-        await profile.load(viewerId: viewerId ?? '', profileId: target);
+        tasks.add(profile.load(viewerId: viewerId ?? '', profileId: target));
       }
+      await Future.wait(tasks);
     });
   }
 
