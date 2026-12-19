@@ -6,6 +6,38 @@ import 'package:pubget/features/anime/providers/anime_library_provider.dart';
 import 'package:pubget/features/anime/repositories/anime_library_repository.dart';
 
 void main() {
+  test('thrown library reads and writes leave retryable states', () async {
+    final repository = _FakeLibraryRepository()
+      ..throwOnList = true
+      ..throwOnWrite = true;
+    final library = AnimeLibraryProvider(repository: repository);
+    addTearDown(library.dispose);
+
+    library.bindUser('alice');
+    await Future<void>.delayed(Duration.zero);
+    expect(library.state, LoadingState.error);
+
+    repository.throwOnList = false;
+    await library.load();
+    expect(library.state, LoadingState.loaded);
+
+    final saved = await library.setStatus(
+      animeId: '21',
+      status: AnimeListStatus.watching,
+      title: 'One Piece',
+    );
+    expect(saved.isSuccess, isFalse);
+    expect(library.saving, isFalse);
+
+    repository.throwOnWrite = false;
+    final retried = await library.setStatus(
+      animeId: '21',
+      status: AnimeListStatus.watching,
+      title: 'One Piece',
+    );
+    expect(retried.isSuccess, isTrue);
+  });
+
   test('list status upserts one entry per anime', () async {
     final repository = _FakeLibraryRepository();
     final library = AnimeLibraryProvider(repository: repository);
@@ -51,6 +83,8 @@ void main() {
 }
 
 final class _FakeLibraryRepository implements AnimeLibraryRepository {
+  bool throwOnList = false;
+  bool throwOnWrite = false;
   final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
   final Set<String> characters = <String>{};
   int writes = 0;
@@ -61,6 +95,7 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
     String? cursor,
     int limit = 20,
   }) async {
+    if (throwOnList) throw StateError('anime list failed');
     final items = entries.values
         .where((entry) => status == null || entry.status == status)
         .toList(growable: false);
@@ -75,6 +110,7 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
     int? rating,
     bool? favorite,
   }) async {
+    if (throwOnWrite) throw StateError('anime list write failed');
     writes += 1;
     final entry = AnimeListEntry(
       animeId: animeId,
