@@ -45,6 +45,19 @@ void main() {
     '/store/item': 'itemId',
   };
 
+  test('Anime Hub production DI registers its tab catalog provider', () {
+    final source = File('lib/app/pubget_app.dart').readAsStringSync();
+    expect(
+      source,
+      contains('ChangeNotifierProvider<AnimeHubCatalogProvider>'),
+    );
+    expect(source, contains('repository: context.read<AnimeRepository>()'));
+    expect(
+      source,
+      contains('circuitCooldown: const Duration(seconds: 20)'),
+    );
+  });
+
   test('every production share link resolves to a registered page', () {
     final registered = registeredPaths();
     final links = <String>[
