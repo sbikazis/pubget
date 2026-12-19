@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../groups/models/group_models.dart';
 import '../../social/models/public_profile.dart';
@@ -283,7 +284,12 @@ final class HomeProvider extends ChangeNotifier {
     _rankedState = refresh ? LoadingState.refreshing : LoadingState.loading;
     _safeNotify();
 
-    final result = await _repository.getHomeSections(limit: _pageSize);
+    Result<DiscoveryFeed> result;
+    try {
+      result = await _repository.getHomeSections(limit: _pageSize);
+    } on Object catch (error) {
+      result = FailureResult<DiscoveryFeed>(mapFirebaseFailure(error));
+    }
     _rankedLoading = false;
     if (_disposed) return;
     result.fold(
@@ -309,9 +315,7 @@ final class HomeProvider extends ChangeNotifier {
         for (final entry in targets) {
           final current = section(entry.key);
           _sections[entry.key] = current.copyWith(
-            state: current.hasContent
-                ? LoadingState.offline
-                : LoadingState.error,
+            state: current.hasContent ? LoadingState.offline : LoadingState.error,
             failure: failure,
           );
         }
@@ -369,61 +373,67 @@ final class HomeProvider extends ChangeNotifier {
       'section_impression',
       parameters: {'section': kind.name},
     );
-    if (kind == HomeSectionKind.recommendedPeople) {
-      final result = await _repository.getRecommendedPeople(
-        userId: _userId!,
-        limit: _pageSize,
-        after: loadMore ? current.people.last : null,
-      );
+
+    try {
+      if (kind == HomeSectionKind.recommendedPeople) {
+        final result = await _repository.getRecommendedPeople(
+          userId: _userId!,
+          limit: _pageSize,
+          after: loadMore ? current.people.last : null,
+        );
+        if (_disposed) return;
+        result.fold(
+          onSuccess: (people) {
+            final combined = loadMore
+                ? <PublicProfile>[...current.people, ...people]
+                : people;
+            _sections[kind] = current.copyWith(
+              state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
+              people: combined,
+              hasMore: people.length == _pageSize,
+            );
+          },
+          onFailure: (failure) => _setSectionFailure(kind, current, failure),
+        );
+      } else {
+        final result = switch (kind) {
+          HomeSectionKind.promotedGroups => _repository.getPromotedGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.risingGroups => _repository.getRisingGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.recommendedGroups => _repository.getRecommendedGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.communityActivity => _repository.getCommunityActivity(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          _ => Future.value(const Success(<Group>[])),
+        };
+        final groupResult = await result;
+        if (_disposed) return;
+        groupResult.fold(
+          onSuccess: (groups) {
+            final combined = loadMore
+                ? <Group>[...current.groups, ...groups]
+                : groups;
+            _sections[kind] = current.copyWith(
+              state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
+              groups: combined,
+              hasMore: groups.length == _pageSize,
+            );
+          },
+          onFailure: (failure) => _setSectionFailure(kind, current, failure),
+        );
+      }
+    } on Object catch (error) {
       if (_disposed) return;
-      result.fold(
-        onSuccess: (people) {
-          final combined = loadMore
-              ? <PublicProfile>[...current.people, ...people]
-              : people;
-          _sections[kind] = current.copyWith(
-            state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
-            people: combined,
-            hasMore: people.length == _pageSize,
-          );
-        },
-        onFailure: (failure) => _setSectionFailure(kind, current, failure),
-      );
-    } else {
-      final result = switch (kind) {
-        HomeSectionKind.promotedGroups => _repository.getPromotedGroups(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.risingGroups => _repository.getRisingGroups(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.recommendedGroups => _repository.getRecommendedGroups(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.communityActivity => _repository.getCommunityActivity(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        _ => Future.value(const Success(<Group>[])),
-      };
-      final groupResult = await result;
-      if (_disposed) return;
-      groupResult.fold(
-        onSuccess: (groups) {
-          final combined = loadMore
-              ? <Group>[...current.groups, ...groups]
-              : groups;
-          _sections[kind] = current.copyWith(
-            state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
-            groups: combined,
-            hasMore: groups.length == _pageSize,
-          );
-        },
-        onFailure: (failure) => _setSectionFailure(kind, current, failure),
-      );
+      _setSectionFailure(kind, current, mapFirebaseFailure(error));
     }
     _safeNotify();
   }
