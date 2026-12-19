@@ -438,6 +438,14 @@ class PubgetApp extends StatelessWidget {
             analytics: context.read<Analytics>(),
           ),
         ),
+        // AnimeHubPage reads this owner for its tab-specific catalogs. Keep it
+        // in the production graph; widget-only harnesses previously masked its absence.
+        provider.ChangeNotifierProvider<AnimeHubCatalogProvider>(
+          create: (context) => AnimeHubCatalogProvider(
+            repository: context.read<AnimeRepository>(),
+            analytics: context.read<Analytics>(),
+          ),
+        ),
         provider.ChangeNotifierProvider<AnimeListProvider>(
           create: (context) => AnimeListProvider(
             repository: context.read<AnimeRepository>(),
@@ -473,6 +481,26 @@ class PubgetApp extends StatelessWidget {
           create: (context) => AnimeHubSocialProvider(
             repository: context.read<AnimeHubSocialRepository>(),
           ),
+        ),
+        // The Community destination renders this provider and its personalized
+        // rail must follow the authenticated account without leaking prior data.
+        provider.ChangeNotifierProxyProvider<
+          AuthProvider,
+          AnimeRecommendationProvider
+        >(
+          create: (context) {
+            final recommendations = AnimeRecommendationProvider(
+              social: context.read<AnimeHubSocialProvider>(),
+              repository: context.read<AnimeRepository>(),
+              userId: context.read<AuthProvider>().currentUser?.id ?? '',
+            );
+            unawaited(recommendations.load());
+            return recommendations;
+          },
+          update: (_, auth, recommendations) {
+            recommendations!.bindUser(auth.currentUser?.id ?? '');
+            return recommendations;
+          },
         ),
         provider.ChangeNotifierProvider<GameListProvider>(
           create: (context) =>
