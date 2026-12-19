@@ -32,6 +32,14 @@ void main() {
     expect(social.userState, LoadingState.loaded);
     expect(social.userFailure, isNull);
 
+    repository.throwUserCharacters = true;
+    await social.loadUser('alice');
+    expect(social.userState, LoadingState.error);
+    expect(social.userFailure, isNotNull);
+    repository.throwUserCharacters = false;
+    await social.loadUser('alice');
+    expect(social.userState, LoadingState.loaded);
+
     repository.throwTopRated = true;
     await social.loadTopRated();
     expect(social.topState, LoadingState.error);
@@ -170,6 +178,7 @@ void main() {
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   bool throwAnimeReads = false;
   bool throwUserReads = false;
+  bool throwUserCharacters = false;
   bool throwTopRated = false;
   Result<List<CharacterDiscussion>> discussionListResult =
       const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
@@ -321,7 +330,9 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   Future<Result<List<CharacterFavorite>>> listUserCharacterFavorites(
     String userId,
   ) async {
-    if (throwUserReads) throw StateError('user characters failed');
+    if (throwUserReads || throwUserCharacters) {
+      throw StateError('user characters failed');
+    }
     return const Success(<CharacterFavorite>[
       CharacterFavorite(characterId: 'erwin', name: 'Erwin Smith'),
     ]);
