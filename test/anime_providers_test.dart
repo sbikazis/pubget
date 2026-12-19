@@ -6,6 +6,7 @@ import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_character_provider.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/models/pubget_user.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
@@ -96,6 +97,22 @@ void main() {
     expect(details.isFavorite, isTrue);
     expect(profiles.lastUpdate?.favoriteAnimeIds, <String>['52991']);
     expect(onboarding.profile?.favoriteAnimeIds, <String>['52991']);
+  });
+
+  test('character provider converts thrown detail reads into retryable errors', () async {
+    final repository = FakeAnimeRepository()..throwCharacterDetails = true;
+    final provider = AnimeCharacterProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('10');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.throwCharacterDetails = false;
+    await provider.retry();
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.character?.id, '10');
+    expect(provider.failure, isNull);
   });
 
   test('in-flight favorite write cannot leak across account switch', () async {
