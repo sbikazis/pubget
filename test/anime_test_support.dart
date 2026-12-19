@@ -160,6 +160,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Failure? failure;
   Failure? detailsFailure;
   Failure? charactersFailure;
+  bool throwCharacters = false;
   Failure? characterDetailsFailure;
   bool throwCharacterDetails = false;
   Failure? nextPageFailure;
@@ -304,6 +305,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) async {
     charactersCalls++;
+    if (throwCharacters) throw StateError('anime cast failed');
     if (charactersFailure != null) {
       return FailureResult<List<AnimeCharacter>>(charactersFailure!);
     }
