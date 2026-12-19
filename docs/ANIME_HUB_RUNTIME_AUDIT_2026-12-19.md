@@ -79,6 +79,12 @@ The create/join group anime and character pickers are direct consumers of the an
 
 **Repair:** guard both catalog calls with the repository's typed `catalogFailure` mapper. The existing state machine now receives a normal failure result, exits loading, preserves existing pages on pagination failure, and allows retry. Added tests for initial anime search, character search, and pagination recovery.
 
+### P2 — Independent Anime Hub panels were loaded serially
+
+The Hub, Anime Details, Anime Character, and Anime My pages awaited independent catalog/social/profile/library requests one after another. A slow optional panel could delay the start of unrelated data loads even when the primary screen had enough information to render.
+
+**Repair:** start independent requests concurrently while preserving each provider's own loading/error state. The landing catalog and community panels, anime details and connected sections, character profile/discussion, and profile/library collections no longer wait on one another.
+
 ## Documentation reconciliation
 
 - `ANIME_HUB_REBUILD_CONTRACT.md` remains the authoritative data-layer contract.
@@ -105,4 +111,4 @@ The create/join group anime and character pickers are direct consumers of the an
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, character page provider/route recovery, cast provider recovery, search fallback safety, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, character page provider/route recovery, cast provider recovery, search fallback safety, concurrent page loading, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
