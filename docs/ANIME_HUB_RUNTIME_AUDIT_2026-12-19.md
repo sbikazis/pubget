@@ -25,6 +25,12 @@ The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at
 
 **Repair:** configure both Jikan and AniList clients with a six-second request timeout, zero internal retries (the repository chain owns fallback), and a 20-second circuit cooldown. This bounds the first request to roughly one timeout per provider instead of up to four ten-second attempts per provider, while preserving Jikan-primary/AniList-fallback precedence. No cache or identity semantics change.
 
+### P1 — Anime detail related-content panels could remain loading forever
+
+The Anime Details page loads anime-linked Groups, Events, and Edits/Reels independently. The Event and Reel panels set their loading flags before awaiting repository calls, but did not use `try/finally`; a thrown exception left the spinner active indefinitely. All three integrations also collapsed returned failures into empty lists, hiding the difference between “no related content” and “could not load.”
+
+**Repair:** each related-content request now catches unexpected exceptions, preserves typed repository failures, clears loading in `finally`, and renders a localized retryable error state. Regression coverage injects throwing Group/Event/Edits adapters and verifies all three panels leave loading and expose retry.
+
 ### P1 — View-all cast route was not registered or parsed
 
 The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. The router had no cast case, so the generic `/anime/<segment>` fallback interpreted `cast` as an anime ID and routed to the details page. The app did not import or register `AnimeCastPage`, despite the Phase 3 completion report claiming that route had been added.
@@ -56,4 +62,4 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
