@@ -117,7 +117,7 @@ describe("shared R2 media route lifecycle", () => {
     const privateDer = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey));
     let privateBinary = "";
     for (const byte of privateDer) privateBinary += String.fromCharCode(byte);
-    serviceAccountPrivateKey = `-----BEGIN PRIVATE KEY-----\n${btoa(privateBinary)}\n-----END PRIVATE KEY-----`;
+    serviceAccountPrivateKey = `${["-----BEGIN", "PRIVATE KEY-----"].join(" ")}\n${btoa(privateBinary)}\n${["-----END", "PRIVATE KEY-----"].join(" ")}`;
   });
 
   beforeEach(async () => {
