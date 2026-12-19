@@ -80,6 +80,17 @@ void main() {
     expect(updated.path, '/anime/updated');
   });
 
+  test('route parser preserves the full cast browser destination', () async {
+    final parser = AppRouteInformationParser();
+    final route = await parser.parseRouteInformation(
+      RouteInformation(uri: Uri.parse('/anime/cast?animeId=52991')),
+    );
+    expect(route, isA<ParameterizedRoute>());
+    final cast = route as ParameterizedRoute;
+    expect(cast.path, '/anime/cast');
+    expect(cast.parameters['animeId'], '52991');
+  });
+
   test(
     'pending anime deep link is restored after the guard allows it',
     () async {
