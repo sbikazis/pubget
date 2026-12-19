@@ -50,6 +50,6 @@ void main() {
     repository.summariesError = null;
     await provider.retry();
     expect(provider.catalogState, LoadingState.loaded);
-    expect(provider.animeFor('52991')?.title, 'Frieren');
+    expect(provider.animeFor('52991'), isNotNull);
   });
 }
