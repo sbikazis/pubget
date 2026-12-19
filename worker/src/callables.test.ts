@@ -260,15 +260,23 @@ describe("authenticated callable bridge", () => {
     });
     expect(verifyToken).not.toHaveBeenCalled();
 
-    const tagged = await handler(
+    const taggedGuest = await handler(
       request("/callables/getKirariReelsByEntity", {
         entityType: "anime", entityId: "jikan:21", limit: 8,
       }, ""), env,
     );
+    expect(taggedGuest?.status).toBe(401);
+    expect(getReelsByEntity).not.toHaveBeenCalled();
+
+    const tagged = await handler(
+      request("/callables/getKirariReelsByEntity", {
+        entityType: "anime", entityId: "jikan:21", limit: 8,
+      }, "valid-token"), env,
+    );
     expect(tagged?.status).toBe(200);
     expect(await tagged?.json()).toEqual({ items: [{ id: "reel-1" }] });
     expect(getReelsByEntity).toHaveBeenCalledWith({
-      auth: { uid: "", token: {} },
+      auth: { uid: "alice", token: {} },
       data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
     });
 
