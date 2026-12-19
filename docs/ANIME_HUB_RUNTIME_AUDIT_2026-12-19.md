@@ -25,6 +25,12 @@ The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at
 
 **Repair:** configure both Jikan and AniList clients with a six-second request timeout, zero internal retries (the repository chain owns fallback), and a 20-second circuit cooldown. This bounds the first request to roughly one timeout per provider instead of up to four ten-second attempts per provider, while preserving Jikan-primary/AniList-fallback precedence. No cache or identity semantics change.
 
+### P1 — Profile-backed Anime Hub tabs hid failed reads as empty collections
+
+The Anime My page treated failed favorite-character, list, rating, and custom-list reads as empty data. In particular, the custom-list fetch result was discarded by `AnimeLibraryProvider`, while the page displayed the same empty state for both “no items” and “could not load”.
+
+**Repair:** track custom-list loading/failure independently from the main watchlist; treat partial user-panel failures as an error state; load the matching own/public profile when the Anime My page opens; and render localized retryable states for profile favorites, favorite characters, custom lists, and ratings. The provider still preserves successfully returned data internally and the UI can retry the relevant read.
+
 ### P1 — Anime favorites could leak across an account switch
 
 `AnimeDetailsProvider` is app-scoped and owns the optimistic favorite state while writing through `ProfileRepository` into `OnboardingProvider`. Before this repair, it did not bind favorite IDs to the profile ID, and an in-flight update from the previous account could complete after an account switch and apply the old result to the newly bound onboarding profile.
@@ -75,4 +81,4 @@ The create/join group anime and character pickers are direct consumers of the an
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
