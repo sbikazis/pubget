@@ -70,9 +70,16 @@ class _AnimeCharacterPageState extends State<AnimeCharacterPage> {
       Future<void>.microtask(() => feed.load(characterId: widget.characterId));
     }
     Future<void>.microtask(() async {
-      await _characterProvider?.load(widget.characterId);
-      await library?.load();
-      await social?.loadCharacterDiscussion(widget.characterId);
+      final tasks = <Future<void>>[];
+      final character = _characterProvider;
+      if (character != null) {
+        tasks.add(character.load(widget.characterId));
+      }
+      if (library != null) tasks.add(library.load());
+      if (social != null) {
+        tasks.add(social.loadCharacterDiscussion(widget.characterId));
+      }
+      await Future.wait(tasks);
     });
     Future<void>.microtask(_loadReels);
   }
