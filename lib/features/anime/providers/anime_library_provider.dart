@@ -31,6 +31,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       <String, List<CustomListMembership>>{};
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
+  LoadingState _customListsState = LoadingState.initial;
+  Failure? _customListsFailure;
   bool _saving = false;
   bool _disposed = false;
   String? _userId;
@@ -38,6 +40,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
 
   LoadingState get state => _state;
   Failure? get failure => _failure;
+  LoadingState get customListsState => _customListsState;
+  Failure? get customListsFailure => _customListsFailure;
   bool get saving => _saving;
   List<AnimeListEntry> get entries => List<AnimeListEntry>.unmodifiable(
     _entries.values.toList(growable: false),
@@ -81,6 +85,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _membershipsByAnime.clear();
     _state = LoadingState.initial;
     _failure = null;
+    _customListsState = LoadingState.initial;
+    _customListsFailure = null;
     _loadGeneration += 1;
     if (userId != null) {
       unawaited(load());
@@ -98,6 +104,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     final generation = ++_loadGeneration;
     _state = _entries.isEmpty ? LoadingState.loading : LoadingState.refreshing;
     _failure = null;
+    _customListsState = LoadingState.loading;
+    _customListsFailure = null;
     _safeNotify();
     final listsFuture = _safe(() => _repository.getList(limit: 50));
     final charactersFuture = _safe(() => _repository.getCharacterFavorites());
@@ -133,8 +141,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
         _customListsById
           ..clear()
           ..addEntries(items.map((item) => MapEntry(item.id, item)));
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
       },
-      onFailure: (_) {},
+      onFailure: (failure) {
+        _customListsFailure = failure;
+        _customListsState = _stateFor(failure);
+      },
     );
     _safeNotify();
   }
@@ -325,9 +338,15 @@ final class AnimeLibraryProvider extends ChangeNotifier {
             }
           }
         }
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
         _analytics?.logEvent('custom_list_created');
       },
-      onFailure: (failure) => _failure = failure,
+      onFailure: (failure) {
+        _customListsFailure = failure;
+        _customListsState = _stateFor(failure);
+        _failure = failure;
+      },
     );
     _saving = false;
     _safeNotify();
@@ -360,9 +379,14 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     );
     if (_disposed) return _asVoid(result);
     result.fold(
-      onSuccess: (_) {},
+      onSuccess: (_) {
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
+      },
       onFailure: (failure) {
         if (previous != null) _customListsById[listId] = previous;
+        _customListsFailure = failure;
+        _customListsState = _stateFor(failure);
         _failure = failure;
       },
     );
@@ -381,10 +405,14 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     if (_disposed) return _asVoid(result);
     result.fold(
       onSuccess: (_) {
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
         _analytics?.logEvent('custom_list_deleted');
       },
       onFailure: (failure) {
         if (previous != null) _customListsById[listId] = previous;
+        _customListsFailure = failure;
+        _customListsState = _stateFor(failure);
         _failure = failure;
       },
     );
