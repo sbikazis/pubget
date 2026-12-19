@@ -23,7 +23,7 @@ Unrelated Home, general Groups, Chat, Roleplay, Events, and other product domain
 
 `AnimeCharacterPage` looked up `AnimeCharacterProvider` with an optional provider lookup. The production dependency tree did not register that provider, and the page did not create it locally. The null-provider fallback returned `SizedBox.expand()`, which is an entirely blank page for every character route.
 
-**Repair:** create a page-scoped `AnimeCharacterProvider` from the registered `AnimeRepository` and optional social repository, load the requested character, and dispose the provider with the page. Added a widget regression test that opens the character route and verifies actual character content is rendered rather than a blank/loading surface.
+**Repair:** create a page-scoped `AnimeCharacterProvider` from the registered `AnimeRepository` and optional social repository, subscribe the page to its notifications, load the requested character, and dispose the provider with the page. The provider also converts unexpected detail-load exceptions into typed error state. Added widget and provider regression tests that verify character content renders and thrown reads recover on retry.
 
 ### P1 — Jikan outage could stall queued catalog requests
 
