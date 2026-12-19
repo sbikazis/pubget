@@ -23,7 +23,7 @@ Unrelated Home, general Groups, Chat, Roleplay, Events, and other product domain
 
 The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at its zero default. A failed host could make queued catalog requests repeatedly wait through the connection timeout before the provider chain reached AniList.
 
-**Repair:** configure a 20-second primary-provider circuit cooldown. Jikan remains primary; AniList remains fallback. No cache or identity semantics change.
+**Repair:** configure both Jikan and AniList clients with a six-second request timeout, zero internal retries (the repository chain owns fallback), and a 20-second circuit cooldown. This bounds the first request to roughly one timeout per provider instead of up to four ten-second attempts per provider, while preserving Jikan-primary/AniList-fallback precedence. No cache or identity semantics change.
 
 ### P1 — View-all cast route was not registered or parsed
 
@@ -56,4 +56,4 @@ The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. T
 
 Branch: `fix/anime-hub-production-runtime`.
 
-The branch contains only Anime Hub production wiring, provider resilience, cast-route registration/parsing, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
