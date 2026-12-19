@@ -52,6 +52,13 @@ Repair in this branch: map thrown repository exceptions through the shared Fireb
 - Repair: fail closed if either check fails; do not publish the group or membership state until required authorization reads succeed.
 - Regression tests cover both failure paths.
 
+### P1 — Roleplay character loads could overwrite a newer group
+
+- `RoleplayProvider` is app-scoped and reused when navigating between groups. Its previous `load(groupId)` had no generation or group guard; a slower response for the previous group could overwrite the roster for the group currently open.
+- Repeated reserve taps for the same character were not guarded at the provider boundary.
+- Repair: bind each load to a group ID and generation, ignore stale completions, clear the old roster while switching groups, guard duplicate in-flight reservations, and avoid notifying after disposal.
+- The catalog remains server-authoritative; this change does not alter character eligibility or reservation rules.
+
 ## Important findings not yet closed
 
 1. Firestore list-query/rules compatibility findings in the 2026-09-28 validation remain historical leads, not presumed current truth. Re-check each collection against the current rules and actual query constraints before changing security rules. Do not weaken rules to make a screen appear to work.
