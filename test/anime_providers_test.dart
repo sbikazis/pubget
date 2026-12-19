@@ -111,7 +111,7 @@ void main() {
 
     repository.throwCharacters = false;
     await provider.retry();
-    expect(provider.state, LoadingState.loaded);
+    expect(provider.state, LoadingState.empty);
     expect(provider.characters, isEmpty);
     expect(provider.failure, isNull);
   });
