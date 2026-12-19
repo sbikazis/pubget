@@ -442,6 +442,7 @@ AppRoute _routeFromUri(Uri uri) {
       );
     }
     if (second == 'browse' ||
+        second == 'cast' ||
         second == 'genre' ||
         second == 'studio' ||
         second == 'season' ||
