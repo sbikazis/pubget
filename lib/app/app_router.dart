@@ -416,6 +416,13 @@ AppRoute _routeFromUri(Uri uri) {
       return ParameterizedRoute(path: '/anime', parameters: query);
     }
     final second = segments[1];
+    if (second == 'cast') {
+      return entity(
+        path: '/anime/cast',
+        key: 'animeId',
+        id: query['animeId'] ?? '',
+      );
+    }
     if (second == 'character') {
       return segments.length >= 3
           ? entity(
@@ -528,6 +535,7 @@ const _requiredEntityKeys = <String, String>{
   '/work': 'workId',
   '/group': 'groupId',
   '/anime/details': 'animeId',
+  '/anime/cast': 'animeId',
   '/anime/character': 'characterId',
   '/store/item': 'itemId',
 };
