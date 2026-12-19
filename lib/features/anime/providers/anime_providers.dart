@@ -750,7 +750,6 @@ final class AnimeDetailsProvider extends ChangeNotifier {
     if (_userId != userId || _favoriteProfileId != profileId) {
       _favoriteBindingGeneration += 1;
       _favoriteIds = const <String>[];
-      _failure = null;
     }
     _userId = userId;
     _favoriteProfileId = profileId;
