@@ -161,6 +161,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Failure? detailsFailure;
   Failure? charactersFailure;
   Failure? characterDetailsFailure;
+  Object? characterDetailsError;
   Failure? nextPageFailure;
   bool filterSearchByQuery;
   Completer<void>? gate;
@@ -313,6 +314,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Future<Result<AnimeCharacter>> getCharacterDetails(String characterId) async {
     characterDetailsCalls++;
     if (characterDetailsGate != null) await characterDetailsGate!.future;
+    if (characterDetailsError != null) throw characterDetailsError!;
     if (characterDetailsFailure != null) {
       return FailureResult<AnimeCharacter>(characterDetailsFailure!);
     }
