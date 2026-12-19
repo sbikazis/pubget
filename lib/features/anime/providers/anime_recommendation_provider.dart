@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
@@ -71,8 +72,10 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       final userRatings = _social.userRatings;
 
       // Fetch full anime details for user's list entries to extract genres
-      final listAnimeIds = userLists.map((e) => e.animeId).toSet();
-      final ratingAnimeIds = userRatings.map((e) => e.animeId).toSet();
+      // Keep personalization bounded: large libraries must not turn the
+      // Community tab into dozens of serial Jikan requests.
+      final listAnimeIds = userLists.take(8).map((e) => e.animeId).toSet();
+      final ratingAnimeIds = userRatings.take(8).map((e) => e.animeId).toSet();
       final allUserAnimeIds = <String>{...listAnimeIds, ...ratingAnimeIds};
 
       final animeDetails = await _fetchAnimeDetails(
@@ -92,12 +95,27 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       if (!_isCurrent(generation, userId)) return;
       final candidates = candidateResult.fold(
         onSuccess: (page) => page.items,
-        onFailure: (_) => <Anime>[],
+        onFailure: (failure) {
+          _failure = failure;
+          _state = failure is NetworkError
+              ? LoadingState.offline
+              : LoadingState.error;
+          return <Anime>[];
+        },
       );
+      if (_failure != null) {
+        _recommendations = const <AnimeRecommendation>[];
+        _safeNotify();
+        return;
+      }
 
+      final ratedAnimeIds = userRatings.map((rating) => rating.animeId).toSet();
       final scored = <AnimeRecommendation>[];
       for (final anime in candidates) {
-        if (userLists.any((e) => e.animeId == anime.id)) continue;
+        if (userLists.any((e) => e.animeId == anime.id) ||
+            ratedAnimeIds.contains(anime.id)) {
+          continue;
+        }
 
         final score = _scoreAnime(
           anime,
@@ -115,7 +133,7 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       _state = LoadingState.loaded;
     } on Object catch (error) {
       if (!_isCurrent(generation, userId)) return;
-      _failure = UnknownError(error.toString());
+      _failure = mapFirebaseFailure(error);
       _state = LoadingState.error;
     }
     if (_isCurrent(generation, userId)) _safeNotify();
