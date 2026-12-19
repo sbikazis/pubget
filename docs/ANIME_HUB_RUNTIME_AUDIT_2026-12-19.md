@@ -41,7 +41,7 @@ The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at
 
 The Anime My page treated failed favorite-character, list, rating, and custom-list reads as empty data. In particular, the custom-list fetch result was discarded by `AnimeLibraryProvider`, while the page displayed the same empty state for both “no items” and “could not load”.
 
-**Repair:** track custom-list loading/failure independently from the main watchlist; treat partial user-panel failures as an error state; load the matching own/public profile when the Anime My page opens; and render localized retryable states for profile favorites, favorite characters, custom lists, and ratings. The provider still preserves successfully returned data internally and the UI can retry the relevant read.
+**Repair:** track custom-list loading/failure independently from the main watchlist; treat partial user-panel failures as an error state; load the matching own/public profile when the Anime My page opens; verify the returned profile ID before displaying its favorites; and render localized retryable states for profile favorites, favorite characters, custom lists, and ratings. The provider still preserves successfully returned data internally and the UI can retry the relevant read.
 
 ### P1 — Anime favorites could leak across an account switch
 
