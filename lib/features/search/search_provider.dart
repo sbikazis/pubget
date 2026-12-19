@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../anime/data/anime_search_ranker.dart';
@@ -108,10 +109,22 @@ final class SearchProvider extends ChangeNotifier {
     _safeNotify();
     _analytics?.logEvent('search', parameters: {'length': prefix.length});
 
-    final homeResult = await _homeRepository.search(prefix);
+    Result<DiscoverySearchResults> homeResult;
+    try {
+      homeResult = await _homeRepository.search(prefix);
+    } on Object catch (error) {
+      homeResult = FailureResult<DiscoverySearchResults>(
+        mapFirebaseFailure(error),
+      );
+    }
+
     Result<AnimePage>? animeResult;
     if (_animeRepository != null) {
-      animeResult = await _animeRepository.searchAnime(prefix, limit: 8);
+      try {
+        animeResult = await _animeRepository.searchAnime(prefix, limit: 8);
+      } on Object catch (error) {
+        animeResult = FailureResult<AnimePage>(mapFirebaseFailure(error));
+      }
     }
     if (_disposed || generation != _generation) return;
     _inflight = null;
