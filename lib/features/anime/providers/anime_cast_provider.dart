@@ -96,10 +96,10 @@ final class AnimeCastProvider extends ChangeNotifier {
     if (!_disposed && _generation == generation) _safeNotify();
   }
 
-  void retry() {
+  Future<void> retry() async {
     final id = _loadedId;
     if (id == null) return;
-    load(id, refresh: true);
+    await load(id, refresh: true);
   }
 
   void _safeNotify() {
