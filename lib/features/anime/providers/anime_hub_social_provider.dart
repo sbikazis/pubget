@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
@@ -98,9 +99,12 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     _animeState = LoadingState.loading;
     _animeFailure = null;
     _safeNotify();
-    final stats = await _repository.getAnimeStats(animeId);
-    final mine = await _repository.getMyRating(animeId);
-    final reviews = await _repository.listReviews(animeId);
+    final statsFuture = _safe(() => _repository.getAnimeStats(animeId));
+    final mineFuture = _safe(() => _repository.getMyRating(animeId));
+    final reviewsFuture = _safe(() => _repository.listReviews(animeId));
+    final stats = await statsFuture;
+    final mine = await mineFuture;
+    final reviews = await reviewsFuture;
     if (_disposed || _animeId != animeId) return;
     _stats = stats.valueOrNull;
     final loaded = _stats;
@@ -109,7 +113,11 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     _reviews = reviews.valueOrNull ?? const <AnimeReview>[];
     _animeFailure =
         stats.failureOrNull ?? mine.failureOrNull ?? reviews.failureOrNull;
-    _animeState = LoadingState.loaded;
+    _animeState = stats.failureOrNull != null &&
+            mine.failureOrNull != null &&
+            reviews.failureOrNull != null
+        ? _stateFor(_animeFailure!)
+        : LoadingState.loaded;
     _safeNotify();
   }
 
@@ -125,12 +133,14 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     }
     _saving = true;
     _safeNotify();
-    final result = await _repository.upsertRating(
-      animeId: animeId,
-      criteria: criteria,
-      title: title,
-      imageUrl: imageUrl,
-      comment: comment,
+    final result = await _safe(
+      () => _repository.upsertRating(
+        animeId: animeId,
+        criteria: criteria,
+        title: title,
+        imageUrl: imageUrl,
+        comment: comment,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -156,10 +166,12 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     if (animeId == null) {
       return const FailureResult(ValidationError('Anime is required.'));
     }
-    return _repository.reportReview(
-      animeId: animeId,
-      targetUserId: targetUserId,
-      reason: reason,
+    return _safe(
+      () => _repository.reportReview(
+        animeId: animeId,
+        targetUserId: targetUserId,
+        reason: reason,
+      ),
     );
   }
 
@@ -172,17 +184,19 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     if (animeId == null) {
       return const FailureResult(ValidationError('Anime is required.'));
     }
-    return _repository.reportAnime(
-      animeId: animeId,
-      reason: reason,
-      details: details,
+    return _safe(
+      () => _repository.reportAnime(
+        animeId: animeId,
+        reason: reason,
+        details: details,
+      ),
     );
   }
 
   Future<void> loadTopRated() async {
     _topState = LoadingState.loading;
     _safeNotify();
-    final result = await _repository.listTopRated();
+    final result = await _safe(() => _repository.listTopRated());
     if (_disposed) return;
     result.fold(
       onSuccess: (items) {
@@ -206,7 +220,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   Future<void> loadMostListed() async {
     _mostListedState = LoadingState.loading;
     _safeNotify();
-    final result = await _repository.listMostListed();
+    final result = await _safe(() => _repository.listMostListed());
     if (_disposed) return;
     result.fold(
       onSuccess: (items) {
@@ -232,7 +246,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   Future<void> loadPopularCharacters() async {
     _charactersState = LoadingState.loading;
     _safeNotify();
-    final result = await _repository.listPopularCharacters();
+    final result = await _safe(() => _repository.listPopularCharacters());
     if (_disposed) return;
     result.fold(
       onSuccess: (items) {
@@ -265,7 +279,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
           raw.trim(),
     ];
     if (missing.isEmpty) return;
-    final result = await _repository.getAnimeCommunityStats(missing);
+    final result = await _safe(() => _repository.getAnimeCommunityStats(missing));
     for (final id in missing) {
       _statsFetching.remove(id);
     }
@@ -286,7 +300,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   }
 
   Future<CharacterCommunityStats?> characterStats(String characterId) async {
-    final result = await _repository.getCharacterStats(characterId);
+    final result = await _safe(() => _repository.getCharacterStats(characterId));
     return result.valueOrNull;
   }
 
@@ -294,10 +308,18 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     _userId = userId;
     _userState = LoadingState.loading;
     _safeNotify();
-    final ratings = await _repository.listUserRatings(userId);
-    final list = await _repository.listUserAnimeList(userId);
-    final customs = await _repository.listUserCustomAnimeLists(userId);
-    final characters = await _repository.listUserCharacterFavorites(userId);
+    final ratingsFuture = _safe(() => _repository.listUserRatings(userId));
+    final listFuture = _safe(() => _repository.listUserAnimeList(userId));
+    final customsFuture = _safe(
+      () => _repository.listUserCustomAnimeLists(userId),
+    );
+    final charactersFuture = _safe(
+      () => _repository.listUserCharacterFavorites(userId),
+    );
+    final ratings = await ratingsFuture;
+    final list = await listFuture;
+    final customs = await customsFuture;
+    final characters = await charactersFuture;
     if (_disposed || _userId != userId) return;
     _userRatings = ratings.valueOrNull ?? const <AnimeReview>[];
     _userList = list.valueOrNull ?? const <AnimeListEntry>[];
@@ -308,7 +330,12 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
         list.failureOrNull ??
         customs.failureOrNull ??
         characters.failureOrNull;
-    _userState = LoadingState.loaded;
+    _userState = ratings.failureOrNull != null &&
+            list.failureOrNull != null &&
+            customs.failureOrNull != null &&
+            characters.failureOrNull != null
+        ? _stateFor(_userFailure!)
+        : LoadingState.loaded;
     _safeNotify();
   }
 
@@ -334,7 +361,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     _discussionState = LoadingState.loading;
     _discussionFailure = null;
     _safeNotify();
-    final result = await _repository.listCharacterDiscussions(id);
+    final result = await _safe(() => _repository.listCharacterDiscussions(id));
     if (_disposed || _discussionCharacterId != id) return;
     result.fold(
       onSuccess: (items) {
@@ -360,9 +387,11 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   }) async {
     _saving = true;
     _safeNotify();
-    final result = await _repository.postCharacterDiscussion(
-      characterId: characterId,
-      text: text,
+    final result = await _safe(
+      () => _repository.postCharacterDiscussion(
+        characterId: characterId,
+        text: text,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -384,9 +413,11 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String postId,
   }) async {
-    final result = await _repository.deleteCharacterDiscussion(
-      characterId: characterId,
-      postId: postId,
+    final result = await _safe(
+      () => _repository.deleteCharacterDiscussion(
+        characterId: characterId,
+        postId: postId,
+      ),
     );
     if (_disposed) return _asVoid(result);
     if (result.isSuccess) {
@@ -409,6 +440,23 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       onFailure: FailureResult<void>.new,
     );
   }
+
+  Future<Result<T>> _safe<T>(
+    Future<Result<T>> Function() action,
+  ) async {
+    try {
+      return await action();
+    } on Object catch (error) {
+      return FailureResult<T>(
+        mapFirebaseFailure(error, message: 'Anime Hub data could not be loaded.'),
+      );
+    }
+  }
+
+  LoadingState _stateFor(Failure failure) => switch (failure) {
+    NetworkError() || TimeoutError() => LoadingState.offline,
+    _ => LoadingState.error,
+  };
 
   void _safeNotify() {
     if (!_disposed) notifyListeners();
