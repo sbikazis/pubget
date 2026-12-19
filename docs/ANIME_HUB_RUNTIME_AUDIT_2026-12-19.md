@@ -49,6 +49,12 @@ The Anime My page treated failed favorite-character, list, rating, and custom-li
 
 **Repair:** bind the favorite cache to both auth user ID and loaded profile ID; clear it when either binding changes or the profile does not match the authenticated user. Ignore stale write completions by generation, and do not allow a favorite write until the matching profile is loaded. Regression coverage delays the old account's write, switches to a second account, then proves the old completion cannot overwrite the second account's favorite IDs.
 
+### P1 — Cast provider could strand the view-all cast page after a thrown read
+
+The cast page owns its provider, but `AnimeCastProvider.load` awaited `getCharacters` without catching unexpected exceptions. A thrown adapter error bypassed the provider's failure-state transition and left the cast page loading.
+
+**Repair:** map thrown errors to typed failures and make retry awaitable. Regression coverage forces a thrown cast read, then verifies a retry reaches a successful empty state instead of remaining loading.
+
 ### P1 — Aggregated Anime Search could retain stale results or throw unhandled errors
 
 The optional discovery strip in Anime Search kept its previous query's hits when the query became too short, and an unexpected `HomeRepository.search` exception escaped the widget's async loader. This could show results for the wrong query or produce an unhandled async error.
@@ -99,4 +105,4 @@ The create/join group anime and character pickers are direct consumers of the an
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, character page provider/route recovery, search fallback safety, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, character page provider/route recovery, cast provider recovery, search fallback safety, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
