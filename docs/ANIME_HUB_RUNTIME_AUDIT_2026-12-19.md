@@ -1,0 +1,59 @@
+# Anime Hub runtime audit — 2026-12-19
+
+## Scope boundary
+
+This work is limited to Anime Hub and systems that directly provide or consume its anime identity/catalog surfaces:
+
+- Anime Hub routes, destination catalogs, search, details, cast, character pages, and localization.
+- The Jikan → AniList provider chain, request resilience, memory cache, Firestore cache, and canonical anime identity.
+- Anime library, ratings, favorites, reports, social aggregates, callable contracts, Firestore rules, and indexes.
+- Direct consumers of anime identity/catalog data: Profile's favorite-anime projection; the group anime/roleplay catalog and character picker; Kirari's anime/character tags and shared reel-viewer entry points.
+
+Unrelated Home, general Groups, Chat, Roleplay, Events, and other product domains are not included unless a concrete Anime Hub integration path is demonstrated. The locked `PUBGET_MASTER_SPEC.md` and `PUBGET_OPERATING_PROMPT.md` remain unchanged authorities.
+
+## Confirmed production defects repaired in this branch
+
+### P0 — Anime Hub catalog provider absent from production dependency injection
+
+`/anime` is registered to `AnimeHubPage`. The page reads `AnimeHubCatalogProvider` during both bootstrap and build. Production DI registered `AnimeHubProvider` and `AnimeListProvider`, but did not register `AnimeHubCatalogProvider`. Existing screen tests manually injected it, so they did not exercise production composition.
+
+**Repair:** register `AnimeHubCatalogProvider` in `PubgetApp`, using the app's canonical `AnimeRepository` and `Analytics`.
+
+### P1 — Jikan outage could stall queued catalog requests
+
+The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at its zero default. A failed host could make queued catalog requests repeatedly wait through the connection timeout before the provider chain reached AniList.
+
+**Repair:** configure a 20-second primary-provider circuit cooldown. Jikan remains primary; AniList remains fallback. No cache or identity semantics change.
+
+### P1 — View-all cast route was not registered or parsed
+
+The details page's `AnimeLinks.castPath` generates `/anime/cast?animeId=<id>`. The router had no cast case, so the generic `/anime/<segment>` fallback interpreted `cast` as an anime ID and routed to the details page. The app did not import or register `AnimeCastPage`, despite the Phase 3 completion report claiming that route had been added.
+
+**Repair:** parse `/anime/cast` using the required `animeId`, register `AnimeCastPage`, and add route parser + production route-parity regression coverage.
+
+## Documentation reconciliation
+
+- `ANIME_HUB_REBUILD_CONTRACT.md` remains the authoritative data-layer contract.
+- The 2026-12-06 contract audit is an evidence snapshot, not a guarantee that all current production wiring remains correct.
+- `ANIME_HUB_FINAL_COMPLETION_REPORT.md` says `anime_hub_page.dart` is dead code. That statement is stale: current production routing actively maps `/anime` to `AnimeHubPage`.
+- Historical completion reports explicitly leave the full Flutter corpus and live-device behavior unverified. Those limits are not re-labelled as passes.
+
+## Direct integration surfaces to keep in scope
+
+1. Profile favorites: Anime Details reads/writes the profile's canonical `favoriteAnimeIds`; the documented dual-source limitation with Anime Library must remain visible, not silently "fixed" by a schema change.
+2. Group anime/roleplay selection: the group wizard/picker uses `GroupCatalogRepository` and Worker catalog callables for anime and character search. This is a separate adapter from the main AnimeRepository and needs its own route → provider → Worker → backend verification where it affects selecting an anime or its cast.
+3. Kirari: Anime/character tagging and the shared reel viewer are integration points. The Anime Hub must not introduce a second video player or violate the no-streaming contract.
+
+## Verification policy
+
+- Run focused Flutter analysis and tests for every changed route/DI path, then the Anime Hub-related suites and CI.
+- Verify Functions/Worker/rules/index contracts only when their files are changed or a direct defect is demonstrated.
+- No live-device test is required as a hand-off; deterministic tests and CI are the preferred gates.
+- Do not claim visual acceptance, production deployment, or a fully repaired app from a successful compile.
+- No changes to Firebase billing tier, production data, or security rules are authorized by this task.
+
+## Current branch
+
+Branch: `fix/anime-hub-production-runtime`.
+
+The branch contains only Anime Hub production wiring, provider resilience, cast-route registration/parsing, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
