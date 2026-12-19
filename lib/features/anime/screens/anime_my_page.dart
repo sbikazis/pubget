@@ -40,12 +40,14 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
     Future<void>.microtask(() async {
       if (target != null) await social?.loadUser(target);
       if (target != null && target == viewerId) {
-        if (onboarding.profile?.id != target ||
-            onboarding.state != LoadingState.loaded) {
+        if (onboarding.state != LoadingState.loading &&
+            (onboarding.profile?.id != target ||
+                onboarding.state != LoadingState.loaded)) {
           await onboarding.loadProfile(target);
         }
         await library?.load();
       } else if (target != null &&
+          profile.state != LoadingState.loading &&
           profile.publicProfile?.uid != target) {
         await profile.load(viewerId: viewerId ?? '', profileId: target);
       }
