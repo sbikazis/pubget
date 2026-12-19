@@ -35,9 +35,20 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
     final target = widget.userId ?? viewerId;
     final social = maybeAnimeHubSocial(context, listen: false);
     final library = maybeAnimeLibrary(context, listen: false);
+    final onboarding = context.read<OnboardingProvider>();
+    final profile = context.read<ProfileProvider>();
     Future<void>.microtask(() async {
       if (target != null) await social?.loadUser(target);
-      if (target != null && target == viewerId) await library?.load();
+      if (target != null && target == viewerId) {
+        if (onboarding.profile?.id != target ||
+            onboarding.state != LoadingState.loaded) {
+          await onboarding.loadProfile(target);
+        }
+        await library?.load();
+      } else if (target != null &&
+          profile.publicProfile?.uid != target) {
+        await profile.load(viewerId: viewerId ?? '', profileId: target);
+      }
     });
   }
 
@@ -165,11 +176,46 @@ class _FavoriteAnimeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
+    final onboarding = context.watch<OnboardingProvider>();
+    final profile = context.watch<ProfileProvider>();
+    final viewerId = context.watch<AuthProvider>().currentUser?.id ?? '';
+    if (own && onboarding.state == LoadingState.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: PubgetSkeleton.card(height: 160),
+      );
+    }
+    if (!own && profile.state == LoadingState.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: PubgetSkeleton.card(height: 160),
+      );
+    }
+    if (own &&
+        (onboarding.state == LoadingState.error ||
+            onboarding.state == LoadingState.offline)) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, onboarding.failure),
+        onRetry: userId == null
+            ? null
+            : () => onboarding.loadProfile(userId!),
+      );
+    }
+    if (!own &&
+        (profile.state == LoadingState.error ||
+            profile.state == LoadingState.offline)) {
+      return PubgetErrorState(
+        title: copy.unableToLoad,
+        message: animeFailureMessage(copy, profile.failure),
+        onRetry: userId == null
+            ? null
+            : () => profile.load(viewerId: viewerId, profileId: userId!),
+      );
+    }
     final ids = own
-        ? context.watch<OnboardingProvider>().profile?.favoriteAnimeIds ??
-              const <String>[]
-        : context.watch<ProfileProvider>().publicProfile?.favoriteAnimeIds ??
-              const <String>[];
+        ? onboarding.profile?.favoriteAnimeIds ?? const <String>[]
+        : profile.publicProfile?.favoriteAnimeIds ?? const <String>[];
     if (ids.isEmpty) {
       return PubgetEmptyState(
         title: copy.noFavoriteAnime,
