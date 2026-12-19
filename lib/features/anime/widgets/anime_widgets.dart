@@ -18,6 +18,7 @@ import 'anime_hub_widgets.dart';
 import '../models/anime_rating_models.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_providers.dart';
+import '../../kirari/data/kirari_repository.dart';
 
 abstract final class AnimeLinks {
   static String hubPath() => '/anime';
@@ -184,6 +185,84 @@ class AnimePoster extends StatelessWidget {
       memCacheWidth: memCacheWidth,
       borderRadius: radius,
     );
+  }
+}
+
+/// Compact Kirari card used by anime and character context rails.
+class AnimeKirariReelCard extends StatelessWidget {
+  const AnimeKirariReelCard({required this.reel, super.key});
+
+  final KirariReel reel;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = AnimeCopy.of(context);
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 150,
+      child: PubgetCard(
+        padding: EdgeInsets.zero,
+        onTap: () => AnimeLinks.openReel(context, reel.id),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            AspectRatio(
+              aspectRatio: 16 / 10,
+              child: AnimePoster(
+                images: AnimeImages(thumbnailUrl: reel.coverUrl),
+                memCacheWidth: 320,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    reel.caption.isEmpty ? copy.characterReels : reel.caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          reel.creatorUsername.isEmpty
+                              ? copy.pubgetUser
+                              : reel.creatorUsername,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ),
+                      const Icon(Icons.favorite_border, size: 12),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${reel.likesCount}',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+KirariRepository? maybeKirariRepository(
+  BuildContext context, {
+  bool listen = false,
+}) {
+  try {
+    return Provider.of<KirariRepository>(context, listen: listen);
+  } on ProviderNotFoundException {
+    return null;
   }
 }
 
