@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_models.dart';
 import '../repositories/anime_repository.dart';
@@ -21,6 +22,7 @@ final class AnimeCastProvider extends ChangeNotifier {
   String _query = '';
   int _loads = 0;
   bool _disposed = false;
+  int _generation = 0;
   String? _loadedId;
 
   List<AnimeCharacter> get characters => _characters;
@@ -51,41 +53,53 @@ final class AnimeCastProvider extends ChangeNotifier {
   Future<void> load(String animeId, {bool refresh = false}) async {
     final id = animeId.trim();
     if (id.isEmpty) {
+      _generation++;
+      _loadedId = null;
+      _characters = const <AnimeCharacter>[];
       _state = LoadingState.empty;
       _failure = const NotFoundError('Anime is required.');
       _safeNotify();
       return;
     }
+    final idChanged = _loadedId != id;
+    final generation = ++_generation;
     _loadedId = id;
+    if (idChanged || !refresh) _characters = const <AnimeCharacter>[];
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
-    final result = await _repository.getCharacters(id);
-    if (_disposed || _loadedId != id) return;
-    result.fold(
-      onSuccess: (characters) {
-        _characters = characters;
-        _state = characters.isEmpty
-            ? LoadingState.empty
-            : LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        _state = animeFailureState(
-          failure,
-          hasContent: _characters.isNotEmpty,
-        );
-      },
-    );
+    try {
+      final result = await _repository.getCharacters(id);
+      if (_disposed || _generation != generation || _loadedId != id) return;
+      result.fold(
+        onSuccess: (characters) {
+          _characters = characters;
+          _state = characters.isEmpty
+              ? LoadingState.empty
+              : LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = animeFailureState(
+            failure,
+            hasContent: _characters.isNotEmpty,
+          );
+        },
+      );
+    } on Object catch (error) {
+      if (_disposed || _generation != generation || _loadedId != id) return;
+      _failure = mapFirebaseFailure(error);
+      _state = animeFailureState(_failure!, hasContent: _characters.isNotEmpty);
+    }
     _loads++;
-    _safeNotify();
+    if (!_disposed && _generation == generation) _safeNotify();
   }
 
-  void retry() {
+  Future<void> retry() async {
     final id = _loadedId;
     if (id == null) return;
-    load(id, refresh: true);
+    await load(id, refresh: true);
   }
 
   void _safeNotify() {
@@ -96,6 +110,7 @@ final class AnimeCastProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _generation++;
     super.dispose();
   }
 }
