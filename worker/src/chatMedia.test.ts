@@ -9,28 +9,42 @@ class TestCallableError extends Error {
 
 function fakeDb(seed: Record<string, Record<string, unknown>>) {
   const store = new Map(Object.entries(seed));
-  const collection = (name: string) => ({
+  const makeCollection = (path: string): any => ({
     doc(id: string) {
-      const path = `${name}/${id}`;
+      const docPath = `${path}/${id}`;
       return {
-        path,
+        path: docPath,
         collection(child: string) {
-          return {
-            doc(childId: string) {
-              const childPath = `${path}/${child}/${childId}`;
-              return { path: childPath };
-            },
-          };
+          return makeCollection(`${docPath}/${child}`);
         },
       };
     },
+    where(field: string, operator: string, value: unknown) {
+      if (operator !== "==") throw new Error(`Unsupported test query operator: ${operator}`);
+      return { kind: "query", path, field, value };
+    },
   });
+  const collection = (name: string) => makeCollection(name);
   return {
     store,
     collection,
     async runTransaction(callback: (transaction: any) => Promise<unknown>) {
       return callback({
-        async get(ref: { path: string }) {
+        async get(ref: { path: string; kind?: string; field?: string; value?: unknown }) {
+          if (ref.kind === "query") {
+            const prefix = `${ref.path}/`;
+            const docs = [...store.entries()]
+              .filter(([path, data]) => path.startsWith(prefix) &&
+                !path.slice(prefix.length).includes("/") &&
+                data[ref.field!] === ref.value)
+              .map(([path, data]) => ({
+                id: path.slice(prefix.length),
+                ref: { path },
+                exists: true,
+                data: () => data,
+              }));
+            return { empty: docs.length === 0, size: docs.length, docs };
+          }
           const value = store.get(ref.path);
           return {
             exists: value !== undefined,
@@ -340,6 +354,39 @@ describe("safe discard of uncommitted chat media", () => {
     expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({ status: "ready" });
     expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(false);
   });
+
+  test.each(["privateChats", "groups"] as const)(
+    "refuses to discard %s media referenced by a message with a different document ID",
+    async (scopeType) => {
+      const scopeId = scopeType === "groups" ? "group-1" : "chat-1";
+      const messagePath = `${scopeType}/${scopeId}/messages/message-doc-id`;
+      const mediaPath = `${scopeType}/${scopeId}/media/media-1`;
+      const seed: Record<string, Record<string, unknown>> = {
+        [`${scopeType}/${scopeId}`]: scopeType === "groups"
+          ? { deletionPending: false }
+          : { participantIds: ["alice", "bob"] },
+        [messagePath]: { senderId: "alice", mediaId: "media-1", deletedAt: null },
+        [mediaPath]: {
+          ...readyMedia,
+          originalPath: `${scopeType}/${scopeId}/alice/photo.png`,
+        },
+      };
+      if (scopeType === "groups") {
+        seed[`groups/group-1/members/alice`] = { role: "ronin" };
+      }
+      const db = fakeDb(seed);
+      const discard = createChatMediaDiscarder({
+        db, FieldValue: { serverTimestamp: () => "server-time" }, HttpsError: TestCallableError,
+      });
+
+      await expect(discard({
+        auth: { uid: "alice" },
+        data: { scopeType, scopeId, mediaId: "media-1" },
+      })).rejects.toMatchObject({ code: "failed-precondition" });
+      expect(db.store.get(mediaPath)).toMatchObject({ status: "ready" });
+      expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(false);
+    },
+  );
 
   test("refuses another participant's media", async () => {
     const db = fakeDb({
