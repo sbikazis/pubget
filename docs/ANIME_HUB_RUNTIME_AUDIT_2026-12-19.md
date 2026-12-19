@@ -19,6 +19,12 @@ Unrelated Home, general Groups, Chat, Roleplay, Events, and other product domain
 
 **Repair:** register `AnimeHubCatalogProvider` in `PubgetApp`, using the app's canonical `AnimeRepository` and `Analytics`.
 
+### P0 — Anime Character page had no provider and rendered a blank screen
+
+`AnimeCharacterPage` looked up `AnimeCharacterProvider` with an optional provider lookup. The production dependency tree did not register that provider, and the page did not create it locally. The null-provider fallback returned `SizedBox.expand()`, which is an entirely blank page for every character route.
+
+**Repair:** create a page-scoped `AnimeCharacterProvider` from the registered `AnimeRepository` and optional social repository, load the requested character, and dispose the provider with the page. Added a widget regression test that opens the character route and verifies actual character content is rendered rather than a blank/loading surface.
+
 ### P1 — Jikan outage could stall queued catalog requests
 
 The primary Jikan HTTP client left `ResilientAnimeHttpClient.circuitCooldown` at its zero default. A failed host could make queued catalog requests repeatedly wait through the connection timeout before the provider chain reached AniList.
@@ -42,6 +48,12 @@ The Anime My page treated failed favorite-character, list, rating, and custom-li
 `AnimeDetailsProvider` is app-scoped and owns the optimistic favorite state while writing through `ProfileRepository` into `OnboardingProvider`. Before this repair, it did not bind favorite IDs to the profile ID, and an in-flight update from the previous account could complete after an account switch and apply the old result to the newly bound onboarding profile.
 
 **Repair:** bind the favorite cache to both auth user ID and loaded profile ID; clear it when either binding changes or the profile does not match the authenticated user. Ignore stale write completions by generation, and do not allow a favorite write until the matching profile is loaded. Regression coverage delays the old account's write, switches to a second account, then proves the old completion cannot overwrite the second account's favorite IDs.
+
+### P1 — Aggregated Anime Search could retain stale results or throw unhandled errors
+
+The optional discovery strip in Anime Search kept its previous query's hits when the query became too short, and an unexpected `HomeRepository.search` exception escaped the widget's async loader. This could show results for the wrong query or produce an unhandled async error.
+
+**Repair:** clear the strip for short queries, preserve current Anime Hub results if discovery is unavailable, and contain unexpected discovery exceptions without blocking the primary anime search.
 
 ### P1 — Anime detail related-content panels could remain loading forever
 
@@ -87,4 +99,4 @@ The create/join group anime and character pickers are direct consumers of the an
 
 Branch: `feature/16-anime-hub-runtime-repair`.
 
-The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
+The branch contains only Anime Hub production wiring, upstream fail-fast resilience, cast-route registration/parsing, Anime Hub community/library exception recovery, directly linked Groups/Events/Reels panel recovery, group anime/character picker recovery, profile favorite account-switch isolation, Anime My page profile collection error states, custom-list detail recovery, character page provider/route recovery, search fallback safety, focused regression tests, and this audit note. It does not include general Home, Groups, Roleplay, or Search repairs.
