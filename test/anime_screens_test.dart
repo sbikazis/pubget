@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/core/theme/app_theme.dart';
 import 'package:pubget/core/widgets/pubget_design_system.dart';
@@ -14,6 +15,12 @@ import 'package:pubget/features/anime/repositories/provider_chain_anime_reposito
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/edits/models/edit_models.dart';
+import 'package:pubget/features/edits/repositories/edits_repository.dart';
+import 'package:pubget/features/events/models/event_models.dart';
+import 'package:pubget/features/events/repositories/event_repository.dart';
+import 'package:pubget/features/groups/models/group_models.dart';
+import 'package:pubget/features/groups/repositories/group_repository.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/providers/auth_provider.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
@@ -164,6 +171,26 @@ void main() {
     expect(find.text(AnimeStrings.rateAnime), findsWidgets);
   });
 
+  testWidgets('related group, event, and reel failures leave loading and show retry', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        groups: _ThrowingAnimeLinkedGroups(),
+        events: _ThrowingEventRepository(),
+        edits: _ThrowingEditsRepository(),
+        child: const AnimeDetailsPage(animeId: '52991'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('anime-related-groups-error')), findsOneWidget);
+    expect(find.byKey(const Key('anime-related-events-error')), findsOneWidget);
+    expect(find.byKey(const Key('anime-related-reels-error')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('favorite toggle highlights immediately and persists ids', (
     tester,
   ) async {
@@ -300,6 +327,9 @@ Widget _harness({
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
   FakeProfileRepository? profiles,
+  GroupRepository? groups,
+  EventRepository? events,
+  EditsRepository? edits,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -332,10 +362,54 @@ Widget _harness({
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      if (groups != null) Provider<GroupRepository>.value(value: groups),
+      if (events != null) Provider<EventRepository>.value(value: events),
+      if (edits != null) Provider<EditsRepository>.value(value: edits),
     ],
     child: MaterialApp(
       theme: theme ?? AppTheme.light,
       home: Directionality(textDirection: textDirection, child: child),
     ),
+
+final class _ThrowingAnimeLinkedGroups
+    implements GroupRepository, AnimeLinkedGroupRepository {
+  @override
+  Future<Result<List<Group>>> listGroupsByAnime(
+    String animeId, {
+    int limit = 20,
+  }) async {
+    throw StateError('related groups failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _ThrowingEventRepository implements EventRepository {
+  @override
+  Future<Result<List<PubgetEvent>>> getEventsByAnime({
+    required String animeId,
+    int limit = 20,
+  }) async {
+    throw StateError('related events failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _ThrowingEditsRepository
+    implements EditsRepository, AnimeEditsRepository {
+  @override
+  Future<Result<List<Edit>>> getAnimeEdits(
+    String animeId, {
+    int limit = 12,
+  }) async {
+    throw StateError('related reels failed');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
   );
 }
