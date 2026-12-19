@@ -14,6 +14,7 @@ import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/repositories/provider_chain_anime_repository.dart';
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
+import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
 import 'package:pubget/features/edits/models/edit_models.dart';
 import 'package:pubget/features/edits/repositories/edits_repository.dart';
@@ -153,6 +154,22 @@ void main() {
     expect(repository.lastFilter?.season, AnimeSeason.fall);
     expect(repository.lastFilter?.year, isNotNull);
     expect(find.text('Frieren'), findsWidgets);
+  });
+
+  testWidgets('character route creates its own provider and renders data', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeCharacterPage(characterId: '10'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Frieren'), findsWidgets);
+    expect(find.byType(PubgetErrorState), findsNothing);
+    expect(find.byType(PubgetPageLoading), findsNothing);
   });
 
   testWidgets('details success, character failure does not hide anime', (
