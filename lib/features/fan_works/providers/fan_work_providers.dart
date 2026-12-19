@@ -48,6 +48,7 @@ final class FanWorkFeedProvider extends ChangeNotifier {
     bool refresh = false,
   }) async {
     final generation = ++_generation;
+    _loadingMore = false;
     final typeChanged =
         type != _type || animeId != _animeId || characterId != _characterId;
     if (typeChanged || refresh) {
