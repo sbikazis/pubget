@@ -128,10 +128,20 @@ final class GroupProvider extends ChangeNotifier {
       _setFailure(membershipResult.failureOrNull!);
       return;
     }
+    // A failed authorization read is not the same as "not banned" or
+    // "no pending request". Fail closed instead of rendering visitor actions.
+    if (!bannedResult.isSuccess) {
+      _setFailure(bannedResult.failureOrNull!);
+      return;
+    }
+    if (!pendingResult.isSuccess) {
+      _setFailure(pendingResult.failureOrNull!);
+      return;
+    }
     _group = groupResult.valueOrNull;
     _membership = membershipResult.valueOrNull;
-    _viewerBanned = bannedResult.valueOrNull ?? false;
-    _pendingRequest = pendingResult.valueOrNull ?? false;
+    _viewerBanned = bannedResult.valueOrNull!;
+    _pendingRequest = pendingResult.valueOrNull!;
     _state = LoadingState.loaded;
     notifyListeners();
   }
@@ -179,8 +189,16 @@ final class GroupProvider extends ChangeNotifier {
         if (!first.isCompleted) first.complete();
         notifyListeners();
       },
-      onError: (_) {
+      onError: (Object error, StackTrace stackTrace) {
+        if (_disposed || _joinedUserId != userId) return;
+        // A stream that terminates exceptionally must never leave the
+        // "Joined groups" surface in an endless loading state.
+        _joinedFailure = UnavailableError(
+          'Joined groups could not be loaded. Please retry.',
+        );
+        _joinedState = LoadingState.error;
         if (!first.isCompleted) first.complete();
+        notifyListeners();
       },
     );
     await first.future;
