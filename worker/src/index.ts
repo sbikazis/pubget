@@ -399,7 +399,7 @@ async function getChatMediaResolveState(
   try {
     const token = await getGoogleAccessToken(
       env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
-      env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\\\n/g, "\n"),
+      env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
       ["https://www.googleapis.com/auth/datastore"],
     );
     const parent = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${scopeType}/${encodeURIComponent(scopeId)}:runQuery`;
