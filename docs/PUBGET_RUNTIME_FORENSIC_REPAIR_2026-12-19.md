@@ -34,6 +34,24 @@ Repair in this branch: set a 20-second circuit cooldown on the primary Jikan cli
 
 Repair in this branch: map thrown repository exceptions through the shared Firebase failure mapper and continue through the existing typed success/failure state path. Added a regression test that throws once, verifies the error state, then verifies retry succeeds.
 
+### P1 — Home section reads could remain in loading after unexpected throws
+
+- Home section methods previously assumed every repository always returned a typed `Result`. A thrown exception bypassed the state transition and left that section in loading; the discovery prefetch was unawaited and could surface an unhandled asynchronous error.
+- Repair: catch unexpected section/ranked-section exceptions, map them through the shared Firebase failure mapper, and transition the affected section to a visible error/offline state. Discovery prefetch exceptions are contained because that prefetch is enrichment, not the visible section source.
+- Regression tests cover a thrown rising-groups query and a thrown discovery prefetch.
+
+### P1 — Joined Groups could spin forever after a stream error
+
+- `GroupProvider.openJoined` completed its first-event completer on stream error but did not update `joinedState`; the UI could remain in `loading` indefinitely.
+- Repair: set a typed unavailable failure and `LoadingState.error`, notify listeners, and complete the initial wait.
+- Regression test covers an exceptional stream.
+
+### P1 — Group details treated failed authorization checks as negative answers
+
+- `GroupProvider.load` previously treated failed `isBanned` and `hasPendingRequest` reads as `false`. A backend/rules failure could therefore render visitor actions as though the checks had succeeded.
+- Repair: fail closed if either check fails; do not publish the group or membership state until required authorization reads succeed.
+- Regression tests cover both failure paths.
+
 ## Important findings not yet closed
 
 1. Firestore list-query/rules compatibility findings in the 2026-09-28 validation remain historical leads, not presumed current truth. Re-check each collection against the current rules and actual query constraints before changing security rules. Do not weaken rules to make a screen appear to work.
