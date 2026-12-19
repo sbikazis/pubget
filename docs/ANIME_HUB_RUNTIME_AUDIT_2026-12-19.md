@@ -99,6 +99,14 @@ The Hub, Anime Details, Anime Character, and Anime My pages awaited independent 
 3. Kirari: Anime/character tagging and the shared reel viewer are integration points. The Anime Hub must not introduce a second video player or violate the no-streaming contract.
 4. Group creation/join: the anime picker and roleplay-character picker use the Worker-backed catalog adapter; this branch hardens their loading/retry state without changing general group creation or membership behavior.
 
+## Known cross-system identity gaps requiring a deliberate follow-up
+
+These were found while tracing the Profile, Group Catalog, and Kirari integrations. They are not silently rewritten in this runtime PR because doing so without a canonical-ID migration would risk breaking existing group data.
+
+- **Group catalog IDs:** the server catalog returns provider-namespaced IDs such as `jikan:<id>` / `anilist:<id>`, and `CatalogAnime.toAnime()` preserves that server ID for group storage and character lookup. The Anime Hub rebuild contract instead uses canonical MAL IDs when available (or the AniList native ID fallback). The current group ID is valid for the Worker-backed group/character flow, but it is not interchangeable with an Anime Hub details/favorites ID. A future bridge must preserve the server key and add an explicit Anime Hub canonical ID; do not strip prefixes or rewrite existing group records.
+- **Kirari tag verification:** the Flutter upload picker uses the canonical `AnimeRepository`, but the Functions upload boundary currently validates anime/character ID syntax and metadata consistency rather than resolving each ID against the canonical catalog. This can permit a syntactically valid but nonexistent tag. Close this with an explicit server-side canonical-ID resolver and tests once the Group/Kirari ID contract is agreed; do not invent a mapping inside this runtime repair.
+- **Profile favorites vs Anime Library:** the documented dual-source behavior remains as-is. The runtime repair fixes stale account binding and failed reads but does not merge the two persistence models or alter profile schema.
+
 ## Verification policy
 
 - Run focused Flutter analysis and tests for every changed route/DI path, then the Anime Hub-related suites and CI.
