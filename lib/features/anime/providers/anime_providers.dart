@@ -875,6 +875,7 @@ final class AnimeDetailsProvider extends ChangeNotifier {
     if (anime == null ||
         userId == null ||
         profiles == null ||
+        _favoriteProfileId != userId ||
         _savingFavorite) {
       return;
     }
