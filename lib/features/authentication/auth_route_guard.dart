@@ -31,6 +31,7 @@ abstract final class AuthRouteGuard {
     '/edits/upload',
     // Signed-in feeds and their scoped entry points use authenticated data.
     '/reel',
+    '/kirari/reel',
     '/audio',
     '/hashtag',
     '/reels/anime',
@@ -63,6 +64,7 @@ abstract final class AuthRouteGuard {
     '/anime/characters',
     '/anime/characters/favorites',
     '/anime/character',
+    '/anime/cast',
     '/anime/studio',
     '/anime/updated',
     '/anime/me',
