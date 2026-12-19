@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
@@ -98,9 +99,12 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _state = _entries.isEmpty ? LoadingState.loading : LoadingState.refreshing;
     _failure = null;
     _safeNotify();
-    final lists = await _repository.getList(limit: 50);
-    final characters = await _repository.getCharacterFavorites();
-    final customs = await _repository.getCustomLists();
+    final listsFuture = _safe(() => _repository.getList(limit: 50));
+    final charactersFuture = _safe(() => _repository.getCharacterFavorites());
+    final customsFuture = _safe(() => _repository.getCustomLists());
+    final lists = await listsFuture;
+    final characters = await charactersFuture;
+    final customs = await customsFuture;
     if (_disposed || generation != _loadGeneration) return;
     lists.fold(
       onSuccess: (page) {
@@ -113,7 +117,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       },
       onFailure: (failure) {
         _failure = failure;
-        _state = _entries.isEmpty ? LoadingState.error : LoadingState.offline;
+        _state = _entries.isEmpty ? _stateFor(failure) : LoadingState.offline;
       },
     );
     characters.fold(
@@ -144,12 +148,14 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }) async {
     _saving = true;
     _safeNotify();
-    final result = await _repository.setEntry(
-      animeId: animeId,
-      status: status,
-      title: title,
-      rating: rating,
-      favorite: favorite,
+    final result = await _safe(
+      () => _repository.setEntry(
+        animeId: animeId,
+        status: status,
+        title: title,
+        rating: rating,
+        favorite: favorite,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -186,7 +192,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   Future<Result<void>> remove(String animeId) async {
     _saving = true;
     _safeNotify();
-    final result = await _repository.removeEntry(animeId);
+    final result = await _safe(() => _repository.removeEntry(animeId));
     if (_disposed) return result;
     if (result.isSuccess) _entries.remove(animeId);
     _saving = false;
@@ -211,11 +217,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       _characterFavorites.remove(characterId);
     }
     _safeNotify();
-    final result = await _repository.setCharacterFavorite(
-      characterId: characterId,
-      favorite: next,
-      name: name,
-      imageUrl: imageUrl,
+    final result = await _safe(
+      () => _repository.setCharacterFavorite(
+        characterId: characterId,
+        favorite: next,
+        name: name,
+        imageUrl: imageUrl,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -254,12 +262,14 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     );
     _saving = true;
     _safeNotify();
-    final result = await _repository.setCharacterFavorite(
-      characterId: characterId,
-      favorite: true,
-      name: name,
-      imageUrl: imageUrl,
-      rating: clamped,
+    final result = await _safe(
+      () => _repository.setCharacterFavorite(
+        characterId: characterId,
+        favorite: true,
+        name: name,
+        imageUrl: imageUrl,
+        rating: clamped,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -291,11 +301,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }) async {
     _saving = true;
     _safeNotify();
-    final result = await _repository.createCustomList(
-      name: name,
-      description: description,
-      private: private,
-      animeIds: animeIds,
+    final result = await _safe(
+      () => _repository.createCustomList(
+        name: name,
+        description: description,
+        private: private,
+        animeIds: animeIds,
+      ),
     );
     if (_disposed) return result;
     result.fold(
@@ -338,11 +350,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     }
     _saving = true;
     _safeNotify();
-    final result = await _repository.updateCustomList(
-      listId: listId,
-      name: name,
-      description: description,
-      private: private,
+    final result = await _safe(
+      () => _repository.updateCustomList(
+        listId: listId,
+        name: name,
+        description: description,
+        private: private,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -363,7 +377,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _customListDetails.remove(listId);
     _saving = true;
     _safeNotify();
-    final result = await _repository.deleteCustomList(listId);
+    final result = await _safe(() => _repository.deleteCustomList(listId));
     if (_disposed) return _asVoid(result);
     result.fold(
       onSuccess: (_) {
@@ -380,9 +394,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomList(String listId, {String? userId}) async {
-    final result = await _repository.getCustomList(
-      listId: listId,
-      userId: userId,
+    final result = await _safe(
+      () => _repository.getCustomList(
+        listId: listId,
+        userId: userId,
+      ),
     );
     if (_disposed) return;
     result.fold(
@@ -398,7 +414,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomListMembership(String animeId) async {
-    final result = await _repository.getCustomListMembership(animeId);
+    final result = await _safe(() => _repository.getCustomListMembership(animeId));
     if (_disposed) return;
     result.fold(
       onSuccess: (items) {
@@ -431,10 +447,12 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       _customListsById[listId] = list.copyWith(itemsCount: list.itemsCount + 1);
     }
     _safeNotify();
-    final result = await _repository.addToCustomList(
-      listId: listId,
-      animeId: animeId,
-      title: title,
+    final result = await _safe(
+      () => _repository.addToCustomList(
+        listId: listId,
+        animeId: animeId,
+        title: title,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -464,9 +482,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       _customListsById[listId] = list.copyWith(itemsCount: next < 0 ? 0 : next);
     }
     _safeNotify();
-    final result = await _repository.removeFromCustomList(
-      listId: listId,
-      animeId: animeId,
+    final result = await _safe(
+      () => _repository.removeFromCustomList(
+        listId: listId,
+        animeId: animeId,
+      ),
     );
     if (_disposed) return _asVoid(result);
     result.fold(
@@ -480,6 +500,23 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _safeNotify();
     return _asVoid(result);
   }
+
+  Future<Result<T>> _safe<T>(
+    Future<Result<T>> Function() action,
+  ) async {
+    try {
+      return await action();
+    } on Object catch (error) {
+      return FailureResult<T>(
+        mapFirebaseFailure(error, message: 'Anime library request failed.'),
+      );
+    }
+  }
+
+  LoadingState _stateFor(Failure failure) => switch (failure) {
+    NetworkError() || TimeoutError() => LoadingState.offline,
+    _ => LoadingState.error,
+  };
 
   Result<void> _asVoid<T>(Result<T> result) {
     return result.fold(
