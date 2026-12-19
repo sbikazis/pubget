@@ -14,6 +14,7 @@ import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/providers/anime_character_provider.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
 import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
 import 'package:pubget/features/anime/repositories/anime_hub_social_repository.dart';
@@ -63,6 +64,22 @@ void main() {
     expect(kirari.entityType, 'anime');
     expect(kirari.entityId, '21');
     expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
+  });
+
+  test('character provider maps thrown detail reads and retries', () async {
+    final repository = FakeAnimeRepository()
+      ..characterDetailsError = StateError('character detail transport failed');
+    final provider = AnimeCharacterProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('10');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.characterDetailsError = null;
+    await provider.retry();
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.character?.name, 'Frieren');
   });
 
   testWidgets('character page owns and loads its route-scoped provider', (
