@@ -28,9 +28,12 @@ void main() {
     final repository = FakeAnimeRepository();
     final hub = AnimeHubProvider(repository: repository);
     addTearDown(hub.dispose);
+    var notifications = 0;
+    hub.addListener(() => notifications++);
 
     await hub.ensureSectionLoaded(AnimeCatalogKind.thisSeason);
 
+    expect(notifications, greaterThanOrEqualTo(2));
     expect(hub.section(AnimeCatalogKind.thisSeason).items, isNotEmpty);
     expect(hub.section(AnimeCatalogKind.thisSeason).state, LoadingState.loaded);
     expect(repository.thisSeasonCalls, 1);
