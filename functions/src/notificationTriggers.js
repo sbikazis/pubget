@@ -37,8 +37,12 @@ function createNotificationTriggers({ db, builder }) {
   }
 
   async function joinRequest(event) {
-    const request = event.data && event.data.data();
-    if (!request) return;
+    const before = event.data && event.data.before && event.data.before.data();
+    const request = event.data && event.data.after && event.data.after.data();
+    if (!request || request.status !== "pending" ||
+        before && before.status === "pending") {
+      return;
+    }
     const groupId = event.params.groupId;
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists) return;
