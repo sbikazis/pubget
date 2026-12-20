@@ -1,57 +1,60 @@
 # Home, Groups, and Roleplay runtime recovery — 2026-12-20
 
-Status: implementation complete for this focused runtime-recovery slice; verification pending.
+Status: implementation expanded; PR #253 remains draft while CI is pending.
 Branch: `fix/home-groups-roleplay-runtime-recovery`.
-Pull request: #253 (draft).
-Authority: `docs/PUBGET_MASTER_SPEC.md` axes 05, 07, 11, 14, 17, 18, and 24; current live source takes precedence over older audit snapshots where they conflict.
+Authority: `docs/PUBGET_MASTER_SPEC.md` axes 02, 05, 07, 08, 09, 11, 18, 23, 24, 25, 26; the Master Spec wins over historical audit snapshots.
 
 ## Confirmed defects
 
 ### Home and connected feeds
-- `HomeProvider` allowed thrown repository exceptions to escape ranked/section reads and did not clear account-scoped discovery data when `userId` changed.
-- Home Events and Fan Works call independent providers. Their thrown read failures could leave loading states unresolved; Home could show an empty state instead of a retryable error.
-- The Kirari rail displayed a global Trending feed instead of the authenticated `forYou` feed required for the second pinned Home surface. Its error state had no retry.
-- The public recent-events query included `ARCHIVED` alongside `ENDED`, while Firestore visibility intentionally hides archived events from non-creators. One archived record could make the whole list query fail.
+- Home account changes could retain another account's discovery state; thrown section/ranked reads could strand loading.
+- Events and Fan Works provider exceptions could leave loading states unresolved, and failed reads could appear as empty success.
+- The second pinned Home surface requested global Trending instead of authenticated Kirari `forYou`; retry was not exposed.
+- The public recent-events query included `ARCHIVED` although Firestore rules hide archived events from non-creators.
+- The current-season anime surface existed in the provider inventory but was not wired into the rendered Home section list.
 
-### Groups and group members
-- `GroupProvider.load` used an unguarded `Future.wait`; thrown reads could leave group details loading. Several group actions and joined-group stream setup also lacked complete exception boundaries.
-- Concurrent group loads/actions could apply stale responses after navigating to another group.
-- The app-scoped `GroupMembersProvider` had unguarded member/request/role/ban/history reads and moderation actions. A single request epoch also risked invalidating a different council tab's request.
-- Group-scoped member data was not reset when the shared provider switched to a different group.
-- Reserved-character read failures were flattened to an empty list, so the join sheet could present reserved characters as available until the server rejected them.
-- Anime/character catalog reads could throw through the character picker and leave it without a recoverable error state.
-- The create wizard's unawaited draft/entitlement hydration could throw; picker results could call `setState` after the wizard was disposed.
+### Groups, membership, and creation
+- Group detail loads used unguarded `Future.wait`; thrown reads/actions and stream setup/termination failures could leave the route loading.
+- Group and member-provider responses could overwrite a newer group route. Group-member roster, request, role, ban, history and moderation operations did not consistently contain thrown exceptions.
+- A shared member-provider request generation allowed unrelated council tabs to cancel each other's loads; group-scoped member data could survive a group switch.
+- Reserved-character lookup failures were flattened to an empty list, allowing the join UI to present an incomplete roster as available.
+- The create wizard hard-coded `isSearchable: true`, so users could not create a private/unlisted group even though the settings screen supported hiding a group from search.
+- Create/join/approval mutations had retry edges: a committed action followed by a lost response could be reported as failure or replay non-critical side effects.
+- Character reservations trusted client-supplied name/image data and did not prove that the selected ID existed in the canonical catalog or belonged to the linked anime family.
+- Replacing/leaving a character could delete a reservation document without verifying that the document belonged to that member.
 
-### Roleplay
-- Context/catalog/reservation exceptions could leave the roleplay tray loading or refreshing.
-- A late response from an older group route could replace the current group's roster.
+### Roleplay identity
+- Group messages persisted the roleplay name/avatar and rank, but not the original account identity in a separately visible field.
 
 ## Changes in this branch
 
-- Home resets account-scoped state on account changes, uses request generations to ignore stale responses, and maps thrown section/ranked reads to recoverable error states. Background feed prefetch is contained.
-- Home Events and Fan Works now contain thrown reads, preserve visible content after failed pagination, and show retryable error/offline states instead of false empty success.
-- The second pinned Kirari Home rail now requests authenticated `forYou`; the full-feed action is labelled accurately, and failed loads can be retried.
-- The previously unrendered Home anime placeholder is now a real current-season anime rail. It loads only the `thisSeason` Anime Hub catalog on demand (not every catalog, genres, studios, and season index), has retry/empty/offline states, and opens the selected anime details.
-- The public recent-events query now requests only `ENDED`. Firestore rules tests cover the Home event and Fan Work list filters and the archived-event denial case. No Firestore rules were weakened or changed.
-- Group details, join/create/settings/promotion/disband/leave, and joined-group streams now contain thrown failures and ignore stale route responses.
-- Group member/request/role/ban/history reads and invite/moderation actions now return typed failures, clear group-scoped state on group changes, and use independent request generations per resource.
-- Group Catalog catches thrown anime/character reads and pagination errors while retaining existing rows. The join sheet refuses to continue if reserved characters could not be loaded.
-- The create wizard contains draft/entitlement failures and ignores picker results after disposal. Group details/member/roleplay screens guard deferred initial loads after disposal.
-- Roleplay context/catalog/reservation/release operations now return recoverable failures, invalidate stale group loads, and avoid notifications after disposal. Members can explicitly release their current character; after reserve/release the group membership is refreshed so the local identity matches the server.
-- Group chat message identity is now server-derived as two distinct values: the roleplay character name/avatar and the original public account name/avatar from `public_profiles`. The original account name is rendered below the character name, and the existing avatar tap still opens that account's profile. Forwarded group messages preserve both identities.
-- Join-request rejection now retains a decision record (`status: rejected`, `decidedAt`, `decidedBy`) instead of deleting the request immediately. The existing document-update notification trigger now sends the applicant a localized rejection notification; acceptance also records `decidedBy`. The request-created notification trigger now watches document writes and emits only on transitions into `pending`, so a user who reapplies after rejection notifies the group again without duplicate notices for ordinary pending-document edits.
-- Regression tests were added for Home account switching and thrown reads; current-season-only Anime Hub loading; Events/Fan Works feed failures; group load/join/stream failures; member roster/request/action failures; catalog read/retry/pagination failures; wizard entitlement failure; roleplay context/catalog/reservation/release/stale-load failures; dual roleplay/account chat identity including forwards; and accepted/rejected join-decision notifications.
+- Home resets account-scoped state on account changes, ignores stale responses, maps thrown section/ranked reads to recoverable errors, and contains non-critical feed-prefetch failures.
+- Home Events and Fan Works contain thrown reads, preserve visible content after failed pagination, and expose retryable error/offline states.
+- Home's pinned Kirari surface now requests authenticated `forYou`; it has a retry path. Current-season anime is now rendered through the Anime Hub provider as a lazy Home section. Other ranked Home surfaces remain connected to their existing providers.
+- The public recent-events query now requests only `ENDED`. Firestore rules tests cover Home event/Fan Work list filters and archived-event denial. No Firestore or Storage rule was weakened or changed.
+- Group details, create/join/settings/promotion/leave, and joined-group streams contain thrown failures and ignore stale route responses.
+- Group member/request/role/ban/history reads and invite/moderation actions return typed failures, reset group-scoped state, and use independent request generations. Deferred route loads stop if their screen is disposed.
+- Group Catalog contains thrown anime/character reads and pagination errors while retaining existing rows. The join flow refuses to continue when reserved-character data could not be loaded.
+- The create wizard now persists and exposes the existing `isSearchable` setting, allowing a group to be hidden from Search/Discover at creation as well as later in settings.
+- Roleplay character IDs are resolved server-side through the canonical Anime Catalog. Anime-bound groups additionally verify that the selected character belongs to the linked anime family; client-supplied display names and image URLs are not trusted.
+- Reservation switching, member removal and leave now delete a character reservation only when its `reservedByUid` matches the member being changed/removed.
+- Group create idempotency is checked before expensive catalog work; a committed creation is returned on retry, and a dangling lock fails safely rather than creating a second group. Direct join, acceptance and rejection retries are no-op successes when their corresponding mutation already committed. Achievement evaluation is best-effort and cannot turn a committed group mutation into an apparent failure.
+- Join-request acceptance/rejection triggers persist notifications; resubmitting a rejected request produces a new pending transition and notification.
+- Newly sent group messages store the original account display name/avatar alongside the roleplay identity. The bubble shows the account name beneath a different character name; tapping the message avatar opens the sender's account profile.
+- Regression tests cover Home account switching and thrown reads; Events/Fan Works feed failures; group loads/actions/streams; member roster/request/action failures; catalog and reservation failures; canonical character scope; create/join/decision idempotency; and Roleplay stale loads/context/catalog/reservation failures.
 
-## Cross-domain gaps found but not changed in this PR
+## Remaining verified gaps / decisions
 
-- **Home §5.3:** the personalized Kirari rail is now aligned, but the complete Home inventory is still not present as dedicated sections (including the current-season anime surface and some discovery/content categories). Do not treat this PR as full Home feature completion.
-- **Roleplay §11 / Profile §18:** new group chat messages now carry the original public account identity separately from the roleplay identity. Historical messages remain character-only unless they already contain account fields; no backfill is attempted because the original public profile may have changed since the message was sent.
-- **Groups §7 / Roleplay §11:** the code enforces one active reservation per character at join/approval time. The spec also mentions a founder-controlled duplicate-character policy, but there is no corresponding setting or server policy in the current model. Pending join requests do not lock characters; if two applicants request the same character, the first accepted request wins and the later approval returns a conflict. This policy needs an explicit product decision before adding pending holds or duplicate mode.
-- **Database §24:** the locked spec describes a top-level `group_members` collection, while live Functions, client repositories, and Firestore rules use `groups/{groupId}/members`. This is a schema-level divergence. No destructive migration or rules rewrite is included; it needs an explicit migration plan and production-data inventory.
-- Historical audit/state documents contain claims that conflict with current source (for example, Home display-order consumers and roleplay catalog implementation). Those snapshots were not used as proof of current behavior.
+- **Roleplay duplicate policy (§7.3/§11):** reservations remain exclusive. The Master Spec allows the founder to permit duplicate character use according to group policy; no such setting or multi-holder reservation schema exists yet.
+- **Historical chat messages (§9/§11/§18):** messages written before `senderAccountName` was added do not have the original account identity backfilled. New messages are covered; legacy-message migration/fallback remains.
+- **Group schema (§24):** the Master Spec names top-level `group_members`, `group_requests`, and `group_messages`; live client, Worker/Functions and rules use `groups/{groupId}/members|requests|messages`. This is a schema-level divergence. No destructive migration or rules rewrite is included.
+- **Disband recovery:** `groupDisband` marks `deletionPending`, deletes R2, writes stable-ID notifications, then recursively deletes Firestore. A persistent failure can leave a blocked group; structured cleanup-stage logs and an orphan/retry detector from `SECURITY_AUDIT_REPORT.md` remain outstanding.
+- **Privacy scope:** the new `isSearchable` control hides groups from Search/Discover; it does not create a separate encrypted/private-data model. Access still follows join policy and membership rules.
+- Historical audit/state documents contain stale claims about Home ordering and mock Roleplay data. They were not treated as current source evidence.
 
 ## Verification and limits
 
-- PR #253 is still draft. At the latest checked commit, GitHub Actions had created the CI, Flutter analyze/test, Android build, rules-test, and Kirari CI runs, but they were queued and had not started. No green result is claimed.
+- PR #253 remains draft. At the latest checked head, GitHub Actions had created CI, Verify Client, Kirari CI, Android/Flutter build and hosting jobs, but the jobs were queued; no green result is claimed.
+- Local test execution was unavailable in this session because the execution environment could not reach GitHub. The repository CI is the verification gate.
 - No device run, screenshot-based visual acceptance, live Firebase/Worker deployment, production-data test, or release APK is claimed.
-- Do not merge until CI, full tests, Android build, and web build pass. The user is not being asked to perform manual tests at this stage.
+- Do not merge until Functions syntax/unit tests, Firestore/Storage rules tests, Flutter analyze/tests, Android build, Worker tests, and web build pass. No package was added and no `lib_legacy/` file was changed.
