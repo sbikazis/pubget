@@ -268,7 +268,10 @@ final class FakeAnimeRepository implements AnimeRepository {
   }
 
   @override
-  Future<Result<List<Anime>>> getAnimeSummaries(List<String> animeIds) async {
+  Future<Result<List<Anime>>> getAnimeSummaries(
+    List<String> animeIds, {
+    int chunkSize = 100,
+  }) async {
     if (summariesError != null) throw summariesError!;
     return Success(animeIds.map((id) => sampleAnime(id: id)).toList());
   }
