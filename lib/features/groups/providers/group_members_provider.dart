@@ -185,18 +185,30 @@ final class GroupMembersProvider extends ChangeNotifier {
   }
 
   Future<Result<String>> createInvite(String toUid) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<String>(
+        UnknownError('No active group is selected.'),
+      );
+    }
+    final groupEpoch = _groupEpoch;
     try {
       final result = await _repository.createInvite(
-        groupId: _groupId!,
+        groupId: groupId,
         toUid: toUid,
       );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
       if (!result.isSuccess) _setFailure(result.failureOrNull!);
       return result;
     } on Object {
       const failure = UnknownError(
         'The invite could not be created. Please try again.',
       );
-      _setFailure(failure);
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
       return const FailureResult<String>(failure);
     }
   }
@@ -217,13 +229,22 @@ final class GroupMembersProvider extends ChangeNotifier {
     PubgetRank role,
     Set<GroupPermission> permissions,
   ) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
+      );
+    }
+    final groupEpoch = _groupEpoch;
     try {
-      final groupId = _groupId!;
       final result = await _repository.updateRolePermissions(
         groupId: groupId,
         role: role,
         permissions: permissions,
       );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
       } else {
@@ -234,7 +255,9 @@ final class GroupMembersProvider extends ChangeNotifier {
       const failure = UnknownError(
         'Role permissions could not be saved. Please retry.',
       );
-      _setFailure(failure);
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
       return const FailureResult<void>(failure);
     }
   }
@@ -269,6 +292,7 @@ final class GroupMembersProvider extends ChangeNotifier {
       _setFailure(failure);
       return const FailureResult<void>(failure);
     }
+    final groupEpoch = _groupEpoch;
     _state = LoadingState.refreshing;
     _safeNotify();
     try {
@@ -276,6 +300,11 @@ final class GroupMembersProvider extends ChangeNotifier {
         groupId: groupId,
         uid: uid,
       );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before ownership transfer finished.'),
+        );
+      }
       if (!prepared.isSuccess) {
         _setFailure(prepared.failureOrNull!);
         return FailureResult<void>(prepared.failureOrNull!);
@@ -330,6 +359,7 @@ final class GroupMembersProvider extends ChangeNotifier {
       _setFailure(failure);
       return const FailureResult<void>(failure);
     }
+    final groupEpoch = _groupEpoch;
     _state = LoadingState.refreshing;
     _safeNotify();
     try {
@@ -337,6 +367,9 @@ final class GroupMembersProvider extends ChangeNotifier {
         groupId: groupId,
         uid: uid,
       );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
         return result;
@@ -401,22 +434,33 @@ final class GroupMembersProvider extends ChangeNotifier {
       );
 
   Future<Result<void>> _act(Future<Result<void>> Function() action) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
+      );
+    }
+    final groupEpoch = _groupEpoch;
     _state = LoadingState.refreshing;
     _safeNotify();
     try {
       final result = await action();
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
         return result;
       }
-      final groupId = _groupId;
-      if (groupId != null) await load(groupId);
+      await load(groupId);
       return result;
     } on Object {
       const failure = UnknownError(
         'The group member action failed. Please try again.',
       );
-      _setFailure(failure);
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
       return const FailureResult<void>(failure);
     }
   }
