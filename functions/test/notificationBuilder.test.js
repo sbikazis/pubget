@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createNotificationBuilder } = require("../src/notificationBuilder");
+const { createNotificationBuilder, PUSH_TYPES } = require("../src/notificationBuilder");
 
 function fakeDb() {
   const documents = new Map();
@@ -40,11 +40,30 @@ function fakeDb() {
           documents.set(ref.path, data);
           writes.push(ref.path);
         },
+        update(ref, data) {
+          const previous = documents.get(ref.path) || {};
+          const next = { ...previous };
+          Object.entries(data).forEach(([key, value]) => {
+            next[key] = applySentinel(previous[key], value);
+          });
+          documents.set(ref.path, next);
+          writes.push(ref.path);
+        },
         set() {},
       });
     },
   };
-  return { db, writes };
+  return { db, writes, documents };
+}
+
+function applySentinel(current, value) {
+  if (value && typeof value === "object" && value.__inc) {
+    return Number(current || 0) + value.__inc;
+  }
+  if (value && typeof value === "object" && value.__union) {
+    return [...new Set([...(Array.isArray(current) ? current : []), ...value.__union])];
+  }
+  return value;
 }
 
 test("deterministic notification IDs make builder retries idempotent", async () => {
@@ -54,7 +73,8 @@ test("deterministic notification IDs make builder retries idempotent", async () 
     messaging: { sendEachForMulticast: async () => ({ responses: [] }) },
     FieldValue: {
       serverTimestamp: () => "timestamp",
-      increment: (value) => value,
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
     },
   });
   const input = {
@@ -68,7 +88,63 @@ test("deterministic notification IDs make builder retries idempotent", async () 
     title: "Group",
     body: "Message",
   };
-  assert.deepEqual(await builder.build(input), { created: 1 });
-  assert.deepEqual(await builder.build(input), { created: 0 });
+  assert.deepEqual(await builder.build(input), { created: 1, grouped: 0 });
+  assert.deepEqual(await builder.build(input), { created: 0, grouped: 0 });
   assert.equal(writes.length, 1);
+});
+
+test("grouped likes merge into one notification with a distinct actor count", async () => {
+  const { db, writes, documents } = fakeDb();
+  const builder = createNotificationBuilder({
+    db,
+    messaging: { sendEachForMulticast: async () => ({ responses: [] }) },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  const base = {
+    recipientIds: ["recipient"],
+    type: "kirari_like",
+    targetId: "reel",
+    action: "liked",
+    destination: "/kirari/reel",
+    groupKey: "kirari_likes_reel",
+    title: "Kirari",
+    body: "Someone liked your video",
+  };
+  assert.deepEqual(
+    await builder.build({ ...base, id: "like-1", actorId: "a1" }),
+    { created: 1, grouped: 0 },
+  );
+  assert.deepEqual(
+    await builder.build({ ...base, id: "like-2", actorId: "a2" }),
+    { created: 1, grouped: 1 },
+  );
+  assert.equal(documents.size, 1, "a group must stay in one document");
+  const grouped = [...documents.values()][0];
+  assert.equal(grouped.groupCount, 2);
+  assert.deepEqual(grouped.actorIds, ["a1", "a2"]);
+  assert.equal(grouped.lastActorId, "a2");
+
+  // A repeated actor is idempotent inside the group.
+  assert.deepEqual(
+    await builder.build({ ...base, id: "like-3", actorId: "a2" }),
+    { created: 0, grouped: 0 },
+  );
+  assert.equal([...documents.values()][0].groupCount, 2);
+});
+
+test("important spec types are push-worthy", () => {
+  for (const type of [
+    "event_ended",
+    "game_completed",
+    "achievement_unlocked",
+    "friend_accepted",
+    "member_warning",
+    "kirari_comment",
+  ]) {
+    assert.equal(PUSH_TYPES.has(type), true, `${type} must reach the user`);
+  }
 });

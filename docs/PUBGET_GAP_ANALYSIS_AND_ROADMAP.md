@@ -43,7 +43,7 @@
 | **18 الملف الشخصي** | ✅/🔶 | إعادة تصميم 5 أقسام (PR #100) + زر تعديل يعمل + fan-works list/ghost bio fix | `edit_profile_page` + `friend_requests_page` hardcoded EN |
 | **19 الاقتصاد/متجر/Premium/إعلانات** | 🔴 | Ledger/ربح/caps/متجر (7 عناصر) ✅؛ **الإعلانات MOCK** (أعلاه)؛ **لا أكواد تفعيل Premium**؛ لا طبقة Billing معزولة؛ لا ندرة Common..Mythic؛ لا قسم "توسعات تقنية" | بناء Billing Layer + أكواد تفعيل Admin + إصلاح إعلانات كاملة (مقاس Cooldown no-fill Rewarded) + ندرة + توسعات |
 | **20 الإنجازات** | ✅/🔶 | المحرك server-authoritative + كتلوج 10 + `getAchievements` + Hard Verify (emulator) | صفحة تقدم لكل إنجاز (7/10) + ندرة + حالة مقفل/حديث |
-| **21 الإشعارات والدوائر الحمراء** | ✅/🔶 | Builder idempotent + markRead/All + FCM + UnreadEngine عبر التبويبات/Drawer ✅ | تجميع ذكي ("3 مستخدمين أعجبوا") غير مؤكد؛ عنوان الصندوق hardcoded EN |
+| **21 الإشعارات والدوائر الحمراء** | ✅/🔶 | Builder idempotent + markRead/All + FCM + UnreadEngine عبر التبويبات/Drawer ✅ | تجميع ذكي ("3 مستخدمين أعجبوا") مطبّق خادمياً وواجهةً؛ صندوق الإشعارات مترجم عربي/إنجليزي |
 | **22 الإعدادات والدليل** | 🔶 | إعدادات ملوّنة (حساب/مظهر/لغة/مساعدة/حول) | فئات ناقصة (إشعارات/خصوصية/أمان/بيانات) حسب 22؛ **الدليل منشور EN** وخالٍ من مواضيع (Chat/Roles/Roleplay/Respect/Moderation) |
 | **23 الأمان والإشراف** | ✅/🔶 | Rules قوية (User+Ownership+Membership+Role+Action، حسّاسات مقفلة)، Storage صارم | **لا يوجد أي callable اعتدال/ادمن**: `needs_review` و`flagged` (edits/anime/fan works) بلا حل — بلاغات بلا queue؛ Server Rules على chat/media صلبة |
 | **24 قاعدة البيانات** | 🔶 | مجموعات حول Domains؛ عضوية المجموعة في `groups/{id}/members` (الوثيقة تقول `group_members`أعلى مستوى)؛ لا `schemaVersion` معمّم | توثيق/توحيد الأسماء + reels schema |

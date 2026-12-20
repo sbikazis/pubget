@@ -12,6 +12,9 @@ final class AppNotification {
     required this.createdAt,
     required this.readAt,
     required this.groupKey,
+    this.groupCount = 1,
+    this.actorIds = const <String>[],
+    this.lastActorId,
   });
 
   final String id;
@@ -24,8 +27,12 @@ final class AppNotification {
   final DateTime? createdAt;
   final DateTime? readAt;
   final String? groupKey;
+  final int groupCount;
+  final List<String> actorIds;
+  final String? lastActorId;
 
   bool get isUnread => readAt == null;
+  bool get isGrouped => groupKey != null && groupCount > 1;
 
   factory AppNotification.fromMap(
     Map<String, dynamic> map, {
@@ -43,6 +50,10 @@ final class AppNotification {
     createdAt: _date(map['createdAt']),
     readAt: _date(map['readAt']),
     groupKey: map['groupKey'] as String?,
+    groupCount: (map['groupCount'] as num?)?.toInt() ?? 1,
+    actorIds: (map['actorIds'] as List?)?.whereType<String>().toList() ??
+        const <String>[],
+    lastActorId: map['lastActorId'] as String?,
   );
 }
 
