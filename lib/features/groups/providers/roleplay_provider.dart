@@ -36,6 +36,8 @@ final class RoleplayProvider extends ChangeNotifier {
   List<RoleplayCharacter> _characters = const <RoleplayCharacter>[];
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
+  int _loadEpoch = 0;
+  bool _disposed = false;
 
   List<RoleplayCharacter> get characters => _characters;
   LoadingState get state => _state;
