@@ -143,6 +143,11 @@ final class RoleplayProvider extends ChangeNotifier {
     String groupId,
     RoleplayCharacter character,
   ) async {
+    if (_groupId != groupId) {
+      return const FailureResult<void>(
+        UnknownError('The active group changed before reserving the character.'),
+      );
+    }
     final epoch = _loadEpoch;
     _state = LoadingState.refreshing;
     _safeNotify();
@@ -157,10 +162,14 @@ final class RoleplayProvider extends ChangeNotifier {
       const failure = UnknownError(
         'The character could not be reserved. Please try again.',
       );
-      if (!_disposed && epoch == _loadEpoch) _setFailure(failure);
+      if (!_disposed && epoch == _loadEpoch && _groupId == groupId) {
+        _setFailure(failure);
+      }
       return const FailureResult<void>(failure);
     }
-    if (_disposed || epoch != _loadEpoch) return result;
+    if (_disposed || epoch != _loadEpoch || _groupId != groupId) {
+      return result;
+    }
     result.fold(
       onSuccess: (_) {
         _characters = _characters
