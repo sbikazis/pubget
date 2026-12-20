@@ -516,9 +516,16 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         context.data.roleplayCharacter.key;
       const characterRef = characterKey ?
         groupPath(db, groupId).collection("characters").doc(characterKey) : null;
-      if (characterRef) await transaction.get(characterRef);
+      const characterReservation = characterRef
+        ? await transaction.get(characterRef)
+        : null;
       transaction.delete(memberPath(db, groupId, uid));
-      if (characterRef) transaction.delete(characterRef);
+      // Never release a reservation owned by a different member if legacy or
+      // inconsistent membership data points at the same character key.
+      if (characterReservation && characterReservation.exists &&
+          characterReservation.data().reservedByUid === uid) {
+        transaction.delete(characterRef);
+      }
       transaction.update(groupPath(db, groupId), {
         membersCount: Math.max(1, (data.membersCount || 1) - 1),
       });
@@ -905,9 +912,14 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         target.data().roleplayCharacter.key;
       const characterRef = characterKey ?
         groupPath(db, groupId).collection("characters").doc(characterKey) : null;
-      if (characterRef) await transaction.get(characterRef);
+      const characterReservation = characterRef
+        ? await transaction.get(characterRef)
+        : null;
       transaction.delete(targetRef);
-      if (characterRef) transaction.delete(characterRef);
+      if (characterReservation && characterReservation.exists &&
+          characterReservation.data().reservedByUid === targetUid) {
+        transaction.delete(characterRef);
+      }
       transaction.update(groupPath(db, groupId), {
         membersCount: Math.max(1, (group.membersCount || 1) - 1),
       });
@@ -1110,8 +1122,13 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         member.data().roleplayCharacter.key;
       const previousRef = previousKey && previousKey !== characterKey ?
         groupPath(db, groupId).collection("characters").doc(previousKey) : null;
-      if (previousRef) await transaction.get(previousRef);
-      if (previousRef) transaction.delete(previousRef);
+      const previousReservation = previousRef
+        ? await transaction.get(previousRef)
+        : null;
+      if (previousReservation && previousReservation.exists &&
+          previousReservation.data().reservedByUid === uid) {
+        transaction.delete(previousRef);
+      }
       transaction.set(characterRef, {
         reservedByUid: uid,
         reservedAt: FieldValue.serverTimestamp(),
