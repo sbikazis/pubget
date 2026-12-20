@@ -42,28 +42,56 @@ final class RoleplayProvider extends ChangeNotifier {
   Failure? get failure => _failure;
 
   Future<void> load(String groupId) async {
+    final epoch = ++_loadEpoch;
+    _characters = const <RoleplayCharacter>[];
+    _failure = null;
     _state = LoadingState.loading;
-    notifyListeners();
-    final context = await _repository.roleplayContext(groupId);
-    if (context.isSuccess) {
-      await _loadCatalog(context.valueOrNull!);
-    } else {
-      _setFailure(context.failureOrNull!);
+    _safeNotify();
+    try {
+      final context = await _repository.roleplayContext(groupId);
+      if (_disposed || epoch != _loadEpoch) return;
+      if (context.isSuccess) {
+        await _loadCatalog(context.valueOrNull!, epoch);
+      } else {
+        _setFailure(context.failureOrNull!);
+      }
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) return;
+      _setFailure(
+        const UnknownError(
+          'Roleplay characters could not be loaded. Please retry.',
+        ),
+      );
     }
   }
 
-  Future<void> _loadCatalog(RoleplayGroupContext context) async {
-    final reserved = context.reservedKeys;
-    final catalog = await _roster(context, reserved);
-    catalog.fold(
-      onSuccess: (characters) {
-        _characters = characters;
-        _state = characters.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: _setFailure,
-    );
-    notifyListeners();
+  Future<void> _loadCatalog(
+    RoleplayGroupContext context,
+    int epoch,
+  ) async {
+    try {
+      final reserved = context.reservedKeys;
+      final catalog = await _roster(context, reserved);
+      if (_disposed || epoch != _loadEpoch) return;
+      catalog.fold(
+        onSuccess: (characters) {
+          _characters = characters;
+          _state = characters.isEmpty
+              ? LoadingState.empty
+              : LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: _setFailure,
+      );
+      _safeNotify();
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) return;
+      _setFailure(
+        const UnknownError(
+          'The character catalog could not be loaded. Please retry.',
+        ),
+      );
+    }
   }
 
   /// Reads the roster page by page and drops the characters the group has
@@ -111,20 +139,34 @@ final class RoleplayProvider extends ChangeNotifier {
     String groupId,
     RoleplayCharacter character,
   ) async {
+    final epoch = _loadEpoch;
     _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await _repository.reserveCharacter(
-      groupId: groupId,
-      characterKey: character.key,
-      character: character,
-    );
+    _safeNotify();
+    late final Result<void> result;
+    try {
+      result = await _repository.reserveCharacter(
+        groupId: groupId,
+        characterKey: character.key,
+        character: character,
+      );
+    } on Object {
+      const failure = UnknownError(
+        'The character could not be reserved. Please try again.',
+      );
+      if (!_disposed && epoch == _loadEpoch) _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
+    if (_disposed || epoch != _loadEpoch) return result;
     result.fold(
       onSuccess: (_) {
         _characters = _characters
             .where((item) => item.key != character.key)
             .toList(growable: false);
-        _state = LoadingState.loaded;
-        notifyListeners();
+        _state = _characters.isEmpty
+            ? LoadingState.empty
+            : LoadingState.loaded;
+        _failure = null;
+        _safeNotify();
       },
       onFailure: _setFailure,
     );
@@ -136,6 +178,17 @@ final class RoleplayProvider extends ChangeNotifier {
     _state = failure is NetworkError
         ? LoadingState.offline
         : LoadingState.error;
-    notifyListeners();
+    _safeNotify();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _loadEpoch += 1;
+    super.dispose();
   }
 }
