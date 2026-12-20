@@ -32,6 +32,22 @@ void main() {
     expect(provider.failure, isA<UnknownError>());
   });
 
+  test('deciding a join request refreshes the request queue, not members', () async {
+    final repository = _JoinRequestRepository();
+    final provider = GroupMembersProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.loadRequests('group-1');
+    final result = await provider.decideRequest('user-1', accept: false);
+
+    expect(result.isSuccess, isTrue);
+    expect(repository.requestReads, 2);
+    expect(repository.rejectCalls, 1);
+    expect(repository.memberReads, 0);
+    expect(provider.requests, isEmpty);
+    expect(provider.state, LoadingState.empty);
+  });
+
   test('a thrown member action returns a typed failure', () async {
     final provider = GroupMembersProvider(
       repository: _ThrowingGroupMembersRepository(),
@@ -56,6 +72,42 @@ final class _ThrowingGroupMembersRepository
     String? afterUid,
   }) async {
     throw StateError('member service unavailable');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
+}
+
+
+final class _JoinRequestRepository implements GroupMembersRepository {
+  int requestReads = 0;
+  int rejectCalls = 0;
+  int memberReads = 0;
+
+  @override
+  Future<Result<List<JoinRequest>>> getJoinRequests(String groupId) async {
+    requestReads += 1;
+    return const Success<List<JoinRequest>>(<JoinRequest>[]);
+  }
+
+  @override
+  Future<Result<void>> rejectJoinRequest({
+    required String groupId,
+    required String uid,
+  }) async {
+    rejectCalls += 1;
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<List<GroupMember>>> getMembers(
+    String groupId, {
+    int limit = 25,
+    String? afterUid,
+  }) async {
+    memberReads += 1;
+    return const Success<List<GroupMember>>(<GroupMember>[]);
   }
 
   @override
