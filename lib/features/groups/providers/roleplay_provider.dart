@@ -37,6 +37,7 @@ final class RoleplayProvider extends ChangeNotifier {
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   int _loadEpoch = 0;
+  String? _groupId;
   bool _disposed = false;
 
   List<RoleplayCharacter> get characters => _characters;
@@ -44,6 +45,7 @@ final class RoleplayProvider extends ChangeNotifier {
   Failure? get failure => _failure;
 
   Future<void> load(String groupId) async {
+    _groupId = groupId;
     final epoch = ++_loadEpoch;
     _characters = const <RoleplayCharacter>[];
     _failure = null;
@@ -172,6 +174,45 @@ final class RoleplayProvider extends ChangeNotifier {
       },
       onFailure: _setFailure,
     );
+    return result;
+  }
+
+  Future<Result<void>> release(
+    String groupId,
+    String characterKey,
+  ) async {
+    if (_groupId != groupId || characterKey.trim().isEmpty) {
+      return const FailureResult<void>(
+        UnknownError('The active roleplay character could not be identified.'),
+      );
+    }
+    final epoch = _loadEpoch;
+    _state = LoadingState.refreshing;
+    _failure = null;
+    _safeNotify();
+    late final Result<void> result;
+    try {
+      result = await _repository.releaseCharacter(
+        groupId: groupId,
+        characterKey: characterKey,
+      );
+    } on Object {
+      const failure = UnknownError(
+        'The character could not be released. Please try again.',
+      );
+      if (!_disposed && epoch == _loadEpoch && _groupId == groupId) {
+        _setFailure(failure);
+      }
+      return const FailureResult<void>(failure);
+    }
+    if (_disposed || epoch != _loadEpoch || _groupId != groupId) {
+      return result;
+    }
+    if (!result.isSuccess) {
+      _setFailure(result.failureOrNull!);
+      return result;
+    }
+    await load(groupId);
     return result;
   }
 
