@@ -5,6 +5,7 @@ const PUSH_TYPES = new Set([
   "private_message",
   "join_request",
   "request_accepted",
+  "request_rejected",
   "friend_request",
   "respect_received",
   "edit_published",
