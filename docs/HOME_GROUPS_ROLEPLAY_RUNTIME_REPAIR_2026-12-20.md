@@ -56,5 +56,6 @@ Authority: `docs/PUBGET_MASTER_SPEC.md` axes 02, 05, 07, 08, 09, 11, 18, 23, 24,
 
 - PR #253 remains draft. At the latest checked head, GitHub Actions had created CI, Verify Client, Kirari CI, Android/Flutter build and hosting jobs, but the jobs were queued; no green result is claimed.
 - Local test execution was unavailable in this session because the execution environment could not reach GitHub. The repository CI is the verification gate.
+- The latest disband recovery implementation and its new Vitest regression test have been committed to the PR branch; CI has not yet returned a result for these commits, so the test is not claimed as passed.
 - No device run, screenshot-based visual acceptance, live Firebase/Worker deployment, production-data test, or release APK is claimed.
 - Do not merge until Functions syntax/unit tests, Firestore/Storage rules tests, Flutter analyze/tests, Android build, Worker tests, and web build pass. No package was added and no `lib_legacy/` file was changed.
