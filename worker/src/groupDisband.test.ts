@@ -15,6 +15,7 @@ function harness() {
   let failRecursiveDelete = true;
 
   const groupRef: any = {
+    path: "groups/group-1",
     get: async () => ({ exists: !!Object.keys(groupData).length, data: () => groupData }),
     collection: (name: string) => ({
       get: async () => name === "members"
@@ -50,7 +51,7 @@ function harness() {
     runTransaction: async (callback: (transaction: any) => Promise<unknown>) =>
       callback({
         get: async (ref: any) => ref === groupRef
-          ? { exists: true, data: () => ({ ...groupData }) }
+          ? { exists: !!Object.keys(groupData).length, data: () => ({ ...groupData }) }
           : { exists: jobs.has("group-1"), data: () => jobs.get("group-1") },
         update: (_ref: any, value: Record<string, unknown>) => Object.assign(groupData, value),
       }),
@@ -69,6 +70,9 @@ function harness() {
       recursiveDeleteCalls += 1;
       if (failRecursiveDelete) {
         failRecursiveDelete = false;
+        // Simulate Firestore removing the group root before the cleanup
+        // response is lost. The durable job must still authorize the retry.
+        Object.keys(groupData).forEach((key) => delete groupData[key]);
         throw new Error("simulated partial recursive-delete failure");
       }
       Object.keys(groupData).forEach((key) => delete groupData[key]);
