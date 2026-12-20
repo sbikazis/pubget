@@ -586,6 +586,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       transaction.update(requestRef, {
         status: "accepted",
         decidedAt: FieldValue.serverTimestamp(),
+        decidedBy: uid,
       });
     });
     if (achievements && typeof achievements.evaluate === "function") {
@@ -607,7 +608,18 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if (!permissionFor(context.data, role.data(), "manageRequests")) {
         throw new HttpsError("permission-denied", "You cannot manage join requests.");
       }
-      transaction.delete(groupPath(db, groupId).collection("requests").doc(targetUid));
+      const requestRef = groupPath(db, groupId)
+        .collection("requests")
+        .doc(targetUid);
+      const request = await transaction.get(requestRef);
+      if (!request.exists || request.data().status !== "pending") {
+        throw new HttpsError("not-found", "Join request not found.");
+      }
+      transaction.update(requestRef, {
+        status: "rejected",
+        decidedAt: FieldValue.serverTimestamp(),
+        decidedBy: uid,
+      });
     });
     return { ok: true };
   }
