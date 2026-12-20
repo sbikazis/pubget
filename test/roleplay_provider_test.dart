@@ -67,6 +67,25 @@ void main() {
     expect(provider.failure, isA<UnknownError>());
   });
 
+  test('a stale group route cannot reserve a character in another group', () async {
+    final repository = _FakeRoleplayRepository();
+    final provider = RoleplayProvider(
+      repository: repository,
+      catalogRepository: _FakeCatalogRepository(),
+    );
+    addTearDown(provider.dispose);
+    await provider.load('group-1');
+    await provider.load('group-2');
+
+    final result = await provider.reserve(
+      'group-1',
+      const RoleplayCharacter(key: 'character-1', name: 'Character One', avatarUrl: ''),
+    );
+
+    expect(result.isSuccess, isFalse);
+    expect(repository.reserveCalls, 0);
+  });
+
   test('a thrown character release returns a recoverable failure', () async {
     final repository = _FakeRoleplayRepository()
       ..releaseError = StateError('release unavailable');
@@ -136,6 +155,7 @@ final class _FakeRoleplayRepository implements RoleplayRepository {
   Object? contextError;
   Object? reserveError;
   Object? releaseError;
+  int reserveCalls = 0;
   String? delayedGroupId;
   Completer<Result<RoleplayGroupContext>>? delayedContext;
 
@@ -159,6 +179,7 @@ final class _FakeRoleplayRepository implements RoleplayRepository {
     required String characterKey,
     required RoleplayCharacter character,
   }) async {
+    reserveCalls += 1;
     if (reserveError != null) throw reserveError!;
     return const Success<void>(null);
   }
