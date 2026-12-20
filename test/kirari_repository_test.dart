@@ -104,7 +104,7 @@ void main() {
       final tracks = await repository.getAudioLibrary();
       expect(tracks, isEmpty);
       expect(client.lastRequest, isNotNull);
-      expect(client.lastRequest!.headers['Authorization'], 'Bearer test-token');
+      expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
       expect(client.lastRequest!.url.path, '/callables/getKirariAudioLibrary');
     });
 
@@ -187,7 +187,7 @@ void main() {
         ),
         httpClient: client,
         workerUrl: 'https://worker.test',
-        idTokenProvider: () async => throw StateError('guest must not request a token'),
+        idTokenProvider: () async => 'viewer-token',
       );
 
       final reels = await repository.getReelsByEntity(
@@ -196,7 +196,7 @@ void main() {
       );
       expect(reels, isEmpty);
       expect(client.lastRequest!.url.path, '/callables/getKirariReelsByEntity');
-      expect(client.lastRequest!.headers.containsKey('Authorization'), isFalse);
+      expect(client.lastRequest!.headers['Authorization'], 'Bearer viewer-token');
       final request = client.lastRequest! as http.Request;
       expect(jsonDecode(request.body), {
         'entityType': 'anime',
