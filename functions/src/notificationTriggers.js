@@ -50,7 +50,7 @@ function createNotificationTriggers({ db, builder }) {
     const requesterId = request.userId || request.uid || event.params.requestId;
     if (!ownerId || !requesterId) return;
     return builder.build({
-      id: `join_request_${groupId}_${event.params.requestId}`,
+      id: `join_request_${event.id}`,
       recipientIds: [ownerId],
       type: "join_request",
       actorId: requesterId,
@@ -97,7 +97,7 @@ function createNotificationTriggers({ db, builder }) {
     if (!group.exists || !recipientId) return;
     const accepted = after.status === "accepted";
     return builder.build({
-      id: `request_${after.status}_${groupId}_${event.params.requestId}`,
+      id: `join_decision_${event.id}`,
       recipientIds: [recipientId],
       type: accepted ? "request_accepted" : "request_rejected",
       actorId: after.decidedBy || null,
