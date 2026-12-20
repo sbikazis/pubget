@@ -173,36 +173,52 @@ final class GroupCatalogProvider extends ChangeNotifier {
     } else {
       _animeFailure = null;
     }
-    final result = await _repository.browseAnime(request, page: page);
-    if (_disposed || generation != _animeGeneration) return;
-    _animeLoadingMore = false;
-    result.fold(
-      onSuccess: (page_) {
-        _anime = loadMore ? _mergeAnime(_anime, page_.items) : page_.items;
-        _animePage = page_.page;
-        _animeHasNextPage = page_.hasNextPage && page_.items.isNotEmpty;
-        _animeFailure = null;
-        _animeState = _anime.isEmpty
-            ? LoadingState.empty
-            : LoadingState.loaded;
-      },
-      onFailure: (failure) {
-        if (loadMore) {
-          // The pages already on screen stay: a failed tail is a retry, not a
-          // lost list.
-          _animePageFailure = failure;
+    try {
+      final result = await _repository.browseAnime(request, page: page);
+      if (_disposed || generation != _animeGeneration) return;
+      _animeLoadingMore = false;
+      result.fold(
+        onSuccess: (page_) {
+          _anime = loadMore ? _mergeAnime(_anime, page_.items) : page_.items;
+          _animePage = page_.page;
+          _animeHasNextPage = page_.hasNextPage && page_.items.isNotEmpty;
+          _animeFailure = null;
           _animeState = _anime.isEmpty
-              ? _stateFor(failure)
+              ? LoadingState.empty
               : LoadingState.loaded;
-          return;
-        }
+        },
+        onFailure: (failure) {
+          if (loadMore) {
+            _animePageFailure = failure;
+            _animeState = _anime.isEmpty
+                ? _stateFor(failure)
+                : LoadingState.loaded;
+            return;
+          }
+          _anime = const <CatalogAnime>[];
+          _animeHasNextPage = false;
+          _animeFailure = failure;
+          _animeState = _stateFor(failure);
+        },
+      );
+      _safeNotify();
+    } on Object {
+      if (_disposed || generation != _animeGeneration) return;
+      _animeLoadingMore = false;
+      const failure = UnknownError(
+        'The anime catalog could not be loaded. Please retry.',
+      );
+      if (loadMore) {
+        _animePageFailure = failure;
+        _animeState = _anime.isEmpty ? LoadingState.error : LoadingState.loaded;
+      } else {
         _anime = const <CatalogAnime>[];
         _animeHasNextPage = false;
         _animeFailure = failure;
-        _animeState = _stateFor(failure);
-      },
-    );
-    _safeNotify();
+        _animeState = LoadingState.error;
+      }
+      _safeNotify();
+    }
   }
 
   List<CatalogAnime> _mergeAnime(
@@ -339,43 +355,66 @@ final class GroupCatalogProvider extends ChangeNotifier {
     } else {
       _charactersFailure = null;
     }
-    final result = await _repository.browseCharacters(request, page: page);
-    if (_disposed || generation != _charactersGeneration) return;
-    _charactersLoadingMore = false;
-    result.fold(
-      onSuccess: (page_) {
-        final reserved = _reservedKeys;
-        final decorated = page_.items
-            .map(
-              (item) => reserved.contains(item.key) ? item.asReserved() : item,
-            )
-            .toList(growable: false);
-        _characters = loadMore
-            ? _mergeCharacters(_characters, decorated)
-            : decorated;
-        if (page_.seasons.isNotEmpty) _seasons = page_.seasons;
-        _charactersPage = page_.page;
-        _charactersHasNextPage = page_.hasNextPage && page_.items.isNotEmpty;
-        _charactersFailure = null;
-        _charactersState = _characters.isEmpty
-            ? LoadingState.empty
-            : LoadingState.loaded;
-      },
-      onFailure: (failure) {
-        if (loadMore) {
-          _charactersPageFailure = failure;
+    try {
+      final result = await _repository.browseCharacters(request, page: page);
+      if (_disposed || generation != _charactersGeneration) return;
+      _charactersLoadingMore = false;
+      result.fold(
+        onSuccess: (page_) {
+          final reserved = _reservedKeys;
+          final decorated = page_.items
+              .map(
+                (item) => reserved.contains(item.key)
+                    ? item.asReserved()
+                    : item,
+              )
+              .toList(growable: false);
+          _characters = loadMore
+              ? _mergeCharacters(_characters, decorated)
+              : decorated;
+          if (page_.seasons.isNotEmpty) _seasons = page_.seasons;
+          _charactersPage = page_.page;
+          _charactersHasNextPage =
+              page_.hasNextPage && page_.items.isNotEmpty;
+          _charactersFailure = null;
           _charactersState = _characters.isEmpty
-              ? _stateFor(failure)
+              ? LoadingState.empty
               : LoadingState.loaded;
-          return;
-        }
+        },
+        onFailure: (failure) {
+          if (loadMore) {
+            _charactersPageFailure = failure;
+            _charactersState = _characters.isEmpty
+                ? _stateFor(failure)
+                : LoadingState.loaded;
+            return;
+          }
+          _characters = const <RoleplayCharacter>[];
+          _charactersHasNextPage = false;
+          _charactersFailure = failure;
+          _charactersState = _stateFor(failure);
+        },
+      );
+      _safeNotify();
+    } on Object {
+      if (_disposed || generation != _charactersGeneration) return;
+      _charactersLoadingMore = false;
+      const failure = UnknownError(
+        'The character catalog could not be loaded. Please retry.',
+      );
+      if (loadMore) {
+        _charactersPageFailure = failure;
+        _charactersState = _characters.isEmpty
+            ? LoadingState.error
+            : LoadingState.loaded;
+      } else {
         _characters = const <RoleplayCharacter>[];
         _charactersHasNextPage = false;
         _charactersFailure = failure;
-        _charactersState = _stateFor(failure);
-      },
-    );
-    _safeNotify();
+        _charactersState = LoadingState.error;
+      }
+      _safeNotify();
+    }
   }
 
   List<RoleplayCharacter> _mergeCharacters(
