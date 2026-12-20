@@ -205,38 +205,62 @@ final class GroupProvider extends ChangeNotifier {
     _joinedUserId = userId;
     _joinedFailure = null;
     _joinedState = LoadingState.loading;
-    notifyListeners();
+    _safeNotify();
     final first = Completer<void>();
-    _joinedSubscription = _repository.watchJoinedGroups(userId).listen(
-      (result) {
-        if (_disposed) return;
-        result.fold(
-          onSuccess: (groups) {
-            _joinedGroups = groups;
-            _joinedFailure = null;
-            _joinedState =
-                groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
-          },
-          onFailure: (failure) {
-            _joinedFailure = failure;
-            _joinedState = failure is NetworkError
-                ? LoadingState.offline
-                : LoadingState.error;
-          },
-        );
-        if (!first.isCompleted) first.complete();
-        notifyListeners();
-      },
-      onError: (_) {
-        if (_disposed || _joinedUserId != userId) return;
+    try {
+      _joinedSubscription = _repository.watchJoinedGroups(userId).listen(
+        (result) {
+          if (_disposed || _joinedUserId != userId) return;
+          result.fold(
+            onSuccess: (groups) {
+              _joinedGroups = groups;
+              _joinedFailure = null;
+              _joinedState =
+                  groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
+            },
+            onFailure: (failure) {
+              _joinedFailure = failure;
+              _joinedState = failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error;
+            },
+          );
+          if (!first.isCompleted) first.complete();
+          _safeNotify();
+        },
+        onError: (_) {
+          if (_disposed || _joinedUserId != userId) return;
+          _joinedFailure = const UnknownError(
+            'Joined groups could not be loaded. Please retry.',
+          );
+          _joinedState = LoadingState.error;
+          if (!first.isCompleted) first.complete();
+          _safeNotify();
+        },
+        onDone: () {
+          if (_disposed ||
+              _joinedUserId != userId ||
+              first.isCompleted) {
+            return;
+          }
+          _joinedFailure = const UnknownError(
+            'The joined groups stream ended before data arrived.',
+          );
+          _joinedState = LoadingState.error;
+          first.complete();
+          _safeNotify();
+        },
+      );
+    } on Object {
+      if (!_disposed && _joinedUserId == userId) {
         _joinedFailure = const UnknownError(
-          'Joined groups could not be loaded. Please retry.',
+          'Joined groups could not be opened. Please retry.',
         );
         _joinedState = LoadingState.error;
         if (!first.isCompleted) first.complete();
-        notifyListeners();
-      },
-    );
+        _safeNotify();
+      }
+    }
     await first.future;
   }
 
