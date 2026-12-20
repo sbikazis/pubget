@@ -402,6 +402,37 @@ test("acceptJoinRequest leaves a conflicting roleplay request pending", async ()
   assert.equal(store["groups/g1/members/alice"], undefined);
 });
 
+test("joinGroup retry after a committed membership does not replay achievements", async () => {
+  const store = {
+    "groups/g1": {
+      type: "public",
+      joinPolicy: "open",
+      membersCount: 1,
+      maxMembers: 100,
+    },
+  };
+  let achievementCalls = 0;
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    achievements: {
+      evaluate: async () => {
+        achievementCalls += 1;
+        throw new Error("achievement service unavailable");
+      },
+    },
+  });
+  const request = { auth: { uid: "alice" }, data: { groupId: "g1" } };
+
+  await domain.joinGroup(request);
+  await domain.joinGroup(request);
+
+  assert.ok(store["groups/g1/members/alice"]);
+  assert.equal(store["groups/g1"].membersCount, 2);
+  assert.equal(achievementCalls, 1);
+});
+
 test("createGroup idempotency returns the committed group without replaying achievements", async () => {
   const store = { "users/alice": {} };
   let achievementCalls = 0;
