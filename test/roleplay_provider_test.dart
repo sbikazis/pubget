@@ -67,6 +67,40 @@ void main() {
     expect(provider.failure, isA<UnknownError>());
   });
 
+  test('a thrown character release returns a recoverable failure', () async {
+    final repository = _FakeRoleplayRepository()
+      ..releaseError = StateError('release unavailable');
+    final provider = RoleplayProvider(
+      repository: repository,
+      catalogRepository: _FakeCatalogRepository(),
+    );
+    addTearDown(provider.dispose);
+    await provider.load('group-1');
+
+    final result = await provider.release('group-1', 'character-1');
+
+    expect(result.isSuccess, isFalse);
+    expect(result.failureOrNull, isA<UnknownError>());
+    expect(provider.state, LoadingState.error);
+  });
+
+  test('successful character release refreshes the available roster', () async {
+    final catalog = _FakeCatalogRepository();
+    final provider = RoleplayProvider(
+      repository: _FakeRoleplayRepository(),
+      catalogRepository: catalog,
+    );
+    addTearDown(provider.dispose);
+    await provider.load('group-1');
+
+    final result = await provider.release('group-1', 'character-1');
+
+    expect(result.isSuccess, isTrue);
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.characters.single.key, 'character-1');
+    expect(catalog.characterCalls, 2);
+  });
+
   test('a stale context response cannot replace the newer group roster', () async {
     final repository = _FakeRoleplayRepository();
     final firstContext = Completer<Result<RoleplayGroupContext>>();
@@ -101,6 +135,7 @@ void main() {
 final class _FakeRoleplayRepository implements RoleplayRepository {
   Object? contextError;
   Object? reserveError;
+  Object? releaseError;
   String? delayedGroupId;
   Completer<Result<RoleplayGroupContext>>? delayedContext;
 
@@ -132,7 +167,10 @@ final class _FakeRoleplayRepository implements RoleplayRepository {
   Future<Result<void>> releaseCharacter({
     required String groupId,
     required String characterKey,
-  }) async => const Success<void>(null);
+  }) async {
+    if (releaseError != null) throw releaseError!;
+    return const Success<void>(null);
+  }
 }
 
 final class _FakeCatalogRepository implements GroupCatalogRepository {
