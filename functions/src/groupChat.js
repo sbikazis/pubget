@@ -877,6 +877,8 @@ function buildForwardedMessage({
     senderId: uid,
     senderName: identity.senderName,
     senderAvatar: identity.senderAvatar,
+    senderAccountName: identity.senderAccountName || "",
+    senderAccountAvatar: identity.senderAccountAvatar || "",
     senderRole: identity.senderRole || "ronin",
     type: source.type,
     text: source.type === "text" ? source.text : null,
