@@ -23,7 +23,12 @@ final class GroupMembersProvider extends ChangeNotifier {
   String? _groupId;
   bool _hasMore = true;
   bool _disposed = false;
-  int _loadEpoch = 0;
+  int _groupEpoch = 0;
+  int _membersEpoch = 0;
+  int _requestsEpoch = 0;
+  int _rolesEpoch = 0;
+  int _bansEpoch = 0;
+  int _historyEpoch = 0;
 
   List<GroupMember> get members => _members;
   List<JoinRequest> get requests => _requests;
@@ -39,7 +44,12 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   void _resetForGroup(String groupId) {
     if (_groupId == groupId) return;
-    _loadEpoch += 1;
+    _groupEpoch += 1;
+    _membersEpoch += 1;
+    _requestsEpoch += 1;
+    _rolesEpoch += 1;
+    _bansEpoch += 1;
+    _historyEpoch += 1;
     _groupId = groupId;
     _members = const <GroupMember>[];
     _requests = const <JoinRequest>[];
@@ -53,13 +63,14 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   Future<void> load(String groupId) async {
     _resetForGroup(groupId);
-    final epoch = ++_loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_membersEpoch;
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
     try {
       final result = await _repository.getMembers(groupId, limit: 500);
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
       result.fold(
         onSuccess: (members) {
           _members = [...members]..sort(compareMembersByRankThenJoined);
@@ -71,7 +82,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         onFailure: _setFailure,
       );
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
       _setFailure(
         const UnknownError('Group members could not be loaded. Please retry.'),
       );
@@ -81,7 +92,8 @@ final class GroupMembersProvider extends ChangeNotifier {
   Future<void> loadMore() async {
     final groupId = _groupId;
     if (groupId == null || !_hasMore || _members.isEmpty) return;
-    final epoch = _loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_membersEpoch;
     _state = LoadingState.loadingMore;
     _safeNotify();
     try {
@@ -90,7 +102,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         limit: 100,
         afterUid: _members.last.uid,
       );
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
       result.fold(
         onSuccess: (members) {
           _members = <GroupMember>[..._members, ...members]
@@ -109,7 +121,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         },
       );
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
       _failure = const UnknownError(
         'More group members could not be loaded. Please retry.',
       );
@@ -120,13 +132,14 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   Future<void> loadRequests(String groupId) async {
     _resetForGroup(groupId);
-    final epoch = ++_loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_requestsEpoch;
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
     try {
       final result = await _repository.getJoinRequests(groupId);
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _requestsEpoch || _groupId != groupId) return;
       result.fold(
         onSuccess: (requests) {
           _requests = requests;
@@ -137,7 +150,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         onFailure: _setFailure,
       );
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _requestsEpoch || _groupId != groupId) return;
       _setFailure(
         const UnknownError('Join requests could not be loaded. Please retry.'),
       );
@@ -146,13 +159,14 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   Future<void> loadRoles(String groupId) async {
     _resetForGroup(groupId);
-    final epoch = ++_loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_rolesEpoch;
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
     try {
       final result = await _repository.getRoles(groupId);
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _rolesEpoch || _groupId != groupId) return;
       result.fold(
         onSuccess: (roles) {
           _roles = roles;
@@ -163,7 +177,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         onFailure: _setFailure,
       );
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _rolesEpoch || _groupId != groupId) return;
       _setFailure(
         const UnknownError('Group roles could not be loaded. Please retry.'),
       );
@@ -284,13 +298,14 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   Future<void> loadBans(String groupId) async {
     _resetForGroup(groupId);
-    final epoch = ++_loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_bansEpoch;
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
     try {
       final result = await _repository.getBans(groupId);
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _bansEpoch || _groupId != groupId) return;
       result.fold(
         onSuccess: (bans) {
           _bans = bans;
@@ -301,7 +316,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         onFailure: _setFailure,
       );
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _bansEpoch || _groupId != groupId) return;
       _setFailure(
         const UnknownError('Group bans could not be loaded. Please retry.'),
       );
@@ -342,7 +357,8 @@ final class GroupMembersProvider extends ChangeNotifier {
     required String targetUid,
   }) async {
     _resetForGroup(groupId);
-    final epoch = ++_loadEpoch;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_historyEpoch;
     _state = LoadingState.loading;
     _failure = null;
     _safeNotify();
@@ -355,7 +371,7 @@ final class GroupMembersProvider extends ChangeNotifier {
         groupId,
         targetUid: targetUid,
       );
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _historyEpoch || _groupId != groupId) return;
       if (!audit.isSuccess) {
         _setFailure(audit.failureOrNull!);
         return;
@@ -370,7 +386,7 @@ final class GroupMembersProvider extends ChangeNotifier {
       _failure = null;
       _safeNotify();
     } on Object {
-      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _historyEpoch || _groupId != groupId) return;
       _setFailure(
         const UnknownError('Member history could not be loaded. Please retry.'),
       );
@@ -422,7 +438,12 @@ final class GroupMembersProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _loadEpoch += 1;
+    _groupEpoch += 1;
+    _membersEpoch += 1;
+    _requestsEpoch += 1;
+    _rolesEpoch += 1;
+    _bansEpoch += 1;
+    _historyEpoch += 1;
     super.dispose();
   }
 }
