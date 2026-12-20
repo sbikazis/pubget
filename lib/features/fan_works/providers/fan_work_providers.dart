@@ -28,6 +28,7 @@ final class FanWorkFeedProvider extends ChangeNotifier {
   String? _animeId;
   String? _characterId;
   bool _disposed = false;
+  int _feedGeneration = 0;
 
   List<FanWork> get items => List<FanWork>.unmodifiable(_items);
   List<FanWork> get drafts => _drafts;
@@ -45,6 +46,7 @@ final class FanWorkFeedProvider extends ChangeNotifier {
     String? characterId,
     bool refresh = false,
   }) async {
+    final generation = ++_feedGeneration;
     final typeChanged =
         type != _type || animeId != _animeId || characterId != _characterId;
     if (typeChanged || refresh) {
@@ -55,51 +57,74 @@ final class FanWorkFeedProvider extends ChangeNotifier {
       _seenIds.clear();
       _hasMore = true;
     }
+    _loadingMore = false;
     _state = _items.isEmpty ? LoadingState.loading : LoadingState.refreshing;
     _failure = null;
     _offlineCached = false;
-    notifyListeners();
-    final result = await _fetchFeed();
-    result.fold(
-      onSuccess: (page) {
-        _replacePage(page);
-        _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        if (_items.isNotEmpty && failure is NetworkError) {
-          _offlineCached = true;
-          _state = LoadingState.loaded;
-        } else {
-          _state = failure is NetworkError
-              ? LoadingState.offline
-              : LoadingState.error;
-        }
-      },
-    );
+    _safeNotify();
+    try {
+      final result = await _fetchFeed();
+      if (_disposed || generation != _feedGeneration) return;
+      result.fold(
+        onSuccess: (page) {
+          _replacePage(page);
+          _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          if (_items.isNotEmpty && failure is NetworkError) {
+            _offlineCached = true;
+            _state = LoadingState.loaded;
+          } else {
+            _state = failure is NetworkError
+                ? LoadingState.offline
+                : LoadingState.error;
+          }
+        },
+      );
+    } on Object {
+      if (_disposed || generation != _feedGeneration) return;
+      _failure = const UnknownError(
+        'Fan Works could not be loaded. Please try again.',
+      );
+      _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+    }
     _safeNotify();
   }
 
   Future<void> loadMore() async {
     if (!_hasMore || _loadingMore || _items.isEmpty) return;
+    final generation = _feedGeneration;
     _loadingMore = true;
     _state = LoadingState.loadingMore;
-    notifyListeners();
-    final result = await _fetchFeed(after: _items.last);
-    result.fold(
-      onSuccess: (page) {
-        _appendPage(page);
-        _state = LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
-      },
-    );
-    _loadingMore = false;
     _safeNotify();
+    try {
+      final result = await _fetchFeed(after: _items.last);
+      if (_disposed || generation != _feedGeneration) return;
+      result.fold(
+        onSuccess: (page) {
+          _appendPage(page);
+          _state = LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+        },
+      );
+    } on Object {
+      if (_disposed || generation != _feedGeneration) return;
+      _failure = const UnknownError(
+        'More Fan Works could not be loaded. Please retry.',
+      );
+      _state = _items.isEmpty ? LoadingState.error : LoadingState.loaded;
+    } finally {
+      if (!_disposed && generation == _feedGeneration) {
+        _loadingMore = false;
+        _safeNotify();
+      }
+    }
   }
 
   Future<void> retryNextPage() => loadMore();
