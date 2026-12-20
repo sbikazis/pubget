@@ -119,7 +119,11 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
   // a value the founder had raised is brought back inside whatever they are
   // actually entitled to.
   Future<void> _hydrate() async {
-    await _restore();
+    try {
+      await _restore();
+    } on Object {
+      // A damaged local draft must not prevent the group wizard from opening.
+    }
     if (!mounted) return;
     await _loadEntitlements();
   }
@@ -136,7 +140,14 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
     }
     if (repository is! GroupEntitlementsRepository) return;
     final entitlementsRepository = repository as GroupEntitlementsRepository;
-    final result = await entitlementsRepository.createGroupEntitlements();
+    late final Result<GroupEntitlements> result;
+    try {
+      result = await entitlementsRepository.createGroupEntitlements();
+    } on Object {
+      // Keep the conservative server default when the optional entitlement
+      // read throws; the publish callable remains the final authority.
+      return;
+    }
     if (!mounted) return;
     final entitlements = result.valueOrNull;
     // A repository that could not be reached leaves the fallback ceiling in
