@@ -84,25 +84,26 @@ function createNotificationTriggers({ db, builder }) {
     const before = event.data && event.data.before.data();
     const after = event.data && event.data.after.data();
     if (!before || !after || before.status === after.status ||
-        after.status !== "accepted") {
+        !["accepted", "rejected"].includes(after.status)) {
       return;
     }
     const groupId = event.params.groupId;
     const recipientId = after.userId || after.uid || event.params.requestId;
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists || !recipientId) return;
+    const accepted = after.status === "accepted";
     return builder.build({
-      id: `request_accepted_${groupId}_${event.params.requestId}`,
+      id: `request_${after.status}_${groupId}_${event.params.requestId}`,
       recipientIds: [recipientId],
-      type: "request_accepted",
+      type: accepted ? "request_accepted" : "request_rejected",
       actorId: after.decidedBy || null,
       targetId: groupId,
-      action: "join_accepted",
+      action: accepted ? "join_accepted" : "join_rejected",
       destination: `/group?groupId=${encodeURIComponent(groupId)}`,
       metadata: { requestId: event.params.requestId },
       groupKey: `join_decision_${groupId}`,
       title: group.data()?.name || "مجموعة",
-      body: "تم قبول طلب انضمامك",
+      body: accepted ? "تم قبول طلب انضمامك" : "تم رفض طلب انضمامك",
     });
   }
 
