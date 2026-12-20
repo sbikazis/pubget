@@ -372,6 +372,8 @@ final class GroupCopy {
   String get roleplayCharacterTitle =>
       _s.pick('Choose a character', 'اختر شخصية');
   String get reserveCharacter => _s.pick('Reserve', 'حجز');
+  String get releaseCharacter =>
+      _s.pick('Release character', 'تحرير الشخصية');
   String get roleplayNoCharacters =>
       _s.pick('No characters available', 'لا توجد شخصيات متاحة');
   String get roleplayAllReserved => _s.pick(
