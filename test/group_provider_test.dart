@@ -9,6 +9,18 @@ import 'package:pubget/features/groups/providers/group_provider.dart';
 import 'package:pubget/features/groups/repositories/group_repository.dart';
 
 void main() {
+  test('a thrown group read becomes a retryable provider failure', () async {
+    final repository = _FakeGroupRepository(throwGroupRead: true);
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load(groupId: 'g1', userId: 'alice');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isA<UnknownError>());
+    expect(provider.group, isNull);
+  });
+
   test(
     'optimistic leave hides membership before the server responds',
     () async {
@@ -211,12 +223,14 @@ final class _FakeGroupRepository implements GroupRepository {
   _FakeGroupRepository({
     this.membershipAfterJoin,
     this.failMembershipRead = false,
+    this.throwGroupRead = false,
   });
 
   final leaveCompleter = Completer<Result<void>>();
   Completer<void>? createStarted;
   final GroupMember? membershipAfterJoin;
   final bool failMembershipRead;
+  final bool throwGroupRead;
   final membershipReads = <String>[];
   final settingsUpdates = <GroupSettingsUpdate>[];
   Group _group = group;
@@ -249,7 +263,10 @@ final class _FakeGroupRepository implements GroupRepository {
       const Success<void>(null);
 
   @override
-  Future<Result<Group>> getGroup(String groupId) async => Success(_group);
+  Future<Result<Group>> getGroup(String groupId) async {
+    if (throwGroupRead) throw StateError('simulated group read failure');
+    return Success(_group);
+  }
 
   @override
   Future<Result<GroupMember?>> getMembership(
