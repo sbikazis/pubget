@@ -297,11 +297,11 @@ final class GroupProvider extends ChangeNotifier {
       // The callable confirms the mutation; membership is then read from the
       // authoritative membership document rather than fabricated locally.
       final membershipResult = await _repository.getMembership(groupId, userId);
+      if (_disposed || epoch != _loadEpoch) return result;
       if (!membershipResult.isSuccess) {
         _setFailure(membershipResult.failureOrNull!);
         return FailureResult<void>(membershipResult.failureOrNull!);
       }
-      if (_disposed || epoch != _loadEpoch) return result;
       final membership = membershipResult.valueOrNull;
       if (membership == null) {
         const failure = UnknownError(
@@ -359,6 +359,11 @@ final class GroupProvider extends ChangeNotifier {
       );
       return result;
     } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the request finished.'),
+        );
+      }
       const failure = UnknownError(
         'The join request could not be sent. Please try again.',
       );
@@ -411,6 +416,11 @@ final class GroupProvider extends ChangeNotifier {
       _safeNotify();
       return result;
     } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before settings were saved.'),
+        );
+      }
       const failure = UnknownError(
         'Group settings could not be saved. Please try again.',
       );
@@ -515,9 +525,10 @@ final class GroupProvider extends ChangeNotifier {
   }
 
   Future<void> _confirmLeave(String groupId, GroupMember previous) async {
+    final epoch = _loadEpoch;
     try {
       final result = await _repository.leaveGroup(groupId);
-      if (_disposed) return;
+      if (_disposed || epoch != _loadEpoch) return;
       result.fold(
         onSuccess: (_) {
           _leaveState = LeaveState.confirmed;
