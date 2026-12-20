@@ -50,6 +50,24 @@ void main() {
     expect(message.gameActivity?.isCancelled, isFalse);
   });
 
+  test('roleplay message model keeps the original account identity', () {
+    final message = ChatMessage.fromMap(<String, dynamic>{
+      'senderId': 'alice',
+      'senderName': 'Satoru Gojo',
+      'senderAvatar': 'groups/g1/gojo.webp',
+      'senderAccountName': 'Alice Sbika',
+      'senderAccountAvatar': 'profiles/alice.webp',
+      'senderRole': 'ronin',
+      'type': 'text',
+      'text': 'Hello',
+    }, id: 'roleplay-1');
+
+    expect(message.senderName, 'Satoru Gojo');
+    expect(message.senderAccountName, 'Alice Sbika');
+    expect(message.senderAccountAvatar, 'profiles/alice.webp');
+    expect(message.copyWith(isOptimistic: true).senderAccountName, 'Alice Sbika');
+  });
+
   test('chatMediaTypeFor classifies gif, audio, video, and images', () {
     expect(
       chatMediaTypeFor(contentType: 'image/gif', fileName: 'x.bin'),
