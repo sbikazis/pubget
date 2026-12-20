@@ -141,6 +141,8 @@ class _NotificationTile extends StatelessWidget {
   IconData _icon(String type) => switch (type) {
     'group_message' => Icons.forum_outlined,
     'join_request' => Icons.group_add_outlined,
+    'request_accepted' => Icons.group_add_outlined,
+    'request_rejected' => Icons.group_remove_outlined,
     'friend_request' => Icons.person_add_outlined,
     'friend_accepted' => Icons.person_add_alt_1_outlined,
     'respect_received' => Icons.favorite_outline,
@@ -178,6 +180,7 @@ class _NotificationTile extends StatelessWidget {
       'group_message' => 'New group message',
       'join_request' => 'Join request',
       'request_accepted' => 'Request accepted',
+      'request_rejected' => 'Request rejected',
       'friend_request' => 'Friend request',
       'friend_accepted' => 'Friend request accepted',
       'respect_received' => 'Respect received',
