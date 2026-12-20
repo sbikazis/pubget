@@ -56,7 +56,9 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
   void initState() {
     super.initState();
     final provider = context.read<GroupMembersProvider>();
-    Future<void>.microtask(() => provider.load(widget.groupId));
+    Future<void>.microtask(() {
+      if (mounted) provider.load(widget.groupId);
+    });
   }
 
   @override
