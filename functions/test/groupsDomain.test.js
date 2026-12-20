@@ -333,6 +333,13 @@ test("reserving a new character never deletes a different member's stale reserva
     db: fakeDb(store),
     FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
     HttpsError: TestHttpsError,
+    catalog: {
+      getCharacter: async (id) => ({
+        id,
+        name: "New character",
+        imageUrl: "",
+      }),
+    },
   });
 
   await domain.reserveRoleplayCharacter({
@@ -349,6 +356,67 @@ test("reserving a new character never deletes a different member's stale reserva
   assert.equal(
     store["groups/g1/members/alice"].roleplayCharacter.key,
     "new",
+  );
+});
+
+test("roleplay reservations reject character IDs outside the canonical catalog", async () => {
+  const store = {
+    "groups/g1": { type: "openRoleplay" },
+    "groups/g1/members/alice": { uid: "alice" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    catalog: { getCharacter: async () => null },
+  });
+
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      auth: { uid: "alice" },
+      data: {
+        groupId: "g1",
+        characterKey: "fake:1",
+        character: { key: "fake:1", name: "Made up", avatarUrl: "" },
+      },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
+test("anime roleplay reservations reject characters outside the linked anime family", async () => {
+  const store = {
+    "groups/g1": { type: "animeRoleplay", animeId: "jikan:21" },
+    "groups/g1/members/alice": { uid: "alice" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    catalog: {
+      getCharacter: async (id) => ({
+        id,
+        name: "Outsider",
+        imageUrl: "",
+        animeIds: ["jikan:999"],
+      }),
+      familyCharacters: async () => ({
+        items: [],
+        hasNextPage: false,
+      }),
+    },
+  });
+
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      auth: { uid: "alice" },
+      data: {
+        groupId: "g1",
+        characterKey: "jikan:123",
+        character: { key: "jikan:123", name: "Outsider", avatarUrl: "" },
+      },
+    }),
+    (error) => error.code === "invalid-argument",
   );
 });
 
