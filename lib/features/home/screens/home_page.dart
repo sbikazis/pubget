@@ -427,7 +427,10 @@ class _CurrentSeasonAnimeSection extends StatelessWidget {
     }
     final copy = AnimeCopy.of(context);
     Widget content;
-    if (section.state == LoadingState.loading && section.items.isEmpty) {
+    if ((section.state == LoadingState.initial ||
+            section.state == LoadingState.loading ||
+            section.state == LoadingState.refreshing) &&
+        section.items.isEmpty) {
       content = const Padding(
         padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
         child: PubgetSkeleton.card(height: 190),
