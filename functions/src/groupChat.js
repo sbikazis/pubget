@@ -93,8 +93,8 @@ function displayIdentity(member, uid, profile = {}) {
         : validString(member.displayName, 80)
           ? member.displayName.trim()
           : uid;
-  const senderAvatar = character && typeof character.avatarUrl === "string"
-    ? character.avatarUrl
+  const senderAvatar = character && validString(character.avatarUrl, 1024)
+    ? character.avatarUrl.trim()
     : validString(member.realUserImageUrl, 1024)
       ? member.realUserImageUrl
       : typeof profile.avatarUrl === "string"
