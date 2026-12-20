@@ -589,11 +589,12 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     if (initialBan.exists) {
       throw new HttpsError("permission-denied", "You are banned from this group.");
     }
+    const initialData = initialGroup.data() || {};
     if (initialMember.exists ||
-        (initialRequest.exists && initialRequest.data().status === "pending")) {
+        (initialData.joinPolicy === "approval" &&
+         initialRequest.exists && initialRequest.data().status === "pending")) {
       return { ok: true };
     }
-    const initialData = initialGroup.data() || {};
     const submittedCharacter = parseCharacter(request.data || {}, HttpsError);
     const character = submittedCharacter
       ? await canonicalRoleplayCharacter(
@@ -1247,6 +1248,12 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       throw new HttpsError("permission-denied", "You must be a member to reserve a character.");
     }
     const initialData = initialGroup.data() || {};
+    if (!ROLEPLAY_GROUP_TYPES.has(initialData.type)) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Characters can only be reserved in roleplay groups.",
+      );
+    }
     const currentKey = initialMember.data().roleplayCharacter &&
       initialMember.data().roleplayCharacter.key;
     if (currentKey === parsed.key) {
