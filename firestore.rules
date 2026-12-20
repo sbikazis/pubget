@@ -1042,17 +1042,28 @@ service cloud.firestore {
       return signedIn() &&
         exists(/databases/$(database)/documents/events/$(eventId)/participants/$(request.auth.uid));
     }
+    function eventVisibleData(eventId, data) {
+      let status = data.get('status', '');
+      let normalizedStatus = status is string ? status.lower() : '';
+      let groupId = data.get('groupId', '');
+      return signedIn() &&
+        (data.get('creatorId', '') == request.auth.uid ||
+         (normalizedStatus != 'draft' &&
+          normalizedStatus != 'deleted' &&
+          normalizedStatus != 'archived' &&
+          (data.get('scope', 'group') == 'global' ||
+           (groupId is string && groupId != '' && groupMember(groupId)) ||
+           exists(/databases/$(database)/documents/events/$(eventId)/participants/$(request.auth.uid)))));
+    }
     function eventVisibleToUser(eventId) {
-      return signedIn() && eventRecordExists(eventId) &&
-        (eventDoc(eventId).get('creatorId', '') == request.auth.uid ||
-         (eventNotDraft(eventId) &&
-          (eventGlobalScope(eventId) ||
-           eventInSingleGroup(eventId) ||
-           eventInMultiGroup(eventId))));
+      return eventRecordExists(eventId) &&
+        eventVisibleData(eventId, eventDoc(eventId));
     }
     // ---- /events top-level: reads follow the root helpers; writes locked ----
     match /events/{eventId} {
-      allow read: if eventVisibleToUser(eventId);
+      // Use the candidate document for list queries; this avoids a redundant
+      // root get() while preserving the same creator/global/group gates.
+      allow read: if eventVisibleData(eventId, resource.data);
       allow create, update, delete: if false;
       match /participants/{uid} {
         allow read: if eventVisibleToUser(eventId);
