@@ -162,7 +162,11 @@ export function createGroupDisband({
           groupId,
           founderId,
           mode,
-          groupData,
+          groupData: {
+            founderId,
+            ownerId: groupData.ownerId || null,
+            name: displayText(groupData.name, "مجموعة"),
+          },
           memberIds,
           stage: "snapshotted",
           createdAt: FieldValue.serverTimestamp(),
@@ -229,7 +233,7 @@ export function createGroupDisband({
 
       if (stageIndex < 3) {
         await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
-          .recursiveDelete(groupRef);
+          .recursiveDelete(groupRef.path);
         await saveStage("complete");
       }
       return { ok: true, alreadyDeleted: false, resumed };
