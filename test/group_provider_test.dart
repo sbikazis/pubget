@@ -9,6 +9,17 @@ import 'package:pubget/features/groups/providers/group_provider.dart';
 import 'package:pubget/features/groups/repositories/group_repository.dart';
 
 void main() {
+  test('reserved character read failures are not converted into an empty roster', () async {
+    final repository = _FakeGroupRepository(failReservedRead: true);
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final result = await provider.loadReserved('g1');
+
+    expect(result.isSuccess, isFalse);
+    expect(result.failureOrNull, isA<UnknownError>());
+  });
+
   test('a thrown group read becomes a retryable provider failure', () async {
     final repository = _FakeGroupRepository(throwGroupRead: true);
     final provider = GroupProvider(repository: repository);
@@ -224,6 +235,7 @@ final class _FakeGroupRepository implements GroupRepository {
     this.membershipAfterJoin,
     this.failMembershipRead = false,
     this.throwGroupRead = false,
+    this.failReservedRead = false,
   });
 
   final leaveCompleter = Completer<Result<void>>();
@@ -231,6 +243,7 @@ final class _FakeGroupRepository implements GroupRepository {
   final GroupMember? membershipAfterJoin;
   final bool failMembershipRead;
   final bool throwGroupRead;
+  final bool failReservedRead;
   final membershipReads = <String>[];
   final settingsUpdates = <GroupSettingsUpdate>[];
   Group _group = group;
@@ -338,8 +351,14 @@ final class _FakeGroupRepository implements GroupRepository {
   }) async => const Success(false);
 
   @override
-  Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) async =>
-      const Success(<RoleplayCharacter>[]);
+  Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) async {
+    if (failReservedRead) {
+      return const FailureResult(
+        UnknownError('reserved roster unavailable'),
+      );
+    }
+    return const Success(<RoleplayCharacter>[]);
+  }
 
   @override
   Future<Result<void>> promoteGroup(String groupId) async =>
