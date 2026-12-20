@@ -317,6 +317,49 @@ function fakeDb(store) {
   };
 }
 
+test("createGroup idempotency returns the committed group without replaying achievements", async () => {
+  const store = { "users/alice": {} };
+  let achievementCalls = 0;
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    randomUUID: () => "id",
+    achievements: {
+      evaluate: async () => {
+        achievementCalls += 1;
+        throw new Error("achievement service unavailable");
+      },
+    },
+  });
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      name: "Retry Safe",
+      description: "",
+      type: "public",
+      animeId: null,
+      joinPolicy: "open",
+      isSearchable: true,
+      rules: "",
+      idempotencyKey: "create-retry-key",
+    },
+  };
+
+  const first = await domain.createGroup(request);
+  const retry = await domain.createGroup(request);
+
+  assert.equal(first.ok, true);
+  assert.equal(retry.ok, true);
+  assert.equal(retry.groupId, first.groupId);
+  assert.equal(achievementCalls, 1);
+  assert.equal(
+    Object.keys(store).filter((key) => /^groups\\//.test(key) &&
+      key.split("/").length === 2).length,
+    1,
+  );
+});
+
 test("createGroup persists welcomeMessage and chatBackgroundUrl", async () => {
   const store = { "users/alice": {} };
   const db = fakeDb(store);
@@ -457,11 +500,18 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
     "groups/g1/requests/bob": { status: "pending", roleplayCharacter: null },
   };
   const db = fakeDb(store);
+  let achievementCalls = 0;
   const domain = createGroupsDomain({
     db,
     FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
     HttpsError: TestHttpsError,
     randomUUID: () => "id",
+    achievements: {
+      evaluate: async () => {
+        achievementCalls += 1;
+        throw new Error("achievement service unavailable");
+      },
+    },
   });
   await domain.acceptJoinRequest({
     auth: { uid: "alice" },
@@ -478,6 +528,18 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
   assert.equal(messages[0].type, "system");
   assert.equal(messages[0].text, "Glad you joined!");
   assert.equal(messages[0].senderId, "system");
+  assert.equal(achievementCalls, 1);
+
+  // Retrying after the transaction committed is a successful no-op.
+  await domain.acceptJoinRequest({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", uid: "bob" },
+  });
+  assert.equal(achievementCalls, 1);
+  assert.equal(
+    Object.keys(store).filter((key) => key.startsWith("groups/g1/messages/")).length,
+    1,
+  );
 });
 test("rejectJoinRequest keeps a decision record for the applicant notification trigger", async () => {
   const store = {
@@ -506,6 +568,13 @@ test("rejectJoinRequest keeps a decision record for the applicant notification t
   assert.equal(store["groups/g1/requests/bob"].decidedBy, "alice");
   assert.equal(store["groups/g1/requests/bob"].decidedAt, "SERVER_TIMESTAMP");
   assert.equal(store["groups/g1"].membersCount, 1);
+
+  // Repeating the same decision after a committed response is idempotent.
+  await domain.rejectJoinRequest({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", uid: "bob" },
+  });
+  assert.equal(store["groups/g1/requests/bob"].status, "rejected");
 });
 
 test("a founder may ask for a smaller group than they are entitled to, never a larger one", () => {
