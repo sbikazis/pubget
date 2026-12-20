@@ -379,7 +379,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
     final anime = await Navigator.of(context).push<Anime>(
       MaterialPageRoute(builder: (_) => const GroupAnimePickerPage()),
     );
-    if (anime == null) return;
+    if (!mounted || anime == null) return;
     setState(() {
       _animeId = anime.id;
       _animeTitle = anime.title;
@@ -394,7 +394,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
         builder: (_) => GroupCharacterPickerPage(animeId: _animeId),
       ),
     );
-    if (character == null) return;
+    if (!mounted || character == null) return;
     setState(() => _character = character);
     _persist();
   }
