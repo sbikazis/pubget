@@ -108,6 +108,10 @@ test.beforeEach(async () => {
       creatorId: "alice", scope: "global", groupId: null, type: "poll",
       title: "Ended global", status: "ENDED", participantsCount: 1, responsesCount: 1,
     });
+    await admin.doc("events/e-archived").set({
+      creatorId: "alice", scope: "global", groupId: null, type: "poll",
+      title: "Archived global", status: "ARCHIVED", participantsCount: 0, responsesCount: 0,
+    });
     await admin.doc("events/e-ended/responses/bob").set({
       userId: "bob", eventId: "e-ended", responseData: { optionId: "opt-1" },
     });
@@ -563,6 +567,24 @@ test("global and multi-group events honor scope-aware visibility", async () => {
       .collection("events")
       .where("scope", "==", "global")
       .where("status", "==", "ACTIVE")
+      .limit(20)
+      .get(),
+  );
+  await assertSucceeds(
+    db("mallory")
+      .collection("events")
+      .where("scope", "==", "global")
+      .where("status", "==", "ENDED")
+      .limit(20)
+      .get(),
+  );
+  // ARCHIVED is intentionally hidden by eventVisibleToUser for non-creators;
+  // including it in a public list query would make the whole query fail.
+  await assertFails(
+    db("mallory")
+      .collection("events")
+      .where("scope", "==", "global")
+      .where("status", "in", ["ENDED", "ARCHIVED"])
       .limit(20)
       .get(),
   );
