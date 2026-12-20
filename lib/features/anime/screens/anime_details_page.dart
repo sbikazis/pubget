@@ -1091,7 +1091,7 @@ class _RelatedEventsSection extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           if (failed && events.isEmpty) ...<Widget>[
             Text(copy.checkConnection),
-            PubgetTextButton(onPressed: onRetry, child: Text(copy.retry)),
+            PubgetTextButton(onPressed: onRetry, semanticLabel: copy.retry, child: Text(copy.retry)),
           ] else if (events.isEmpty && !loading)
             Text(copy.noEventsFound, style: Theme.of(context).textTheme.bodyMedium)
           else
