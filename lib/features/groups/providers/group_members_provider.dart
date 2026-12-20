@@ -317,6 +317,11 @@ final class GroupMembersProvider extends ChangeNotifier {
         ),
       );
     } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before ownership transfer finished.'),
+        );
+      }
       const failure = UnknownError(
         'Ownership transfer could not be prepared. Please retry.',
       );
@@ -377,6 +382,11 @@ final class GroupMembersProvider extends ChangeNotifier {
       await loadBans(groupId);
       return result;
     } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the action finished.'),
+        );
+      }
       const failure = UnknownError(
         'The member could not be unbanned. Please retry.',
       );
