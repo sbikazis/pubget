@@ -21,7 +21,9 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
   void initState() {
     super.initState();
     final provider = context.read<RoleplayProvider>();
-    Future<void>.microtask(() => provider.load(widget.groupId));
+    Future<void>.microtask(() {
+      if (mounted) provider.load(widget.groupId);
+    });
   }
 
   @override
