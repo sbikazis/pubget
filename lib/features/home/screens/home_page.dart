@@ -417,6 +417,35 @@ class _EventsSection extends StatelessWidget {
       Future<void>.microtask(list.loadHome);
     }
     final copy = AppStrings.of(context);
+    if (list.state == LoadingState.error &&
+        list.active.isEmpty &&
+        list.upcoming.isEmpty) {
+      return _SectionFrame(
+        title: copy.sectionEvents,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: PubgetErrorState(
+            title: copy.sectionFailed,
+            failure: list.failure,
+            onRetry: list.loadHome,
+          ),
+        ),
+      );
+    }
+    if (list.state == LoadingState.offline &&
+        list.active.isEmpty &&
+        list.upcoming.isEmpty) {
+      return _SectionFrame(
+        title: copy.sectionEvents,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: PubgetOfflineState(
+            failure: list.failure,
+            onRetry: list.loadHome,
+          ),
+        ),
+      );
+    }
     if (list.state == LoadingState.loading &&
         list.active.isEmpty &&
         list.upcoming.isEmpty) {
@@ -475,6 +504,23 @@ class _FanWorksSection extends StatelessWidget {
       title: copy.sectionFanWorks,
       child: feed.state == LoadingState.loading && feed.items.isEmpty
           ? const _SkeletonSection()
+          : feed.state == LoadingState.error && feed.items.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetErrorState(
+                title: copy.sectionFailed,
+                failure: feed.failure,
+                onRetry: () => feed.load(refresh: true),
+              ),
+            )
+          : feed.state == LoadingState.offline && feed.items.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetOfflineState(
+                failure: feed.failure,
+                onRetry: () => feed.load(refresh: true),
+              ),
+            )
           : works.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
