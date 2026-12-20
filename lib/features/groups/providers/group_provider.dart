@@ -79,9 +79,18 @@ final class GroupProvider extends ChangeNotifier {
       .where((group) => group.founderId != userId)
       .toList(growable: false);
 
-  Future<List<RoleplayCharacter>> loadReserved(String groupId) async {
-    final result = await _repository.reservedCharacters(groupId);
-    return result.valueOrNull ?? const <RoleplayCharacter>[];
+  Future<Result<List<RoleplayCharacter>>> loadReserved(
+    String groupId,
+  ) async {
+    try {
+      return await _repository.reservedCharacters(groupId);
+    } on Object {
+      return const FailureResult<List<RoleplayCharacter>>(
+        UnknownError(
+          'Reserved characters could not be loaded. Please try again.',
+        ),
+      );
+    }
   }
 
   Future<Result<Group>> create(GroupDraft draft) async {
