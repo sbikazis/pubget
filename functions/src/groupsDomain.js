@@ -197,6 +197,17 @@ function memberRank(member) {
 }
 
 function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievements, catalog }) {
+  async function evaluateAchievementSafely(event) {
+    if (!achievements || typeof achievements.evaluate !== "function") return;
+    try {
+      await achievements.evaluate(event);
+    } catch (error) {
+      // Achievement evaluation is enrichment; it must not turn a committed
+      // group mutation into an apparent failure that a client may retry.
+      console.error("Group achievement evaluation failed", error);
+    }
+  }
+
   function requireGroupId(request) {
     const groupId = request.data && request.data.groupId;
     if (!validString(groupId, 128)) {
@@ -294,8 +305,14 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       }
     });
     const created = await groupRef.get();
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (!created.exists || !created.data()) {
+      throw new HttpsError(
+        "failed-precondition",
+        "The earlier group creation could not be recovered. Start a new group draft.",
+      );
+    }
+    if (!reused) {
+      await evaluateAchievementSafely({
         type: "group_created",
         userId: uid,
         source: "group",
@@ -309,6 +326,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const uid = authUid(request, HttpsError);
     const groupId = requireGroupId(request);
     const inviteId = request.data && request.data.inviteId;
+    let joinedNow = false;
     await db.runTransaction(async (transaction) => {
       const groupRef = groupPath(db, groupId);
       const memberRef = memberPath(db, groupId, uid);
@@ -392,9 +410,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
           usedByUid: uid,
         });
       }
+      joinedNow = true;
     });
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (joinedNow) {
+      await evaluateAchievementSafely({
         type: "group_joined",
         userId: uid,
         source: "group",
@@ -519,6 +538,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
 
   async function acceptJoinRequest(request) {
     const { uid, groupId, targetUid } = await requestContext(request, "manageRequests");
+    let acceptedNow = false;
     await db.runTransaction(async (transaction) => {
       const context = await actorContext(transaction, groupId, uid);
       const role = await transaction.get(rolePath(db, groupId, memberRank(context.data)));
@@ -534,7 +554,18 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("bans").doc(targetUid)),
       ]);
       const data = context.group.data() || {};
-      if (!joinRequest.exists || joinRequest.data().status !== "pending") {
+      if (!joinRequest.exists) {
+        throw new HttpsError("not-found", "Join request not found.");
+      }
+      const requestData = joinRequest.data() || {};
+      if (requestData.status === "accepted") {
+        if (member.exists) return;
+        throw new HttpsError(
+          "failed-precondition",
+          "The accepted request has no matching group membership.",
+        );
+      }
+      if (requestData.status !== "pending") {
         throw new HttpsError("not-found", "Join request not found.");
       }
       if (ban.exists) {
@@ -547,7 +578,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if ((data.membersCount || 0) >= (data.maxMembers || 0)) {
         throw new HttpsError("resource-exhausted", "This group is full.");
       }
-      const requestData = joinRequest.data() || {};
       const character = requestData.roleplayCharacter && requestData.roleplayCharacter.key ?
         {
           key: requestData.roleplayCharacter.key,
@@ -588,9 +618,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         decidedAt: FieldValue.serverTimestamp(),
         decidedBy: uid,
       });
+      acceptedNow = true;
     });
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (acceptedNow) {
+      await evaluateAchievementSafely({
         type: "group_joined",
         userId: targetUid,
         source: "group",
@@ -612,8 +643,16 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         .collection("requests")
         .doc(targetUid);
       const request = await transaction.get(requestRef);
-      if (!request.exists || request.data().status !== "pending") {
+      if (!request.exists) {
         throw new HttpsError("not-found", "Join request not found.");
+      }
+      const requestData = request.data() || {};
+      if (requestData.status === "rejected") return;
+      if (requestData.status !== "pending") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Only pending join requests can be rejected.",
+        );
       }
       transaction.update(requestRef, {
         status: "rejected",
