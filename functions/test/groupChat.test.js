@@ -158,7 +158,16 @@ const FieldValue = { serverTimestamp: () => ({ _serverTimestamp: true }) };
 function seedChat({ destMember = true } = {}) {
   const seed = {
     "groups/g1": { founderId: "alice", membersCount: 2 },
-    "groups/g1/members/alice": { userId: "alice", role: "member", displayName: "Alice" },
+    "groups/g1/members/alice": {
+      userId: "alice",
+      role: "member",
+      displayName: "Alice",
+      roleplayCharacter: {
+        key: "gojo",
+        name: "Satoru Gojo",
+        avatarUrl: "r2/groups/g1/gojo.webp",
+      },
+    },
     "groups/g1/members/bob": { userId: "bob", role: "member", displayName: "Bob" },
     "groups/g1/messages/m-text": {
       senderId: "bob", type: "text", text: "hello from bob", deletedAt: null,
@@ -188,6 +197,12 @@ function seedChat({ destMember = true } = {}) {
     "groups/g2": { founderId: "alice", membersCount: 2 },
     "privateChats/c1": { participantIds: ["alice", "dana"] },
     "users/alice": { displayName: "Alice", avatarUrl: "" },
+    "public_profiles/alice": {
+      uid: "alice",
+      displayName: "Alice Sbika",
+      username: "alice",
+      avatarUrl: "r2/profiles/alice.webp",
+    },
   };
   if (destMember) {
     seed["groups/g2/members/alice"] = {
@@ -205,6 +220,27 @@ function chatHandlers(db) {
     randomUUID: () => "fwd-1",
   });
 }
+
+test("roleplay chat messages retain both character and original account identity", async () => {
+  const db = createFakeDb(seedChat());
+  const result = await chatHandlers(db).sendMessage({
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      messageId: "m-roleplay-identity",
+      type: "text",
+      text: "Hello from the roleplay world",
+    },
+  });
+
+  const message = db.store.get("groups/g1/messages/m-roleplay-identity");
+  assert.equal(result.message.senderName, "Satoru Gojo");
+  assert.equal(result.message.senderAvatar, "r2/groups/g1/gojo.webp");
+  assert.equal(result.message.senderAccountName, "Alice Sbika");
+  assert.equal(result.message.senderAccountAvatar, "r2/profiles/alice.webp");
+  assert.equal(message.senderId, "alice");
+  assert.equal(message.senderAccountName, "Alice Sbika");
+});
 
 test("R2 video media can be sent without a Firebase-generated thumbnail", async () => {
   const db = createFakeDb(seedChat());
