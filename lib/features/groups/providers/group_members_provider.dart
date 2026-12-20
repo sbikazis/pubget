@@ -436,12 +436,46 @@ final class GroupMembersProvider extends ChangeNotifier {
     }
   }
 
-  Future<Result<void>> decideRequest(String uid, {required bool accept}) =>
-      _act(
-        () => accept
-            ? _repository.acceptJoinRequest(groupId: _groupId!, uid: uid)
-            : _repository.rejectJoinRequest(groupId: _groupId!, uid: uid),
+  Future<Result<void>> decideRequest(
+    String uid, {
+    required bool accept,
+  }) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
       );
+    }
+    final groupEpoch = _groupEpoch;
+    _state = LoadingState.refreshing;
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = accept
+          ? await _repository.acceptJoinRequest(groupId: groupId, uid: uid)
+          : await _repository.rejectJoinRequest(groupId: groupId, uid: uid);
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      await loadRequests(groupId);
+      return result;
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the request decision finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The join request decision failed. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
+  }
 
   Future<Result<void>> _act(Future<Result<void>> Function() action) async {
     final groupId = _groupId;
