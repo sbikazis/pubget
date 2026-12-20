@@ -317,6 +317,91 @@ function fakeDb(store) {
   };
 }
 
+test("reserving a new character never deletes a different member's stale reservation", async () => {
+  const store = {
+    "groups/g1": { type: "openRoleplay" },
+    "groups/g1/members/alice": {
+      uid: "alice",
+      roleplayCharacter: { key: "old", name: "Old character" },
+    },
+    "groups/g1/characters/old": {
+      reservedByUid: "bob",
+      name: "Old character",
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+
+  await domain.reserveRoleplayCharacter({
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      characterKey: "new",
+      character: { key: "new", name: "New character", avatarUrl: "" },
+    },
+  });
+
+  assert.equal(store["groups/g1/characters/old"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/characters/new"].reservedByUid, "alice");
+  assert.equal(
+    store["groups/g1/members/alice"].roleplayCharacter.key,
+    "new",
+  );
+});
+
+test("acceptJoinRequest leaves a conflicting roleplay request pending", async () => {
+  const store = {
+    "groups/g1": {
+      joinPolicy: "approval",
+      membersCount: 2,
+      maxMembers: 100,
+      type: "openRoleplay",
+    },
+    "groups/g1/members/founder": {
+      uid: "founder",
+      role: "mikado",
+      rankV2: "mikado",
+    },
+    "groups/g1/roles/mikado": {
+      name: "mikado",
+      permissions: ROLE_PERMISSIONS.mikado,
+    },
+    "groups/g1/requests/alice": {
+      uid: "alice",
+      status: "pending",
+      roleplayCharacter: {
+        key: "hero",
+        name: "Hero",
+        avatarUrl: "",
+      },
+    },
+    "groups/g1/characters/hero": {
+      reservedByUid: "bob",
+      name: "Hero",
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+
+  await assert.rejects(
+    domain.acceptJoinRequest({
+      auth: { uid: "founder" },
+      data: { groupId: "g1", uid: "alice" },
+    }),
+    (error) => error.code === "already-exists",
+  );
+
+  assert.equal(store["groups/g1/requests/alice"].status, "pending");
+  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/members/alice"], undefined);
+});
+
 test("createGroup idempotency returns the committed group without replaying achievements", async () => {
   const store = { "users/alice": {} };
   let achievementCalls = 0;
