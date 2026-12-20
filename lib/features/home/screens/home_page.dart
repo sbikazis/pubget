@@ -756,7 +756,7 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
               ),
               TextButton(
                 onPressed: () => AppNavigation.go(context, '/reels'),
-                child: Text(copy.trending),
+                child: Text(AppStrings.of(context).seeAll),
               ),
             ],
           ),
