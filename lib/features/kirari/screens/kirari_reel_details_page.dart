@@ -250,7 +250,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
     final copy = KirariCopy.of(context);
     final reel = _reel;
     final controller = _controller;
-    final currentUserId = context.read<AuthProvider>().currentUser?.id ?? '';
+    final currentUserId = context.read<AuthProvider?>()?.currentUser?.id ?? '';
     final isOwner = reel != null && currentUserId.isNotEmpty &&
         currentUserId == reel.creatorId;
     final canAppeal = reel?.appealEligible == true;
