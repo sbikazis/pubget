@@ -32,6 +32,17 @@ void main() {
     expect(provider.state, LoadingState.error);
   });
 
+  test('joined group stream errors become visible instead of hanging', () async {
+    final repository = _FakeGroupRepository()..throwJoinedStream = true;
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.openJoined('alice');
+
+    expect(provider.joinedState, LoadingState.error);
+    expect(provider.joinedFailure, isA<UnknownError>());
+  });
+
   test('a thrown group read becomes a retryable provider failure', () async {
     final repository = _FakeGroupRepository(throwGroupRead: true);
     final provider = GroupProvider(repository: repository);
@@ -257,6 +268,7 @@ final class _FakeGroupRepository implements GroupRepository {
   final bool throwGroupRead;
   final bool failReservedRead;
   bool throwJoin = false;
+  bool throwJoinedStream = false;
   final membershipReads = <String>[];
   final settingsUpdates = <GroupSettingsUpdate>[];
   Group _group = group;
@@ -335,8 +347,14 @@ final class _FakeGroupRepository implements GroupRepository {
       const Success(<Group>[]);
 
   @override
-  Stream<Result<List<Group>>> watchJoinedGroups(String userId) =>
-      Stream.fromFuture(listJoinedGroups(userId));
+  Stream<Result<List<Group>>> watchJoinedGroups(String userId) {
+    if (throwJoinedStream) {
+      return Stream<Result<List<Group>>>.error(
+        StateError('joined group stream unavailable'),
+      );
+    }
+    return Stream.fromFuture(listJoinedGroups(userId));
+  }
 
   @override
   Future<Result<void>> updateGroupSettings({
