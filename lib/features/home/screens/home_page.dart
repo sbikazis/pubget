@@ -841,7 +841,7 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
   void _retry() {
     setState(() {
       _future = context.read<KirariRepository>().getFeed(
-        type: 'trending',
+        type: 'forYou',
         limit: 6,
       );
     });
