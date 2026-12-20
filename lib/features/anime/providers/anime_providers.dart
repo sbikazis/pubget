@@ -177,6 +177,7 @@ final class AnimeHubProvider extends ChangeNotifier {
         );
       },
     );
+    _safeNotify();
   }
 
   Future<void> _loadGenres() async {
