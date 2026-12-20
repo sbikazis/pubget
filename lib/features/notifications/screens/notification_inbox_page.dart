@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
 import '../../../core/loading/loading_state.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../models/app_notification.dart';
@@ -120,7 +121,7 @@ class _NotificationTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  _title(item),
+                  _title(context, item),
                   style: TextStyle(
                     fontWeight: item.isUnread
                         ? FontWeight.w800
@@ -168,7 +169,7 @@ class _NotificationTile extends StatelessWidget {
     return '';
   }
 
-  String _title(AppNotification item) {
+  String _title(BuildContext context, AppNotification item) {
     final fromMeta = _metadataText(item, 'title');
     if (fromMeta.isNotEmpty &&
         (item.type == 'rank_promoted' ||
@@ -180,7 +181,8 @@ class _NotificationTile extends StatelessWidget {
       'group_message' => 'New group message',
       'join_request' => 'Join request',
       'request_accepted' => 'Request accepted',
-      'request_rejected' => 'Request rejected',
+      'request_rejected' =>
+        AppStrings.of(context).notificationTitle('request_rejected'),
       'friend_request' => 'Friend request',
       'friend_accepted' => 'Friend request accepted',
       'respect_received' => 'Respect received',
