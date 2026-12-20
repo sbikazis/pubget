@@ -426,7 +426,6 @@ class _CurrentSeasonAnimeSection extends StatelessWidget {
       Future<void>.microtask(() => hub.ensureSectionLoaded(kind));
     }
     final copy = AnimeCopy.of(context);
-    final appCopy = AppStrings.of(context);
     Widget content;
     if (section.state == LoadingState.loading && section.items.isEmpty) {
       content = const Padding(
