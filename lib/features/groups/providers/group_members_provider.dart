@@ -22,6 +22,8 @@ final class GroupMembersProvider extends ChangeNotifier {
   Failure? _failure;
   String? _groupId;
   bool _hasMore = true;
+  bool _disposed = false;
+  int _loadEpoch = 0;
 
   List<GroupMember> get members => _members;
   List<JoinRequest> get requests => _requests;
@@ -35,73 +37,137 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   List<RankOccupancy> get rankOccupancy => computeRankOccupancy(_members);
 
-  Future<void> load(String groupId) async {
+  void _resetForGroup(String groupId) {
+    if (_groupId == groupId) return;
+    _loadEpoch += 1;
     _groupId = groupId;
+    _members = const <GroupMember>[];
+    _requests = const <JoinRequest>[];
+    _roles = const <GroupRoleDefinition>[];
+    _bans = const <GroupBan>[];
+    _audit = const <RankAuditEvent>[];
+    _warnings = const <MemberWarningRecord>[];
+    _hasMore = true;
+    _failure = null;
+  }
+
+  Future<void> load(String groupId) async {
+    _resetForGroup(groupId);
+    final epoch = ++_loadEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    // Council view needs a coherent global rank order — load a large page.
-    final result = await _repository.getMembers(groupId, limit: 500);
-    result.fold(
-      onSuccess: (members) {
-        _members = [...members]..sort(compareMembersByRankThenJoined);
-        _hasMore = members.length == 500;
-        _state = members.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getMembers(groupId, limit: 500);
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (members) {
+          _members = [...members]..sort(compareMembersByRankThenJoined);
+          _hasMore = members.length == 500;
+          _state = members.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group members could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<void> loadMore() async {
     final groupId = _groupId;
     if (groupId == null || !_hasMore || _members.isEmpty) return;
+    final epoch = _loadEpoch;
     _state = LoadingState.loadingMore;
-    notifyListeners();
-    final result = await _repository.getMembers(
-      groupId,
-      limit: 100,
-      afterUid: _members.last.uid,
-    );
-    result.fold(
-      onSuccess: (members) {
-        _members = <GroupMember>[..._members, ...members]
-          ..sort(compareMembersByRankThenJoined);
-        _hasMore = members.length == 100;
-        _state = LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _safeNotify();
+    try {
+      final result = await _repository.getMembers(
+        groupId,
+        limit: 100,
+        afterUid: _members.last.uid,
+      );
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (members) {
+          _members = <GroupMember>[..._members, ...members]
+            ..sort(compareMembersByRankThenJoined);
+          _hasMore = members.length == 100;
+          _state = LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = _members.isEmpty
+              ? _stateFor(failure)
+              : LoadingState.loaded;
+          _safeNotify();
+        },
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _failure = const UnknownError(
+        'More group members could not be loaded. Please retry.',
+      );
+      _state = _members.isEmpty ? LoadingState.error : LoadingState.loaded;
+      _safeNotify();
+    }
   }
 
   Future<void> loadRequests(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final epoch = ++_loadEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getJoinRequests(groupId);
-    result.fold(
-      onSuccess: (requests) {
-        _requests = requests;
-        _state = requests.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getJoinRequests(groupId);
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (requests) {
+          _requests = requests;
+          _state = requests.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Join requests could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<void> loadRoles(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final epoch = ++_loadEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getRoles(groupId);
-    result.fold(
-      onSuccess: (roles) {
-        _roles = roles;
-        _state = roles.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getRoles(groupId);
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (roles) {
+          _roles = roles;
+          _state = roles.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group roles could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<Result<String>> createInvite(String toUid) async {
