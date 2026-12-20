@@ -354,7 +354,7 @@ test("createGroup idempotency returns the committed group without replaying achi
   assert.equal(retry.groupId, first.groupId);
   assert.equal(achievementCalls, 1);
   assert.equal(
-    Object.keys(store).filter((key) => /^groups\\//.test(key) &&
+    Object.keys(store).filter((key) => key.startsWith("groups/") &&
       key.split("/").length === 2).length,
     1,
   );
