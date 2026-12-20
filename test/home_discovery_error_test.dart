@@ -28,6 +28,30 @@ void main() {
     );
   });
 
+  test('thrown discovery reads become recoverable error states', () async {
+    final repository = _FlakyDiscoveryRepository()..throwReads = true;
+    final provider = HomeProvider(repository: repository, rotationSeed: 0);
+    addTearDown(provider.dispose);
+
+    provider.load('alice');
+    provider.ensureLoaded(HomeSectionKind.risingGroups);
+    provider.ensureLoaded(HomeSectionKind.animeOfWeek);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      provider.section(HomeSectionKind.risingGroups).state,
+      LoadingState.error,
+    );
+    expect(
+      provider.section(HomeSectionKind.risingGroups).failure,
+      isA<UnknownError>(),
+    );
+    expect(provider.rankedState, LoadingState.error);
+    expect(provider.rankedFailure, isA<UnknownError>());
+  });
+
   test(
     'a failed discovery refresh keeps prior items instead of faking an empty feed',
     () async {
@@ -129,9 +153,12 @@ final class _FailingDiscoveryRepository implements HomeRepository {
 
 final class _FlakyDiscoveryRepository implements HomeRepository {
   bool fail = false;
+  bool throwReads = false;
 
-  Result<T> _result<T>(T value) =>
-      fail ? FailureResult<T>(const NetworkError()) : Success<T>(value);
+  Result<T> _result<T>(T value) {
+    if (throwReads) throw StateError('simulated repository failure');
+    return fail ? FailureResult<T>(const NetworkError()) : Success<T>(value);
+  }
 
   @override
   Future<Result<List<Group>>> getCommunityActivity({
@@ -168,7 +195,7 @@ final class _FlakyDiscoveryRepository implements HomeRepository {
   Future<Result<DiscoveryFeed>> getHomeSections({
     String? section,
     int limit = 8,
-  }) async => const Success(DiscoveryFeed());
+  }) async => _result(const DiscoveryFeed());
 
   @override
   Future<Result<DiscoverySearchResults>> search(String query) async =>
