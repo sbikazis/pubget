@@ -328,6 +328,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const inviteId = request.data && request.data.inviteId;
     let joinedNow = false;
     await db.runTransaction(async (transaction) => {
+      joinedNow = false;
       const groupRef = groupPath(db, groupId);
       const memberRef = memberPath(db, groupId, uid);
       const group = await transaction.get(groupRef);
@@ -540,6 +541,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const { uid, groupId, targetUid } = await requestContext(request, "manageRequests");
     let acceptedNow = false;
     await db.runTransaction(async (transaction) => {
+      acceptedNow = false;
       const context = await actorContext(transaction, groupId, uid);
       const role = await transaction.get(rolePath(db, groupId, memberRank(context.data)));
       if (!permissionFor(context.data, role.data(), "manageRequests")) {
