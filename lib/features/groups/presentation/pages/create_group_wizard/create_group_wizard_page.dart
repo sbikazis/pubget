@@ -57,6 +57,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
   // otherwise. Invite-only is opt-in, so a group is never locked shut by
   // a default nobody chose.
   JoinPolicy _policy = JoinPolicy.approval;
+  bool _isSearchable = true;
   GroupEntitlements _entitlements = GroupEntitlements.fallback;
   String? _animeId;
   String? _animeTitle;
@@ -196,6 +197,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
 
     _animeId = draft['animeId'] as String? ?? _animeId;
     _animeTitle = draft['animeTitle'] as String? ?? _animeTitle;
+    _isSearchable = draft['isSearchable'] as bool? ?? _isSearchable;
     _idempotencyKey = draft['idempotencyKey'] as String? ?? _idempotencyKey;
 
     final policy = draft['joinPolicy'] as String?;
@@ -243,6 +245,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
               int.tryParse(_maxMembers.text) ??
               GroupEntitlements.fallback.maxMembers,
           'joinPolicy': _policy.name,
+          'isSearchable': _isSearchable,
           'animeId': _animeId,
           'animeTitle': _animeTitle,
           'idempotencyKey': _idempotencyKey,
@@ -329,7 +332,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
         type: _type!,
         animeId: _type == GroupType.animeRoleplay ? _animeId : null,
         joinPolicy: _policy,
-        isSearchable: true,
+        isSearchable: _isSearchable,
         rules: _rules
             .map((item) => item.text.trim())
             .where((item) => item.isNotEmpty)
@@ -440,6 +443,11 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
           joinPolicy: _policy,
           onJoinPolicyChanged: (policy) {
             setState(() => _policy = policy);
+            _persist();
+          },
+          isSearchable: _isSearchable,
+          onIsSearchableChanged: (value) {
+            setState(() => _isSearchable = value);
             _persist();
           },
           maxMembersController: _maxMembers,
