@@ -171,32 +171,58 @@ final class GroupMembersProvider extends ChangeNotifier {
   }
 
   Future<Result<String>> createInvite(String toUid) async {
-    final result = await _repository.createInvite(
-      groupId: _groupId!,
-      toUid: toUid,
-    );
-    if (!result.isSuccess) _setFailure(result.failureOrNull!);
-    return result;
+    try {
+      final result = await _repository.createInvite(
+        groupId: _groupId!,
+        toUid: toUid,
+      );
+      if (!result.isSuccess) _setFailure(result.failureOrNull!);
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'The invite could not be created. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<String>(failure);
+    }
   }
 
-  Future<Result<List<GroupMember>>> lookupInviteCandidates(String query) =>
-      _repository.lookupInviteCandidates(query: query);
+  Future<Result<List<GroupMember>>> lookupInviteCandidates(
+    String query,
+  ) async {
+    try {
+      return await _repository.lookupInviteCandidates(query: query);
+    } on Object {
+      return const FailureResult<List<GroupMember>>(
+        UnknownError('Invite candidates could not be loaded. Please retry.'),
+      );
+    }
+  }
 
   Future<Result<void>> updateRolePermissions(
     PubgetRank role,
     Set<GroupPermission> permissions,
   ) async {
-    final result = await _repository.updateRolePermissions(
-      groupId: _groupId!,
-      role: role,
-      permissions: permissions,
-    );
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-    } else {
-      await loadRoles(_groupId!);
+    try {
+      final groupId = _groupId!;
+      final result = await _repository.updateRolePermissions(
+        groupId: groupId,
+        role: role,
+        permissions: permissions,
+      );
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+      } else {
+        await loadRoles(groupId);
+      }
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'Role permissions could not be saved. Please retry.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    return result;
   }
 
   Future<Result<void>> changeRole(String uid, PubgetRank role) => _act(
@@ -223,68 +249,132 @@ final class GroupMembersProvider extends ChangeNotifier {
   );
 
   Future<Result<void>> transferOwnership(String uid) async {
-    _state = LoadingState.refreshing;
-    notifyListeners();
-    final prepared = await _repository.prepareOwnershipTransfer(
-      groupId: _groupId!,
-      uid: uid,
-    );
-    if (!prepared.isSuccess) {
-      _setFailure(prepared.failureOrNull!);
-      return FailureResult<void>(prepared.failureOrNull!);
+    final groupId = _groupId;
+    if (groupId == null) {
+      const failure = UnknownError('No active group is selected.');
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    return _act(
-      () => _repository.transferOwnership(
-        groupId: _groupId!,
+    _state = LoadingState.refreshing;
+    _safeNotify();
+    try {
+      final prepared = await _repository.prepareOwnershipTransfer(
+        groupId: groupId,
         uid: uid,
-        confirmationToken: prepared.valueOrNull!,
-      ),
-    );
+      );
+      if (!prepared.isSuccess) {
+        _setFailure(prepared.failureOrNull!);
+        return FailureResult<void>(prepared.failureOrNull!);
+      }
+      return _act(
+        () => _repository.transferOwnership(
+          groupId: groupId,
+          uid: uid,
+          confirmationToken: prepared.valueOrNull!,
+        ),
+      );
+    } on Object {
+      const failure = UnknownError(
+        'Ownership transfer could not be prepared. Please retry.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<void> loadBans(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final epoch = ++_loadEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getBans(groupId);
-    result.fold(
-      onSuccess: (bans) {
-        _bans = bans;
-        _state = bans.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getBans(groupId);
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (bans) {
+          _bans = bans;
+          _state = bans.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group bans could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<Result<void>> unban(String uid) async {
-    _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await _repository.unbanMember(groupId: _groupId!, uid: uid);
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-      return result;
+    final groupId = _groupId;
+    if (groupId == null) {
+      const failure = UnknownError('No active group is selected.');
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    if (_groupId != null) await loadBans(_groupId!);
-    return result;
+    _state = LoadingState.refreshing;
+    _safeNotify();
+    try {
+      final result = await _repository.unbanMember(
+        groupId: groupId,
+        uid: uid,
+      );
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      await loadBans(groupId);
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'The member could not be unbanned. Please retry.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<void> loadMemberHistory({
     required String groupId,
     required String targetUid,
   }) async {
-    _groupId = groupId;
-    final audit = await _repository.getRankAudit(
-      groupId,
-      targetUid: targetUid,
-    );
-    final warnings = await _repository.getWarnings(
-      groupId,
-      targetUid: targetUid,
-    );
-    if (audit.isSuccess) _audit = audit.valueOrNull!;
-    if (warnings.isSuccess) _warnings = warnings.valueOrNull!;
-    notifyListeners();
+    _resetForGroup(groupId);
+    final epoch = ++_loadEpoch;
+    _state = LoadingState.loading;
+    _failure = null;
+    _safeNotify();
+    try {
+      final audit = await _repository.getRankAudit(
+        groupId,
+        targetUid: targetUid,
+      );
+      final warnings = await _repository.getWarnings(
+        groupId,
+        targetUid: targetUid,
+      );
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      if (!audit.isSuccess) {
+        _setFailure(audit.failureOrNull!);
+        return;
+      }
+      if (!warnings.isSuccess) {
+        _setFailure(warnings.failureOrNull!);
+        return;
+      }
+      _audit = audit.valueOrNull ?? const <RankAuditEvent>[];
+      _warnings = warnings.valueOrNull ?? const <MemberWarningRecord>[];
+      _state = LoadingState.loaded;
+      _failure = null;
+      _safeNotify();
+    } on Object {
+      if (_disposed || epoch != _loadEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Member history could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<Result<void>> decideRequest(String uid, {required bool accept}) =>
@@ -296,21 +386,43 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   Future<Result<void>> _act(Future<Result<void>> Function() action) async {
     _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await action();
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
+    _safeNotify();
+    try {
+      final result = await action();
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      final groupId = _groupId;
+      if (groupId != null) await load(groupId);
       return result;
+    } on Object {
+      const failure = UnknownError(
+        'The group member action failed. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    if (_groupId != null) await load(_groupId!);
-    return result;
+  }
+
+  LoadingState _stateFor(Failure failure) => failure is NetworkError
+      ? LoadingState.offline
+      : LoadingState.error;
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
   }
 
   void _setFailure(Failure failure) {
     _failure = failure;
-    _state = failure is NetworkError
-        ? LoadingState.offline
-        : LoadingState.error;
-    notifyListeners();
+    _state = _stateFor(failure);
+    _safeNotify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _loadEpoch += 1;
+    super.dispose();
   }
 }
