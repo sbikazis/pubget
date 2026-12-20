@@ -32,7 +32,7 @@ Authority: `docs/PUBGET_MASTER_SPEC.md` axes 02, 05, 07, 08, 09, 11, 18, 23, 24,
 - Home Events and Fan Works contain thrown reads, preserve visible content after failed pagination, and expose retryable error/offline states.
 - Home's pinned Kirari surface now requests authenticated `forYou`; it has a retry path. Current-season anime is now rendered through the Anime Hub provider as a lazy Home section. Other ranked Home surfaces remain connected to their existing providers.
 - The public recent-events query now requests only `ENDED`. Firestore rules tests cover Home event/Fan Work list filters and archived-event denial. No Firestore or Storage rule was weakened or changed.
-- Group details, create/join/settings/promotion/leave, and joined-group streams contain thrown failures and ignore stale route responses.
+- Group details, create/join/settings/promotion/leave, and joined-group streams contain thrown failures and ignore stale route responses. Member kick/ban/ownership-transfer and join-request decisions now refresh the active GroupProvider snapshot so counts and founder permissions do not remain stale behind the Council route.
 - Group member/request/role/ban/history reads and invite/moderation actions return typed failures, reset group-scoped state, and use independent request generations. Deferred route loads stop if their screen is disposed.
 - Group Catalog contains thrown anime/character reads and pagination errors while retaining existing rows. The join flow refuses to continue when reserved-character data could not be loaded.
 - The create wizard now persists and exposes the existing `isSearchable` setting, allowing a group to be hidden from Search/Discover at creation as well as later in settings.
