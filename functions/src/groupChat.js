@@ -90,12 +90,16 @@ function displayIdentity(member, uid, profile = {}) {
       ? member.displayName.trim()
       : validString(member.realUserName, 80)
         ? member.realUserName.trim()
-        : uid;
+        : validString(member.displayName, 80)
+          ? member.displayName.trim()
+          : uid;
   const senderAvatar = character && typeof character.avatarUrl === "string"
     ? character.avatarUrl
-    : typeof member.realUserImageUrl === "string"
+    : validString(member.realUserImageUrl, 1024)
       ? member.realUserImageUrl
-      : "";
+      : typeof profile.avatarUrl === "string"
+        ? profile.avatarUrl
+        : "";
   const senderAccountName = validString(profile.displayName, 80)
     ? profile.displayName.trim()
     : validString(profile.username, 80)
