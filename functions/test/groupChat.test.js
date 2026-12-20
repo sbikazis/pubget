@@ -356,6 +356,8 @@ test("forward requires destination membership and writes forwardedFrom", async (
   assert.equal(dest.text, "hello from bob");
   assert.equal(dest.forwardedFrom.groupId, "g1");
   assert.equal(dest.forwardedFrom.messageId, "m-text");
+  assert.equal(dest.senderAccountName, "Alice Sbika");
+  assert.equal(dest.senderAccountAvatar, "r2/profiles/alice.webp");
 
   const denied = createFakeDb(seedChat({ destMember: false }));
   await assert.rejects(
