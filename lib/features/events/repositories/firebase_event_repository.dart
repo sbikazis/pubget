@@ -135,7 +135,7 @@ final class FirebaseEventRepository implements EventRepository {
   }) => _guard(() async {
     var query = _events
         .where('scope', isEqualTo: 'global')
-        .where('status', whereIn: <String>['ENDED', 'ARCHIVED'])
+        .where('status', isEqualTo: 'ENDED')
         .orderBy('endAt', descending: true)
         .limit(limit);
     if (after != null) {
