@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from "vitest";
+import { createGroupDisband } from "./groupDisband";
+
+function harness() {
+  const groupData: Record<string, unknown> = {
+    founderId: "founder-1",
+    name: "Anime Club",
+    membersCount: 2,
+    deletionPending: false,
+  };
+  const jobs = new Map<string, Record<string, unknown>>();
+  const notifications: Record<string, unknown>[] = [];
+  const r2Deletes: string[] = [];
+  let recursiveDeleteCalls = 0;
+  let failRecursiveDelete = true;
+
+  const groupRef: any = {
+    get: async () => ({ exists: !!Object.keys(groupData).length, data: () => groupData }),
+    collection: (name: string) => ({
+      get: async () => name === "members"
+        ? { docs: [{ id: "founder-1" }, { id: "member-2" }] }
+        : { docs: [] },
+    }),
+  };
+  const jobRef: any = {
+    get: async () => ({
+      exists: jobs.has("group-1"),
+      data: () => jobs.get("group-1"),
+    }),
+    set: async (value: Record<string, unknown>, options?: { merge?: boolean }) => {
+      const previous = jobs.get("group-1") || {};
+      jobs.set("group-1", options?.merge ? { ...previous, ...value } : value);
+    },
+  };
+  const db: any = {
+    collection: (name: string) => ({
+      doc: (id: string) => {
+        if (name === "groups" && id === "group-1") return groupRef;
+        if (name === "groupDisbandJobs" && id === "group-1") return jobRef;
+        return {
+          collection: () => ({
+            doc: (notificationId: string) => ({
+              notificationId,
+              set: async (value: Record<string, unknown>) => { notifications.push(value); },
+            }),
+          }),
+        };
+      },
+    }),
+    runTransaction: async (callback: (transaction: any) => Promise<unknown>) =>
+      callback({
+        get: async (ref: any) => ref === groupRef
+          ? { exists: true, data: () => ({ ...groupData }) }
+          : { exists: jobs.has("group-1"), data: () => jobs.get("group-1") },
+        update: (_ref: any, value: Record<string, unknown>) => Object.assign(groupData, value),
+      }),
+    batch: () => {
+      const writes: Array<() => Promise<void>> = [];
+      return {
+        set: (ref: any, value: Record<string, unknown>) => {
+          writes.push(async () => {
+            notifications.push({ ...value, notificationId: ref.notificationId });
+          });
+        },
+        commit: async () => { for (const write of writes) await write(); },
+      };
+    },
+    recursiveDelete: async () => {
+      recursiveDeleteCalls += 1;
+      if (failRecursiveDelete) {
+        failRecursiveDelete = false;
+        throw new Error("simulated partial recursive-delete failure");
+      }
+      Object.keys(groupData).forEach((key) => delete groupData[key]);
+    },
+  };
+  const FieldValue = {
+    serverTimestamp: () => "server-time",
+    delete: () => "delete-field",
+    increment: (amount: number) => amount,
+  };
+  const bucket = {
+    list: vi.fn(async () => ({
+      objects: [{ key: "groups/group-1/cover.jpg" }],
+      listComplete: true,
+    })),
+    delete: vi.fn(async (keys: string[]) => { r2Deletes.push(...keys); }),
+  };
+
+  return {
+    db,
+    FieldValue,
+    bucket,
+    jobs,
+    notifications,
+    r2Deletes,
+    get recursiveDeleteCalls() { return recursiveDeleteCalls; },
+    service: createGroupDisband({
+      db,
+      FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: bucket as any,
+    }),
+  };
+}
+
+describe("group disband cleanup recovery", () => {
+  it("resumes from the persisted stage without repeating completed R2 and notification work", async () => {
+    const fake = harness();
+    const request = {
+      auth: { uid: "founder-1" },
+      data: { groupId: "group-1", mode: "disband" },
+    };
+
+    await expect(fake.service.disbandGroup(request)).rejects.toThrow(
+      "Group cleanup did not complete. Please retry.",
+    );
+    expect(fake.jobs.get("group-1")?.stage).toBe("notifications_written");
+    expect(fake.jobs.get("group-1")?.attempts).toBe(1);
+    expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
+    expect(fake.notifications).toHaveLength(1);
+
+    const resumed = await fake.service.disbandGroup(request);
+    expect(resumed).toMatchObject({ ok: true, alreadyDeleted: false, resumed: true });
+    expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
+    expect(fake.notifications).toHaveLength(1);
+    expect(fake.recursiveDeleteCalls).toBe(2);
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+});
