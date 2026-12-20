@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
-import '../../../app/app_router.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -176,6 +175,8 @@ class _AnimeCharacterPageContentState
         relatedFanWorks: _relatedFanWorks,
         relatedReels: _relatedReels,
         loadingReels: _loadingReels,
+        relatedReelsFailed: _relatedReelsFailed,
+        onRetryReels: _loadReels,
       ),
     );
   }
@@ -683,6 +684,7 @@ class _CharacterReelsSection extends StatelessWidget {
           Text(AnimeCopy.of(context).checkConnection),
           PubgetTextButton(
             onPressed: onRetry,
+            semanticLabel: AnimeCopy.of(context).retry,
             child: Text(AnimeCopy.of(context).retry),
           ),
         ] else if (loading && reels.isEmpty)
