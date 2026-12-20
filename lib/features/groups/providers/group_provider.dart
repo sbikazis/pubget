@@ -134,6 +134,7 @@ final class GroupProvider extends ChangeNotifier {
     _membership = null;
     _viewerBanned = false;
     _pendingRequest = false;
+    _promoting = false;
     _start();
     try {
       final results = await Future.wait<Object>([
@@ -280,6 +281,7 @@ final class GroupProvider extends ChangeNotifier {
     String? inviteId,
     GroupJoinPayload? join,
   }) async {
+    final epoch = _loadEpoch;
     _start();
     try {
       final result = await _repository.joinGroup(
@@ -287,6 +289,7 @@ final class GroupProvider extends ChangeNotifier {
         inviteId: inviteId,
         join: join,
       );
+      if (_disposed || epoch != _loadEpoch) return result;
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
         return result;
@@ -298,6 +301,7 @@ final class GroupProvider extends ChangeNotifier {
         _setFailure(membershipResult.failureOrNull!);
         return FailureResult<void>(membershipResult.failureOrNull!);
       }
+      if (_disposed || epoch != _loadEpoch) return result;
       final membership = membershipResult.valueOrNull;
       if (membership == null) {
         const failure = UnknownError(
@@ -309,7 +313,9 @@ final class GroupProvider extends ChangeNotifier {
       _membership = membership;
       try {
         final groupResult = await _repository.getGroup(groupId);
-        if (groupResult.isSuccess) _group = groupResult.valueOrNull;
+        if (!_disposed && epoch == _loadEpoch && groupResult.isSuccess) {
+          _group = groupResult.valueOrNull;
+        }
       } on Object {
         // Membership is already confirmed. Keep it, and let the details page
         // retry the non-critical group metadata read.
@@ -318,6 +324,11 @@ final class GroupProvider extends ChangeNotifier {
       _safeNotify();
       return result;
     } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before joining finished.'),
+        );
+      }
       const failure = UnknownError(
         'Joining the group failed. Please try again.',
       );
@@ -330,12 +341,14 @@ final class GroupProvider extends ChangeNotifier {
     String groupId, {
     GroupJoinPayload? join,
   }) async {
+    final epoch = _loadEpoch;
     _start();
     try {
       final result = await _repository.requestToJoin(
         groupId: groupId,
         join: join,
       );
+      if (_disposed || epoch != _loadEpoch) return result;
       result.fold(
         onSuccess: (_) {
           _pendingRequest = true;
@@ -358,6 +371,7 @@ final class GroupProvider extends ChangeNotifier {
     required String groupId,
     required GroupSettingsUpdate settings,
   }) async {
+    final epoch = _loadEpoch;
     _failure = null;
     _state = LoadingState.refreshing;
     _safeNotify();
@@ -366,13 +380,17 @@ final class GroupProvider extends ChangeNotifier {
         groupId: groupId,
         settings: settings,
       );
+      if (_disposed || epoch != _loadEpoch) return result;
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
         return result;
       }
       try {
         final groupResult = await _repository.getGroup(groupId);
-        if (groupResult.isSuccess && groupResult.valueOrNull != null) {
+        if (!_disposed &&
+            epoch == _loadEpoch &&
+            groupResult.isSuccess &&
+            groupResult.valueOrNull != null) {
           _group = groupResult.valueOrNull;
         }
       } on Object {
@@ -410,18 +428,23 @@ final class GroupProvider extends ChangeNotifier {
         ValidationError('Promotion is already in progress.'),
       );
     }
+    final epoch = _loadEpoch;
     _promoting = true;
     _failure = null;
     _safeNotify();
     try {
       final result = await _repository.promoteGroup(groupId);
+      if (_disposed || epoch != _loadEpoch) return result;
       if (!result.isSuccess) {
         _setFailure(result.failureOrNull!);
         return result;
       }
       try {
         final groupResult = await _repository.getGroup(groupId);
-        if (groupResult.isSuccess && groupResult.valueOrNull != null) {
+        if (!_disposed &&
+            epoch == _loadEpoch &&
+            groupResult.isSuccess &&
+            groupResult.valueOrNull != null) {
           _group = groupResult.valueOrNull;
         }
       } on Object {
@@ -432,21 +455,30 @@ final class GroupProvider extends ChangeNotifier {
       _safeNotify();
       return result;
     } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before promotion finished.'),
+        );
+      }
       const failure = UnknownError(
         'The group could not be promoted. Please try again.',
       );
       _setFailure(failure);
       return const FailureResult<void>(failure);
     } finally {
-      _promoting = false;
-      _safeNotify();
+      if (!_disposed && epoch == _loadEpoch) {
+        _promoting = false;
+        _safeNotify();
+      }
     }
   }
 
   Future<Result<void>> disband(String groupId) async {
+    final epoch = _loadEpoch;
     _start();
     try {
       final result = await _repository.disbandGroup(groupId);
+      if (_disposed || epoch != _loadEpoch) return result;
       result.fold(
         onSuccess: (_) {
           _group = null;
@@ -458,6 +490,11 @@ final class GroupProvider extends ChangeNotifier {
       );
       return result;
     } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before disbanding finished.'),
+        );
+      }
       const failure = UnknownError(
         'The group could not be disbanded. Please try again.',
       );
@@ -498,7 +535,7 @@ final class GroupProvider extends ChangeNotifier {
         },
       );
     } on Object {
-      if (_disposed) return;
+      if (_disposed || epoch != _loadEpoch) return;
       _membership = previous;
       _leaveState = LeaveState.reverted;
       _failure = const UnknownError(
