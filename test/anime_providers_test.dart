@@ -24,6 +24,23 @@ void main() {
     expect(hub.section(AnimeCatalogKind.top).items, isEmpty);
   });
 
+  test('Home can load only the current-season catalog section', () async {
+    final repository = FakeAnimeRepository();
+    final hub = AnimeHubProvider(repository: repository);
+    addTearDown(hub.dispose);
+
+    await hub.ensureSectionLoaded(AnimeCatalogKind.thisSeason);
+
+    expect(hub.section(AnimeCatalogKind.thisSeason).items, isNotEmpty);
+    expect(hub.section(AnimeCatalogKind.thisSeason).state, LoadingState.loaded);
+    expect(repository.thisSeasonCalls, 1);
+    expect(repository.popularCalls, 0);
+    expect(repository.trendingCalls, 0);
+    expect(repository.upcomingCalls, 0);
+    expect(repository.topCalls, 0);
+    expect(repository.airingCalls, 0);
+  });
+
   test('hub does not fetch Jikan top-rated or currently-airing strips', () async {
     final repository = FakeAnimeRepository();
     final hub = AnimeHubProvider(repository: repository);
