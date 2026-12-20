@@ -229,12 +229,14 @@ Future<Widget> _wizardHarness(
   );
   final auth = AuthProvider(repository: authRepository);
   await auth.initialize();
-  final groups = GroupProvider(
-    repository: _JourneyGroupRepository(throwEntitlements: throwEntitlements),
+  final repository = _JourneyGroupRepository(
+    throwEntitlements: throwEntitlements,
   );
+  final groups = GroupProvider(repository: repository);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      Provider<GroupRepository>.value(value: repository),
       ChangeNotifierProvider<GroupProvider>.value(value: groups),
     ],
     child: MaterialApp(home: CreateGroupWizardPage(type: type)),
