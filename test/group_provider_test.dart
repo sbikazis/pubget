@@ -20,6 +20,18 @@ void main() {
     expect(result.failureOrNull, isA<UnknownError>());
   });
 
+  test('a thrown group join returns a failure instead of leaving the sheet busy', () async {
+    final repository = _FakeGroupRepository()..throwJoin = true;
+    final provider = GroupProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    final result = await provider.join('g1', userId: 'alice');
+
+    expect(result.isSuccess, isFalse);
+    expect(result.failureOrNull, isA<UnknownError>());
+    expect(provider.state, LoadingState.error);
+  });
+
   test('a thrown group read becomes a retryable provider failure', () async {
     final repository = _FakeGroupRepository(throwGroupRead: true);
     final provider = GroupProvider(repository: repository);
@@ -244,6 +256,7 @@ final class _FakeGroupRepository implements GroupRepository {
   final bool failMembershipRead;
   final bool throwGroupRead;
   final bool failReservedRead;
+  bool throwJoin = false;
   final membershipReads = <String>[];
   final settingsUpdates = <GroupSettingsUpdate>[];
   Group _group = group;
@@ -301,7 +314,10 @@ final class _FakeGroupRepository implements GroupRepository {
     required String groupId,
     String? inviteId,
     GroupJoinPayload? join,
-  }) async => const Success<void>(null);
+  }) async {
+    if (throwJoin) throw StateError('join callable unavailable');
+    return const Success<void>(null);
+  }
 
   @override
   Future<Result<void>> leaveGroup(String groupId) => leaveCompleter.future;
