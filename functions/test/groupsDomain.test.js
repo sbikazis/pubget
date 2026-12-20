@@ -469,6 +469,7 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
   });
   assert.ok(store["groups/g1/members/bob"]);
   assert.equal(store["groups/g1/requests/bob"].status, "accepted");
+  assert.equal(store["groups/g1/requests/bob"].decidedBy, "alice");
   assert.equal(store["groups/g1"].membersCount, 2);
   const messages = Object.entries(store)
     .filter(([key]) => key.startsWith("groups/g1/messages/"))
@@ -478,6 +479,35 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
   assert.equal(messages[0].text, "Glad you joined!");
   assert.equal(messages[0].senderId, "system");
 });
+test("rejectJoinRequest keeps a decision record for the applicant notification trigger", async () => {
+  const store = {
+    "groups/g1": {
+      joinPolicy: "approval",
+      membersCount: 1,
+      maxMembers: 100,
+      type: "public",
+    },
+    "groups/g1/members/alice": { uid: "alice", role: "mikado", rankV2: "mikado" },
+    "groups/g1/roles/mikado": { name: "mikado", permissions: ROLE_PERMISSIONS.mikado },
+    "groups/g1/requests/bob": { uid: "bob", status: "pending" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+
+  await domain.rejectJoinRequest({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", uid: "bob" },
+  });
+
+  assert.equal(store["groups/g1/requests/bob"].status, "rejected");
+  assert.equal(store["groups/g1/requests/bob"].decidedBy, "alice");
+  assert.equal(store["groups/g1/requests/bob"].decidedAt, "SERVER_TIMESTAMP");
+  assert.equal(store["groups/g1"].membersCount, 1);
+});
+
 test("a founder may ask for a smaller group than they are entitled to, never a larger one", () => {
   const account = { customMaxMembersLimit: 350 };
   assert.equal(resolveMaxMembers(account, 200), 200);
