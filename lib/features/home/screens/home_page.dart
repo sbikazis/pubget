@@ -724,6 +724,15 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
     );
   }
 
+  void _retry() {
+    setState(() {
+      _future = context.read<KirariRepository>().getFeed(
+        type: 'trending',
+        limit: 6,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = KirariCopy.of(context);
@@ -757,7 +766,20 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(child: Text(copy.loadError));
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(copy.loadError),
+                        const SizedBox(height: AppSpacing.xs),
+                        TextButton.icon(
+                          onPressed: _retry,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(AppStrings.of(context).retry),
+                        ),
+                      ],
+                    ),
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const PubgetPageLoading();
