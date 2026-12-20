@@ -135,12 +135,7 @@ final class AnimeHubProvider extends ChangeNotifier {
     bool refresh = false,
   }) async {
     final current = section(kind);
-    if (!refresh &&
-        (current.state == LoadingState.loading ||
-            current.state == LoadingState.loaded ||
-            current.state == LoadingState.empty)) {
-      return;
-    }
+    if (!refresh && current.state != LoadingState.initial) return;
     await _loadSection(kind);
   }
 
