@@ -52,6 +52,28 @@ void main() {
     expect(provider.rankedFailure, isA<UnknownError>());
   });
 
+  test('switching accounts clears the previous Home session immediately', () async {
+    final repository = _FlakyDiscoveryRepository();
+    final provider = HomeProvider(repository: repository, rotationSeed: 0);
+    addTearDown(provider.dispose);
+
+    provider.load('alice');
+    provider.ensureLoaded(HomeSectionKind.risingGroups);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.section(HomeSectionKind.risingGroups).hasContent, isTrue);
+
+    provider.load('bob');
+
+    expect(provider.userId, 'bob');
+    expect(
+      provider.section(HomeSectionKind.risingGroups).state,
+      LoadingState.initial,
+    );
+    expect(provider.section(HomeSectionKind.risingGroups).hasContent, isFalse);
+    expect(provider.feed.sections, isEmpty);
+  });
+
   test(
     'a failed discovery refresh keeps prior items instead of faking an empty feed',
     () async {
