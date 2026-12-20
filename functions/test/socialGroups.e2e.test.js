@@ -33,11 +33,28 @@ function auth(uid) {
 }
 
 function groups() {
+  const characters = [
+    { id: "mentor", name: "The Mentor" },
+    { id: "hero", name: "The Hero" },
+    { id: "trickster", name: "The Trickster" },
+  ];
   return createGroupsDomain({
     db,
     FieldValue,
     HttpsError: TestHttpsError,
     randomUUID: () => "confirm-token",
+    catalog: {
+      getCharacter: async (id) => {
+        const item = characters.find((character) => character.id === id);
+        return item ? { ...item, imageUrl: "", animeIds: ["anime-1"] } : null;
+      },
+      familyCharacters: async (_animeId, options) => ({
+        items: characters.filter((character) =>
+          character.name.toLowerCase().includes(options.query.toLowerCase())
+        ),
+        hasNextPage: false,
+      }),
+    },
   });
 }
 
