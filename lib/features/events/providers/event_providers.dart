@@ -65,7 +65,12 @@ final class EventListProvider extends ChangeNotifier {
           : !recent.isSuccess
           ? recent.failureOrNull
           : null;
-      _state = LoadingState.loaded;
+      _state = _failure != null &&
+              _active.isEmpty &&
+              _upcoming.isEmpty &&
+              _recent.isEmpty
+          ? LoadingState.error
+          : LoadingState.loaded;
       _safeNotify();
     } on Object {
       if (_disposed) return;
