@@ -7,6 +7,7 @@ import '../../../../../app/app_back_button.dart';
 import '../../../../../app/app_router.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_spacing.dart';
+import '../../../../../core/errors/result.dart';
 import '../../../../../core/widgets/pubget_design_system.dart';
 import '../../../data/group_create_draft_store.dart';
 import '../../../data/group_image_uploader.dart';
