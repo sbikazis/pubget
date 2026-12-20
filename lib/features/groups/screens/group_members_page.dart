@@ -69,9 +69,11 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
     if (userId == null) return;
     _requestedGroupLoad = true;
     final groups = context.read<GroupProvider>();
-    Future<void>.microtask(
-      () => groups.load(groupId: widget.groupId, userId: userId),
-    );
+    Future<void>.microtask(() {
+      if (mounted) {
+        groups.load(groupId: widget.groupId, userId: userId);
+      }
+    });
   }
 
   @override
