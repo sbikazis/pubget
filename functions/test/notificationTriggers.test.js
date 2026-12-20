@@ -49,6 +49,7 @@ test("join request decisions notify applicants on acceptance and rejection", asy
   });
 
   await triggers.joinDecision({
+    id: "decision-rejected-alice",
     params: { groupId: "g1", requestId: "alice" },
     data: {
       before: snapshot({ uid: "alice", status: "pending" }),
@@ -61,6 +62,7 @@ test("join request decisions notify applicants on acceptance and rejection", asy
   });
 
   await triggers.joinDecision({
+    id: "decision-accepted-bob",
     params: { groupId: "g1", requestId: "bob" },
     data: {
       before: snapshot({ uid: "bob", status: "pending" }),
@@ -80,6 +82,7 @@ test("join request decisions notify applicants on acceptance and rejection", asy
   assert.deepEqual(calls[1].recipientIds, ["bob"]);
   assert.equal(calls[1].type, "request_accepted");
   assert.equal(calls[1].action, "join_accepted");
+  assert.notEqual(calls[0].id, calls[1].id);
 });
 
 test("join request notifications fire on creation and resubmission, not pending edits", async () => {
@@ -88,6 +91,7 @@ test("join request notifications fire on creation and resubmission, not pending 
   });
 
   await triggers.joinRequest({
+    id: "request-created-alice",
     params: { groupId: "g1", requestId: "alice" },
     data: {
       before: snapshot(undefined),
@@ -95,6 +99,7 @@ test("join request notifications fire on creation and resubmission, not pending 
     },
   });
   await triggers.joinRequest({
+    id: "request-resubmitted-bob",
     params: { groupId: "g1", requestId: "bob" },
     data: {
       before: snapshot({ uid: "bob", status: "rejected" }),
@@ -102,6 +107,7 @@ test("join request notifications fire on creation and resubmission, not pending 
     },
   });
   await triggers.joinRequest({
+    id: "request-pending-edit-alice",
     params: { groupId: "g1", requestId: "alice" },
     data: {
       before: snapshot({ uid: "alice", status: "pending" }),
@@ -116,6 +122,7 @@ test("join request notifications fire on creation and resubmission, not pending 
   ]);
   assert.equal(calls[0].type, "join_request");
   assert.equal(calls[1].type, "join_request");
+  assert.notEqual(calls[0].id, calls[1].id);
 });
 
 test("Kirari like creates a notification for the creator, not the liker", async () => {
