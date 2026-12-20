@@ -556,6 +556,16 @@ test("events are readable by group members and never client-writable", async () 
 });
 test("global and multi-group events honor scope-aware visibility", async () => {
   await assertSucceeds(db("mallory").doc("events/e-global").get());
+  // Match the exact public Home query: the scope/status predicates must be
+  // sufficient for the rule to authorize every returned document.
+  await assertSucceeds(
+    db("mallory")
+      .collection("events")
+      .where("scope", "==", "global")
+      .where("status", "==", "ACTIVE")
+      .limit(20)
+      .get(),
+  );
   await assertSucceeds(db("charlie").doc("events/e-global").get());
   await assertSucceeds(db("bob").doc("events/e-multi").get());
   await assertSucceeds(db("charlie").doc("events/e-multi").get());
@@ -1239,6 +1249,16 @@ test("FCM tokens are writable only through server callables", async () => {
 
 test("fan works are owner-or-public readable and never client-writable", async () => {
   await assertSucceeds(db("bob").doc("fanWorks/fw-public").get());
+  // Match the Home feed's public visibility filters, not a broad collection
+  // read that could include drafts or rejected work.
+  await assertSucceeds(
+    db("bob")
+      .collection("fanWorks")
+      .where("status", "==", "published")
+      .where("moderationStatus", "==", "approved")
+      .limit(20)
+      .get(),
+  );
   await assertSucceeds(db("alice").doc("fanWorks/fw-draft").get());
   await assertFails(db("bob").doc("fanWorks/fw-draft").get());
   await assertFails(db("bob").doc("fanWorks/fw-rejected").get());
