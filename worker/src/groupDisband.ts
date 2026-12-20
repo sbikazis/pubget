@@ -239,14 +239,16 @@ export function createGroupDisband({
       return { ok: true, alreadyDeleted: false, resumed };
     } catch (error) {
       console.error("group_disband cleanup_failed", { groupId, mode, uid, error });
-      try {
-        await jobRef.set({
-          attempts: FieldValue.increment ? FieldValue.increment(1) : 1,
-          lastError: String(error).slice(0, 500),
-          updatedAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
-      } catch (jobError) {
-        console.error("group_disband job_record_update_failed", { groupId, jobError });
+      if (jobData) {
+        try {
+          await jobRef.set({
+            attempts: FieldValue.increment ? FieldValue.increment(1) : 1,
+            lastError: String(error).slice(0, 500),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (jobError) {
+          console.error("group_disband job_record_update_failed", { groupId, jobError });
+        }
       }
       if (error instanceof HttpsError) throw error;
       throw new HttpsError("internal", "Group cleanup did not complete. Please retry.");
