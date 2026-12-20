@@ -105,7 +105,7 @@ export function createGroupDisband({
           if (savedJob.founderId !== uid || savedJob.mode !== mode) {
             throw new HttpsError("permission-denied", "Only the original founder may resume this cleanup.");
           }
-          return { group: savedJob.groupData || {}, job: savedJob };
+          return { group: (savedJob.groupData || {}) as Record<string, unknown>, job: savedJob };
         }
 
         const current = groupSnap.data() || {};
@@ -151,6 +151,7 @@ export function createGroupDisband({
     }
 
     const founderId = (groupData.founderId || groupData.ownerId || uid) as string;
+    const resumed = jobData !== null;
     try {
       if (!jobData) {
         const membersSnap = await groupRef.collection("members").get();
@@ -231,7 +232,7 @@ export function createGroupDisband({
           .recursiveDelete(groupRef);
         await saveStage("complete");
       }
-      return { ok: true, alreadyDeleted: false, resumed: stageIndex > 0 };
+      return { ok: true, alreadyDeleted: false, resumed };
     } catch (error) {
       console.error("group_disband cleanup_failed", { groupId, mode, uid, error });
       try {
