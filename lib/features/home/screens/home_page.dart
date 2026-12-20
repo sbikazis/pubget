@@ -719,7 +719,7 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
   void initState() {
     super.initState();
     _future = context.read<KirariRepository>().getFeed(
-      type: 'trending',
+      type: 'forYou',
       limit: 6,
     );
   }
