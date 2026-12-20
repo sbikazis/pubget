@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
-import '../../../app/app_router.dart';
-import '../../../core/links/pubget_links.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/network/network_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -97,7 +95,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     });
   }
 
-  Future<void> _loadRelatedGroups(GroupRepository repository) async {
+  Future<void> _loadRelatedGroups(AnimeLinkedGroupRepository repository) async {
     try {
       final result = await repository.listGroupsByAnime(widget.animeId);
       if (!mounted) return;
@@ -1026,7 +1024,7 @@ class _RelatedReelsSection extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           if (failed && reels.isEmpty) ...<Widget>[
             Text(copy.checkConnection),
-            PubgetTextButton(onPressed: onRetry, child: Text(copy.retry)),
+            PubgetTextButton(onPressed: onRetry, semanticLabel: copy.retry, child: Text(copy.retry)),
           ] else if (reels.isEmpty && !loading)
             Text(copy.noReelsFound, style: Theme.of(context).textTheme.bodyMedium)
           else if (reels.isNotEmpty)
@@ -2435,7 +2433,7 @@ class _RelatedGroupsSection extends StatelessWidget {
           if (failed) ...<Widget>[
             const SizedBox(height: AppSpacing.md),
             Text(AnimeCopy.of(context).checkConnection),
-            PubgetTextButton(onPressed: onRetry, child: Text(AnimeCopy.of(context).retry)),
+            PubgetTextButton(onPressed: onRetry, semanticLabel: AnimeCopy.of(context).retry, child: Text(AnimeCopy.of(context).retry)),
           ],
           const SizedBox(height: AppSpacing.md),
           for (final group in groups.take(5)) ...<Widget>[
