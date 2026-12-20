@@ -14,7 +14,7 @@ Authority: `docs/PUBGET_MASTER_SPEC.md` (Home axis 05, Groups axis 07, Roleplay 
 ### Groups
 - `GroupProvider.load` used `Future.wait` for group, membership, ban, and pending-request reads without an exception boundary. A thrown repository read could leave the group page loading.
 - Concurrent group loads had no request-generation guard, so an older response could overwrite a newer group route.
-- Joined-group stream errors completed the first-event wait but did not set an error state.
+- Joined-group stream errors completed the first-event wait but did not set an error state; synchronous stream setup failures or a stream closing before its first event could also leave the joined tab waiting.
 
 ### Roleplay
 - `RoleplayProvider.load` and the catalog roster read had no thrown-exception boundary. A catalog exception could leave the character reserve tray loading.
@@ -24,7 +24,7 @@ Authority: `docs/PUBGET_MASTER_SPEC.md` (Home axis 05, Groups axis 07, Roleplay 
 ## Changes in this branch
 
 - Home now resets account-scoped discovery state when the active user changes, ignores stale session responses, and maps thrown section/ranked reads to recoverable error states. Non-critical feed prefetch failures are contained.
-- Group loading now clears stale group/membership state before a new route load, guards late responses, maps thrown reads and join/create/settings/promotion/disband/leave failures to typed error states, and reports joined-stream errors. The create wizard now contains draft/entitlement failures and ignores picker results after disposal. Reserved-character reads retain their failure result, and the join flow does not continue with an incomplete reservation list.
+- Group loading now clears stale group/membership state before a new route load, guards late responses, maps thrown reads and join/create/settings/promotion/disband/leave failures to typed error states, and reports joined-stream setup, error, and premature-close failures. The create wizard now contains draft/entitlement failures and ignores picker results after disposal. Reserved-character reads retain their failure result, and the join flow does not continue with an incomplete reservation list.
 - Roleplay now guards context/catalog/reservation operations, invalidates stale group loads, and safely stops notifying after disposal.
 - Added regression tests for thrown Home reads, Home account switching, thrown group loads, thrown roleplay context/catalog/reservation calls, and stale roleplay route responses.
 
