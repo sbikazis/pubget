@@ -43,6 +43,45 @@ function pairId(a, b) {
   return first.length + ":" + first + second.length + ":" + second;
 }
 
+test("join request decisions notify applicants on acceptance and rejection", async () => {
+  const { triggers, calls } = setup({
+    "groups/g1": { name: "Anime Club", founderId: "founder" },
+  });
+
+  await triggers.joinDecision({
+    params: { groupId: "g1", requestId: "alice" },
+    data: {
+      before: snapshot({ uid: "alice", status: "pending" }),
+      after: snapshot({
+        uid: "alice",
+        status: "rejected",
+        decidedBy: "founder",
+      }),
+    },
+  });
+
+  await triggers.joinDecision({
+    params: { groupId: "g1", requestId: "bob" },
+    data: {
+      before: snapshot({ uid: "bob", status: "pending" }),
+      after: snapshot({
+        uid: "bob",
+        status: "accepted",
+        decidedBy: "founder",
+      }),
+    },
+  });
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["alice"]);
+  assert.equal(calls[0].type, "request_rejected");
+  assert.equal(calls[0].action, "join_rejected");
+  assert.equal(calls[0].body, "تم رفض طلب انضمامك");
+  assert.deepEqual(calls[1].recipientIds, ["bob"]);
+  assert.equal(calls[1].type, "request_accepted");
+  assert.equal(calls[1].action, "join_accepted");
+});
+
 test("Kirari like creates a notification for the creator, not the liker", async () => {
   const { triggers, calls } = setup({
     "kirari/reel-1": {
