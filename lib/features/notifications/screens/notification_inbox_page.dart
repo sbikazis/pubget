@@ -179,8 +179,10 @@ class _NotificationTile extends StatelessWidget {
     }
     return switch (item.type) {
       'group_message' => 'New group message',
-      'join_request' => 'Join request',
-      'request_accepted' => 'Request accepted',
+      'join_request' =>
+        AppStrings.of(context).notificationTitle('join_request'),
+      'request_accepted' =>
+        AppStrings.of(context).notificationTitle('request_accepted'),
       'request_rejected' =>
         AppStrings.of(context).notificationTitle('request_rejected'),
       'friend_request' => 'Friend request',
