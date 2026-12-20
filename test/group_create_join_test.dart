@@ -126,6 +126,43 @@ void main() {
     );
   });
 
+  testWidgets('group creation can hide a group from search and discover', (
+    tester,
+  ) async {
+    await tester.pumpWidget(await _wizardHarness(GroupType.public));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.ensureVisible(find.byKey(const Key('group-create-image-url')));
+    await tester.enterText(
+      find.byKey(const Key('group-create-image-url')),
+      'https://example.test/a.png',
+    );
+    await tester.ensureVisible(find.byKey(const Key('group-create-name')));
+    await tester.enterText(find.byKey(const Key('group-create-name')), 'Private Crew');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('group-create-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-create-next')));
+    await tester.pumpAndSettle();
+
+    final searchable = tester.widget<SwitchListTile>(
+      find.byKey(const Key('group-create-searchable')),
+    );
+    expect(searchable.value, isTrue);
+    await tester.ensureVisible(find.byKey(const Key('group-create-searchable')));
+    await tester.tap(find.byKey(const Key('group-create-searchable')));
+    await tester.pump();
+
+    expect(
+      tester.widget<SwitchListTile>(
+        find.byKey(const Key('group-create-searchable')),
+      ).value,
+      isFalse,
+    );
+  });
+
   testWidgets('anime roleplay type step stays blocked without a character', (
     tester,
   ) async {
