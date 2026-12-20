@@ -320,6 +320,7 @@ final class GroupProvider extends ChangeNotifier {
         // Membership is already confirmed. Keep it, and let the details page
         // retry the non-critical group metadata read.
       }
+      if (_disposed || epoch != _loadEpoch) return result;
       _state = LoadingState.loaded;
       _safeNotify();
       return result;
@@ -402,6 +403,7 @@ final class GroupProvider extends ChangeNotifier {
         // The server update succeeded; use its confirmed fields locally while
         // a subsequent details read can refresh the remaining metadata.
       }
+      if (_disposed || epoch != _loadEpoch) return result;
       final current = _group;
       if (current != null && current.id == groupId) {
         _group = current.copyWith(
@@ -461,6 +463,7 @@ final class GroupProvider extends ChangeNotifier {
         // The promotion result is authoritative; metadata can be refreshed
         // when the group page next loads.
       }
+      if (_disposed || epoch != _loadEpoch) return result;
       _state = LoadingState.loaded;
       _safeNotify();
       return result;
