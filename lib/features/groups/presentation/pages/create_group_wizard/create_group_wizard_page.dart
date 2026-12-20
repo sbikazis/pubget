@@ -124,6 +124,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
       await _restore();
     } on Object {
       // A damaged local draft must not prevent the group wizard from opening.
+      _hydrationDone = true;
     }
     if (!mounted) return;
     await _loadEntitlements();
