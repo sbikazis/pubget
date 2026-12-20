@@ -491,13 +491,17 @@ final class GroupProvider extends ChangeNotifier {
     _safeNotify();
   }
 
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _setFailure(Failure failure) {
     if (_disposed) return;
     _failure = failure;
     _state = failure is NetworkError
         ? LoadingState.offline
         : LoadingState.error;
-    notifyListeners();
+    _safeNotify();
   }
 
   @override
