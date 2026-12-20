@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../l10n/group_copy.dart';
+import '../providers/group_provider.dart';
 import '../providers/roleplay_provider.dart';
 
 class RoleplayCharacterPage extends StatefulWidget {
@@ -30,10 +33,52 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
   Widget build(BuildContext context) {
     final copy = GroupCopy.of(context);
     final provider = context.watch<RoleplayProvider>();
+    final membership = context.watch<GroupProvider>().membership;
+    final currentCharacter = membership?.roleplayCharacter;
+    final currentKey = currentCharacter?['key'] as String?;
+    final currentName = currentCharacter?['name'] as String?;
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: Text(copy.roleplayCharacterTitle),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(copy.roleplayCharacterTitle),
+            if (currentName != null && currentName.trim().isNotEmpty)
+              Text(
+                currentName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+          ],
+        ),
+        actions: <Widget>[
+          if (currentKey != null && currentKey.isNotEmpty)
+            TextButton.icon(
+              key: const Key('group-roleplay-release'),
+              onPressed: provider.state == LoadingState.refreshing
+                  ? null
+                  : () async {
+                      final result = await provider.release(
+                        widget.groupId,
+                        currentKey,
+                      );
+                      if (!context.mounted || !result.isSuccess) return;
+                      final userId =
+                          context.read<AuthProvider>().currentUser?.id;
+                      if (userId != null) {
+                        await context.read<GroupProvider>().load(
+                          groupId: widget.groupId,
+                          userId: userId,
+                        );
+                      }
+                    },
+              icon: const Icon(Icons.person_remove_alt_1),
+              label: Text(copy.releaseCharacter),
+            ),
+        ],
       ),
       body: PubgetLoadingStateView(
         state: provider.state,
@@ -81,8 +126,23 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
                   const SizedBox(height: AppSpacing.md),
                   PubgetPrimaryButton(
                     key: Key('group-roleplay-reserve-${character.key}'),
-                    onPressed: () =>
-                        provider.reserve(widget.groupId, character),
+                    onPressed: provider.state == LoadingState.refreshing
+                        ? null
+                        : () async {
+                            final result = await provider.reserve(
+                              widget.groupId,
+                              character,
+                            );
+                            if (!context.mounted || !result.isSuccess) return;
+                            final userId =
+                                context.read<AuthProvider>().currentUser?.id;
+                            if (userId != null) {
+                              await context.read<GroupProvider>().load(
+                                groupId: widget.groupId,
+                                userId: userId,
+                              );
+                            }
+                          },
                     semanticLabel: '${copy.reserveCharacter} ${character.name}',
                     child: Text(copy.reserveCharacter),
                   ),
