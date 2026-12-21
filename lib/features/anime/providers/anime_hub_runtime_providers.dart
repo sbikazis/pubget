@@ -57,8 +57,16 @@ List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
       return recommendations;
     },
     update: (_, auth, recommendations) {
-      recommendations!.bindUser(auth.currentUser?.id ?? '');
-      return recommendations;
+      final current = recommendations!;
+      final userId = auth.currentUser?.id ?? '';
+      if (current.userId != userId) {
+        // ProxyProvider updates run during build; defer ChangeNotifier writes
+        // until the frame is complete.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          current.bindUser(userId);
+        });
+      }
+      return current;
     },
   ),
 ];
