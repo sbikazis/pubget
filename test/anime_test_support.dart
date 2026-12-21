@@ -209,7 +209,9 @@ final class FakeAnimeRepository implements AnimeRepository {
                 type: item.type,
                 status: item.status,
                 score: item.score,
+                popularity: item.popularity,
                 year: item.year,
+                genres: item.genres,
                 images: item.images,
               ),
             )
