@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../../../core/analytics/analytics.dart';
+import '../../../core/errors/result.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../authentication/providers/onboarding_provider.dart';
 import '../../events/models/event_models.dart';
@@ -86,24 +87,35 @@ Future<AnimeRecommendationSignals> _loadRecommendationSignals({
           : const <String>[];
 
   final results = await Future.wait<Object?>([
-    if (kirari != null)
-      kirari.getSavedReels(limit: 30).then<Object?>((page) => page.items)
-    else
-      Future<Object?>.value(null),
-    if (groups != null)
-      groups.listJoinedGroups(userId).then<Object?>((result) => result.valueOrNull)
-    else
-      Future<Object?>.value(null),
-    if (events != null)
-      events.getMyEvents(userId: userId, limit: 30)
-          .then<Object?>((result) => result.valueOrNull)
-    else
-      Future<Object?>.value(null),
+    _safeRecommendationRead<List<KirariReel>>(
+      () async => kirari == null
+          ? null
+          : (await kirari.getSavedReels(limit: 30)).items,
+    ),
+    _safeRecommendationRead<List<KirariReel>>(
+      () async => kirari == null
+          ? null
+          : (await kirari.getFeed(type: 'forYou', limit: 30)).items
+              .where((reel) => reel.viewerLiked || reel.viewerSaved)
+              .toList(growable: false),
+    ),
+    _safeRecommendationRead<List<Group>>(
+      () async => groups == null
+          ? null
+          : (await groups.listJoinedGroups(userId)).valueOrNull,
+    ),
+    _safeRecommendationRead<List<PubgetEvent>>(
+      () async => events == null
+          ? null
+          : (await events.getMyEvents(userId: userId, limit: 30)).valueOrNull,
+    ),
   ]);
 
-  final reels = results[0] as List<KirariReel>? ?? const <KirariReel>[];
-  final joinedGroups = results[1] as List<Group>? ?? const <Group>[];
-  final myEvents = results[2] as List<PubgetEvent>? ?? const <PubgetEvent>[];
+  final savedReels = results[0] as List<KirariReel>? ?? const <KirariReel>[];
+  final interactedReels = results[1] as List<KirariReel>? ?? const <KirariReel>[];
+  final reels = <KirariReel>{...savedReels, ...interactedReels}.toList();
+  final joinedGroups = results[2] as List<Group>? ?? const <Group>[];
+  final myEvents = results[3] as List<PubgetEvent>? ?? const <PubgetEvent>[];
 
   final groupAnimeIds = <String>{
     for (final group in joinedGroups)
@@ -153,4 +165,13 @@ Future<AnimeRecommendationSignals> _loadRecommendationSignals({
     groupAnimeIds: groupAnimeIds.toList(growable: false),
     eventAnimeIds: eventAnimeIds.toList(growable: false),
   );
+}
+
+Future<T?> _safeRecommendationRead<T>(Future<T?> Function() read) async {
+  try {
+    return await read();
+  } on Object {
+    // A failed optional signal source must not erase other account signals.
+    return null;
+  }
 }
