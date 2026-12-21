@@ -6,6 +6,12 @@ import 'package:provider/single_child_widget.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../authentication/providers/onboarding_provider.dart';
+import '../../events/models/event_models.dart';
+import '../../events/repositories/event_repository.dart';
+import '../../groups/models/group_models.dart';
+import '../../groups/repositories/group_repository.dart';
+import '../../kirari/data/kirari_repository.dart';
 import '../repositories/anime_repository.dart';
 import 'anime_hub_social_provider.dart';
 import 'anime_providers.dart';
@@ -29,10 +35,22 @@ List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
   ),
   ChangeNotifierProxyProvider<AuthProvider, AnimeRecommendationProvider>(
     create: (context) {
+      final userId = context.read<AuthProvider>().currentUser?.id ?? '';
+      final onboarding = context.read<OnboardingProvider>();
+      final kirari = context.read<KirariRepository?>();
+      final groups = context.read<GroupRepository?>();
+      final events = context.read<EventRepository?>();
       final recommendations = AnimeRecommendationProvider(
         social: context.read<AnimeHubSocialProvider>(),
         repository: context.read<AnimeRepository>(),
-        userId: context.read<AuthProvider>().currentUser?.id ?? '',
+        userId: userId,
+        loadSignals: (id) => _loadRecommendationSignals(
+          userId: id,
+          onboarding: onboarding,
+          kirari: kirari,
+          groups: groups,
+          events: events,
+        ),
       );
       if (recommendationsUserId(context).isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -47,3 +65,92 @@ List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
     },
   ),
 ];
+
+Future<AnimeRecommendationSignals> _loadRecommendationSignals({
+  required String userId,
+  required OnboardingProvider onboarding,
+  required KirariRepository? kirari,
+  required GroupRepository? groups,
+  required EventRepository? events,
+}) async {
+  if (onboarding.profile?.id != userId) {
+    try {
+      await onboarding.loadProfile(userId);
+    } on Object {
+      // The profile signal is optional; other account-scoped signals may load.
+    }
+  }
+  final profileFavorites =
+      onboarding.profile?.id == userId
+          ? onboarding.profile?.favoriteAnimeIds ?? const <String>[]
+          : const <String>[];
+
+  final results = await Future.wait<Object?>([
+    if (kirari != null)
+      kirari.getSavedReels(limit: 30).then<Object?>((page) => page.items)
+    else
+      Future<Object?>.value(null),
+    if (groups != null)
+      groups.listJoinedGroups(userId).then<Object?>((result) => result.valueOrNull)
+    else
+      Future<Object?>.value(null),
+    if (events != null)
+      events.getMyEvents(userId: userId, limit: 30)
+          .then<Object?>((result) => result.valueOrNull)
+    else
+      Future<Object?>.value(null),
+  ]);
+
+  final reels = results[0] as List<KirariReel>? ?? const <KirariReel>[];
+  final joinedGroups = results[1] as List<Group>? ?? const <Group>[];
+  final myEvents = results[2] as List<PubgetEvent>? ?? const <PubgetEvent>[];
+
+  final groupAnimeIds = <String>{
+    for (final group in joinedGroups)
+      if (group.animeId != null && group.animeId!.trim().isNotEmpty)
+        group.animeId!.trim(),
+  };
+  final groupAnimeById = <String, String>{
+    for (final group in joinedGroups)
+      if (group.animeId != null && group.animeId!.trim().isNotEmpty)
+        group.id: group.animeId!.trim(),
+  };
+
+  final eventAnimeIds = <String>{};
+  for (final event in myEvents) {
+    final linkedAnimeId = event.configuration.anime?.animeId.trim() ?? '';
+    if (linkedAnimeId.isNotEmpty) eventAnimeIds.add(linkedAnimeId);
+    for (final option in event.configuration.options) {
+      if (option.animeId.trim().isNotEmpty) {
+        eventAnimeIds.add(option.animeId.trim());
+      }
+    }
+    for (final question in event.configuration.questions) {
+      for (final option in question.options) {
+        if (option.animeId.trim().isNotEmpty) {
+          eventAnimeIds.add(option.animeId.trim());
+        }
+      }
+    }
+    final eventGroupIds = <String>{
+      ...event.groupIds,
+      if (event.groupId != null && event.groupId!.isNotEmpty) event.groupId!,
+    };
+    for (final groupId in eventGroupIds) {
+      final animeId = groupAnimeById[groupId];
+      if (animeId != null) eventAnimeIds.add(animeId);
+    }
+  }
+
+  final kirariAnimeIds = <String>{
+    for (final reel in reels)
+      ...reel.animeIds.where((id) => id.trim().isNotEmpty).map((id) => id.trim()),
+  };
+
+  return AnimeRecommendationSignals(
+    profileFavoriteAnimeIds: profileFavorites,
+    kirariAnimeIds: kirariAnimeIds.toList(growable: false),
+    groupAnimeIds: groupAnimeIds.toList(growable: false),
+    eventAnimeIds: eventAnimeIds.toList(growable: false),
+  );
+}
