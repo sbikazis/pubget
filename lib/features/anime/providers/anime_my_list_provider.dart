@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
@@ -218,9 +219,10 @@ final class AnimeMyListProvider extends ChangeNotifier {
         : LoadingState.refreshing;
     _safeNotify();
 
-    final result = await _repository.getAnimeSummaries(missing);
-    if (_disposed || generation != _hydrateGeneration) return;
-    result.fold(
+    try {
+      final result = await _repository.getAnimeSummaries(missing);
+      if (_disposed || generation != _hydrateGeneration) return;
+      result.fold(
       onSuccess: (items) {
         for (final anime in items) {
           _summaries[anime.id] = anime;
@@ -235,8 +237,20 @@ final class AnimeMyListProvider extends ChangeNotifier {
             : LoadingState.loaded;
       },
     );
-    _hydrating = false;
-    _safeNotify();
+      _hydrating = false;
+      _safeNotify();
+    } on Object catch (error) {
+      if (_disposed || generation != _hydrateGeneration) return;
+      _catalogFailure = mapFirebaseFailure(error);
+      _catalogState = _summaries.isEmpty
+          ? LoadingState.error
+          : LoadingState.loaded;
+      for (final id in missing) {
+        _requested.remove(id);
+      }
+      _hydrating = false;
+      _safeNotify();
+    }
   }
 
   Future<void> retry() async {

@@ -160,8 +160,11 @@ final class FakeAnimeRepository implements AnimeRepository {
   Failure? failure;
   Failure? detailsFailure;
   Failure? charactersFailure;
+  Object? charactersError;
   Failure? characterDetailsFailure;
+  Object? characterDetailsError;
   Failure? nextPageFailure;
+  Object? summariesError;
   bool filterSearchByQuery;
   Completer<void>? gate;
   Completer<void>? characterDetailsGate;
@@ -206,7 +209,9 @@ final class FakeAnimeRepository implements AnimeRepository {
                 type: item.type,
                 status: item.status,
                 score: item.score,
+                popularity: item.popularity,
                 year: item.year,
+                genres: item.genres,
                 images: item.images,
               ),
             )
@@ -265,6 +270,15 @@ final class FakeAnimeRepository implements AnimeRepository {
   }
 
   @override
+  Future<Result<List<Anime>>> getAnimeSummaries(
+    List<String> animeIds, {
+    int chunkSize = 100,
+  }) async {
+    if (summariesError != null) throw summariesError!;
+    return Success(animeIds.map((id) => sampleAnime(id: id)).toList());
+  }
+
+  @override
   Future<Result<AnimePage>> getTrending({int page = 1, int limit = 20}) async {
     trendingCalls++;
     return _pageResult(page);
@@ -303,6 +317,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) async {
     charactersCalls++;
+    if (charactersError != null) throw charactersError!;
     if (charactersFailure != null) {
       return FailureResult<List<AnimeCharacter>>(charactersFailure!);
     }
@@ -313,6 +328,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Future<Result<AnimeCharacter>> getCharacterDetails(String characterId) async {
     characterDetailsCalls++;
     if (characterDetailsGate != null) await characterDetailsGate!.future;
+    if (characterDetailsError != null) throw characterDetailsError!;
     if (characterDetailsFailure != null) {
       return FailureResult<AnimeCharacter>(characterDetailsFailure!);
     }

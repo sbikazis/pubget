@@ -70,6 +70,7 @@ import '../features/edits/widgets/global_edit_upload_bar.dart';
 import '../features/anime/data/anime_http_client.dart';
 import '../features/anime/models/anime_models.dart';
 import '../features/anime/providers/anime_providers.dart';
+import '../features/anime/providers/anime_hub_runtime_providers.dart';
 import '../features/anime/repositories/anime_repository.dart';
 import '../features/anime/repositories/anilist_anime_repository.dart';
 import '../features/anime/repositories/cached_anime_repository.dart';
@@ -77,6 +78,7 @@ import '../features/anime/repositories/firestore_cached_anime_repository.dart';
 import '../features/anime/repositories/jikan_anime_repository.dart';
 import '../features/anime/repositories/provider_chain_anime_repository.dart';
 import '../features/anime/screens/anime_browse_page.dart';
+import '../features/anime/screens/anime_cast_page.dart';
 import '../features/anime/screens/anime_character_page.dart';
 import '../features/anime/screens/anime_details_page.dart';
 import '../features/anime/screens/anime_favorite_characters_page.dart';
@@ -238,6 +240,9 @@ class PubgetApp extends StatelessWidget {
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // If Jikan is unreachable, do not make every queued hub
+                    // request pay the full timeout before AniList can answer.
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
@@ -474,6 +479,7 @@ class PubgetApp extends StatelessWidget {
             repository: context.read<AnimeHubSocialRepository>(),
           ),
         ),
+        ...animeHubRuntimeProviders(),
         provider.ChangeNotifierProvider<GameListProvider>(
           create: (context) =>
               GameListProvider(repository: context.read<GameRepository>()),
@@ -915,6 +921,8 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
         },
         '/anime/details': (parameters) =>
             AnimeDetailsPage(animeId: parameters['animeId'] ?? ''),
+        '/anime/cast': (parameters) =>
+            AnimeCastPage(animeId: parameters['animeId'] ?? ''),
         '/anime/browse': (parameters) {
           final match = AnimeCatalogKind.values.where(
             (kind) => kind.routeValue == parameters['kind'],

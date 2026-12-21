@@ -1,19 +1,29 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+import 'package:pubget/core/analytics/analytics.dart';
 import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/core/theme/app_theme.dart';
 import 'package:pubget/core/widgets/pubget_design_system.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart';
+import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/providers/anime_character_provider.dart';
+import 'package:pubget/features/anime/repositories/anime_repository.dart';
+import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
+import 'package:pubget/features/anime/repositories/anime_hub_social_repository.dart';
 import 'package:pubget/features/anime/repositories/provider_chain_anime_repository.dart';
 import 'package:pubget/features/anime/screens/anime_browse_page.dart';
+import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/providers/auth_provider.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
@@ -23,6 +33,72 @@ import 'authentication_test_support.dart';
 import 'social_test_support.dart';
 
 void main() {
+  testWidgets('community tab has its production recommendation provider', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeHubPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('anime details loads its Kirari rail by canonical anime id', (
+    tester,
+  ) async {
+    final kirari = _FakeAnimeKirariRepository();
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        kirari: kirari,
+        child: const AnimeDetailsPage(animeId: '21'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(kirari.entityType, 'anime');
+    expect(kirari.entityId, '21');
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
+    await tester.pumpAndSettle();
+    expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
+  });
+
+  test('character provider maps thrown detail reads and retries', () async {
+    final repository = FakeAnimeRepository()
+      ..characterDetailsError = StateError('character detail transport failed');
+    final provider = AnimeCharacterProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('10');
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+
+    repository.characterDetailsError = null;
+    await provider.retry();
+    expect(provider.state, LoadingState.loaded);
+    expect(provider.character?.name, 'Frieren');
+  });
+
+  testWidgets('character page owns and loads its route-scoped provider', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeCharacterPage(characterId: '10'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Frieren'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('hub shows loading then trending titles', (tester) async {
     final repository = FakeAnimeRepository()..gate = Completer<void>();
     await tester.pumpWidget(
@@ -300,10 +376,10 @@ Widget _harness({
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
   FakeProfileRepository? profiles,
+  KirariRepository? kirari,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
-  final hubCatalogs = AnimeHubCatalogProvider(repository: repository);
   final list = AnimeListProvider(
     repository: repository,
     debounce: Duration.zero,
@@ -325,17 +401,71 @@ Widget _harness({
         value: ValueNotifier(AnimeProviderStatus.primary),
       ),
       ChangeNotifierProvider<AnimeHubProvider>.value(value: hub),
-      ChangeNotifierProvider<AnimeHubCatalogProvider>.value(
-        value: hubCatalogs,
-      ),
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      if (kirari != null) Provider<KirariRepository>.value(value: kirari),
+      if (child is AnimeCharacterPage) ...<SingleChildWidget>[
+        Provider<AnimeRepository>.value(value: repository),
+        Provider<AnimeHubSocialRepository>.value(
+          value: const UnavailableAnimeHubSocialRepository(
+            'Unavailable in this widget test.',
+          ),
+        ),
+      ],
+      if (child is AnimeHubPage) ...<SingleChildWidget>[
+        Provider<AnimeRepository>.value(value: repository),
+        Provider<Analytics>.value(value: const _NoopAnalytics()),
+        ChangeNotifierProvider<AnimeHubSocialProvider>(
+          create: (_) => AnimeHubSocialProvider(
+            repository: const UnavailableAnimeHubSocialRepository(
+              'Unavailable in this widget test.',
+            ),
+          ),
+        ),
+        ...animeHubRuntimeProviders(),
+      ],
     ],
     child: MaterialApp(
       theme: theme ?? AppTheme.light,
       home: Directionality(textDirection: textDirection, child: child),
     ),
   );
+}
+
+final class _NoopAnalytics implements Analytics {
+  const _NoopAnalytics();
+
+  @override
+  void logEvent(String name, {Map<String, Object?> parameters = const {}}) {}
+}
+
+final class _FakeAnimeKirariRepository extends Fake
+    implements KirariRepository {
+  String? entityType;
+  String? entityId;
+
+  @override
+  Future<List<KirariReel>> getReelsByEntity({
+    required String entityType,
+    required String entityId,
+    int limit = 12,
+  }) async {
+    this.entityType = entityType;
+    this.entityId = entityId;
+    return const <KirariReel>[
+      KirariReel(
+        id: 'reel-1',
+        creatorId: 'creator-1',
+        caption: 'A Kirari edit for One Piece',
+        videoUrl: 'https://cdn.example/reel.mp4',
+        coverUrl: 'https://cdn.example/cover.jpg',
+        durationSeconds: 15,
+        likesCount: 4,
+        commentsCount: 1,
+        creatorUsername: 'animefan',
+      ),
+    ];
+  }
 }

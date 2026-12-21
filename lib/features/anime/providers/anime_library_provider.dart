@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_list_models.dart';
@@ -98,11 +99,17 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _state = _entries.isEmpty ? LoadingState.loading : LoadingState.refreshing;
     _failure = null;
     _safeNotify();
-    final lists = await _repository.getList(limit: 50);
-    final characters = await _repository.getCharacterFavorites();
-    final customs = await _repository.getCustomLists();
-    if (_disposed || generation != _loadGeneration) return;
-    lists.fold(
+    try {
+      final values = await Future.wait<Object>([
+        _repository.getList(limit: 50),
+        _repository.getCharacterFavorites(),
+        _repository.getCustomLists(),
+      ]);
+      if (_disposed || generation != _loadGeneration) return;
+      final lists = values[0] as Result<AnimeListPage>;
+      final characters = values[1] as Result<List<CharacterFavorite>>;
+      final customs = values[2] as Result<List<AnimeCustomList>>;
+      lists.fold(
       onSuccess: (page) {
         _entries
           ..clear()
@@ -132,7 +139,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       },
       onFailure: (_) {},
     );
-    _safeNotify();
+      _safeNotify();
+    } on Object catch (error) {
+      if (_disposed || generation != _loadGeneration) return;
+      _failure = mapFirebaseFailure(error);
+      _state = _entries.isEmpty ? LoadingState.error : LoadingState.offline;
+      _safeNotify();
+    }
   }
 
   Future<Result<void>> setStatus({
