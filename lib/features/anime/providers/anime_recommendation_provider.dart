@@ -131,7 +131,8 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       final scored = <AnimeRecommendation>[];
       for (final anime in candidates) {
         if (userLists.any((e) => e.animeId == anime.id) ||
-            ratedAnimeIds.contains(anime.id)) {
+            ratedAnimeIds.contains(anime.id) ||
+            profileFavoriteIds.contains(anime.id)) {
           continue;
         }
 
