@@ -217,7 +217,7 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
   ) {
     final genres = <String>{};
     for (final entry in lists) {
-      if (entry.rating != null && entry.rating! >= 8) {
+      if (entry.favorite || (entry.rating != null && entry.rating! >= 8)) {
         // Consider high-rated entries as "favorites"
         final anime = animeDetails[entry.animeId];
         if (anime != null) {
