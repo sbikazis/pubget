@@ -12,13 +12,18 @@ import 'anime_test_support.dart';
 
 final class _EmptyAnimeSocialRepository extends Fake
     implements AnimeHubSocialRepository {
+  _EmptyAnimeSocialRepository({
+    this.userList = const <AnimeListEntry>[],
+  });
+
+  final List<AnimeListEntry> userList;
   @override
   Future<Result<List<AnimeReview>>> listUserRatings(String userId) async =>
       const Success<List<AnimeReview>>(<AnimeReview>[]);
 
   @override
   Future<Result<List<AnimeListEntry>>> listUserAnimeList(String userId) async =>
-      const Success<List<AnimeListEntry>>(<AnimeListEntry>[]);
+      Success<List<AnimeListEntry>>(userList);
 
   @override
   Future<Result<List<AnimeCustomList>>> listUserCustomAnimeLists(
@@ -54,6 +59,50 @@ void main() {
     await provider.load();
 
     expect(provider.recommendations, isEmpty);
+  });
+
+
+  test('explicit My List favorites contribute to genre preferences', () async {
+    final social = AnimeHubSocialProvider(
+      repository: _EmptyAnimeSocialRepository(
+        userList: const <AnimeListEntry>[
+          AnimeListEntry(
+            animeId: 'favorite-source',
+            status: AnimeListStatus.completed,
+            favorite: true,
+          ),
+        ],
+      ),
+    );
+    const action = AnimeGenre(id: '1', name: 'Action');
+    final candidate = Anime(
+      id: 'candidate',
+      title: 'Action candidate',
+      score: 9.3,
+      popularity: 80,
+      genres: const <AnimeGenre>[action],
+    );
+    final favoriteSource = Anime(
+      id: 'favorite-source',
+      title: 'Favorite source',
+      genres: const <AnimeGenre>[action],
+    );
+    final provider = AnimeRecommendationProvider(
+      social: social,
+      repository: FakeAnimeRepository(
+        page: const AnimePage(items: <Anime>[candidate]),
+        details: favoriteSource,
+      ),
+      userId: 'member-a',
+    );
+    addTearDown(provider.dispose);
+    addTearDown(social.dispose);
+
+    await provider.load();
+
+    expect(provider.recommendations, hasLength(1));
+    expect(provider.recommendations.single.anime.id, 'candidate');
+    expect(provider.recommendations.single.score, greaterThan(24));
   });
 
   test('stale recommendation signals cannot replace a newer account', () async {
