@@ -84,13 +84,6 @@ Future<AnimeRecommendationSignals> _loadRecommendationSignals({
           ? null
           : (await kirari.getSavedReels(limit: 30)).items,
     ),
-    _safeRecommendationRead<List<KirariReel>>(
-      () async => kirari == null
-          ? null
-          : (await kirari.getFeed(type: 'forYou', limit: 30)).items
-              .where((reel) => reel.viewerLiked || reel.viewerSaved)
-              .toList(growable: false),
-    ),
     _safeRecommendationRead<List<Group>>(
       () async => groups == null
           ? null
@@ -103,11 +96,9 @@ Future<AnimeRecommendationSignals> _loadRecommendationSignals({
     ),
   ]);
 
-  final savedReels = results[0] as List<KirariReel>? ?? const <KirariReel>[];
-  final interactedReels = results[1] as List<KirariReel>? ?? const <KirariReel>[];
-  final reels = <KirariReel>{...savedReels, ...interactedReels}.toList();
-  final joinedGroups = results[2] as List<Group>? ?? const <Group>[];
-  final myEvents = results[3] as List<PubgetEvent>? ?? const <PubgetEvent>[];
+  final reels = results[0] as List<KirariReel>? ?? const <KirariReel>[];
+  final joinedGroups = results[1] as List<Group>? ?? const <Group>[];
+  final myEvents = results[2] as List<PubgetEvent>? ?? const <PubgetEvent>[];
 
   final groupAnimeIds = <String>{
     for (final group in joinedGroups)
