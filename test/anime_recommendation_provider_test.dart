@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/features/anime/models/anime_list_models.dart';
+import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/models/anime_rating_models.dart';
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
 import 'package:pubget/features/anime/providers/anime_recommendation_provider.dart';
