@@ -24,9 +24,6 @@ import 'anime_providers.dart';
 /// tabbed catalog owner must not be supplied only by test harnesses.
 // Shared by the production MultiProvider and widget tests so a test cannot
 // silently supply providers that the live /anime route is missing.
-String recommendationsUserId(BuildContext context) =>
-    context.read<AuthProvider>().currentUser?.id ?? '';
-
 List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
   ChangeNotifierProvider<AnimeHubCatalogProvider>(
     create: (context) => AnimeHubCatalogProvider(
@@ -53,7 +50,7 @@ List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
           events: events,
         ),
       );
-      if (recommendationsUserId(context).isNotEmpty) {
+      if (userId.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           unawaited(recommendations.load());
         });
@@ -74,13 +71,8 @@ Future<AnimeRecommendationSignals> _loadRecommendationSignals({
   required GroupRepository? groups,
   required EventRepository? events,
 }) async {
-  if (onboarding.profile?.id != userId) {
-    try {
-      await onboarding.loadProfile(userId);
-    } on Object {
-      // The profile signal is optional; other account-scoped signals may load.
-    }
-  }
+  // Never fetch or mutate a different account's profile from a background
+  // recommendation read. The authenticated onboarding flow owns profile load.
   final profileFavorites =
       onboarding.profile?.id == userId
           ? onboarding.profile?.favoriteAnimeIds ?? const <String>[]
