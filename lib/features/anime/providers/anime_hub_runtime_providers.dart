@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -16,6 +17,9 @@ import 'anime_providers.dart';
 /// tabbed catalog owner must not be supplied only by test harnesses.
 // Shared by the production MultiProvider and widget tests so a test cannot
 // silently supply providers that the live /anime route is missing.
+String recommendationsUserId(BuildContext context) =>
+    context.read<AuthProvider>().currentUser?.id ?? '';
+
 List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
   ChangeNotifierProvider<AnimeHubCatalogProvider>(
     create: (context) => AnimeHubCatalogProvider(
@@ -30,7 +34,11 @@ List<SingleChildWidget> animeHubRuntimeProviders() => <SingleChildWidget>[
         repository: context.read<AnimeRepository>(),
         userId: context.read<AuthProvider>().currentUser?.id ?? '',
       );
-      unawaited(recommendations.load());
+      if (recommendationsUserId(context).isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          unawaited(recommendations.load());
+        });
+      }
       return recommendations;
     },
     update: (_, auth, recommendations) {
