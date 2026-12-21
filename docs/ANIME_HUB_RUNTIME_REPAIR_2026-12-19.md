@@ -59,14 +59,21 @@ Anime details and character context reads previously assumed repositories always
 - **Fan Works:** Anime/character contextual feed providers already exist on the details/character surfaces; their repository lifecycle and loading behavior remain part of the next focused audit.
 - **Recommendations (§16.9):** PR #252 collects account-scoped Profile favorites, explicit My List favorites (not only high ratings), authenticated saved Kirari reel tags, joined-group anime IDs, and anime links from the user's own events (including event-linked joined groups). Optional runtime sources fail independently; canonical IDs are bounded before metadata enrichment; already-favorited/listed/rated titles are excluded from candidates; genre scoring weights favorites, ratings, and social signals separately. Failed/offline recommendation reads now expose retry UI rather than silently disappearing. Focused tests cover Profile favorite exclusion, My List favorite genre preference, and stale account-switch completion. Latest-head CI is pending.
 
+## Session 3 — route and deep-link audit
+
+- Traced the Anime Hub route parser against the production route registry in `lib/app/pubget_app.dart`: hub, browse, genre, season, studio, updated, details, character, cast, library, ratings, Pubget ratings, popular/favorite characters, and personal My Anime destinations all have matching route builders.
+- Verified the canonical `/anime/{id}` and `/anime/character/{id}` forms, legacy scoped `/reels/anime/{id}` and `/reels/character/{id}` redirects, and the direct `/kirari/reel/{id}` viewer route.
+- Hardened malformed route handling: empty cast IDs and overlong character/favorites/ratings paths now resolve to `/unknown`; canonical entity IDs are trimmed before use. Added route-matrix and malformed-link regression tests.
+- Added Android intent-filter path coverage for the canonical Hosting domain `pubget-aaf27.web.app` at `/anime` and `/kirari/reel`, alongside the existing invite paths. Firebase Hosting already rewrites these paths to the Flutter entry point.
+- **External App Links verification remains unproven:** no `/.well-known/assetlinks.json` file is present in the repository. Android domain verification requires the Play App Signing SHA-256 certificate fingerprint and a Digital Asset Links statement served from the canonical host. The fingerprint is not available in repository source, so verified auto-open cannot honestly be claimed yet.
+
 ## Remaining Anime Hub audit work
 
-1. Trace every Anime Hub route and every button/deep link against the actual route parser and route table, including browse, genre, season, studio, details, character, cast, search, library, custom lists, favorites, ratings, and unified reel viewing.
-2. Audit each visible Anime Hub section for typed loading/empty/error/offline/retry behavior and thrown-exception containment, including independent staff, character, trailer, statistics, review, discussion, list, group, event, Fan Work, and Kirari sections.
-3. Verify the §16.9 cross-signal recommendation graph with focused tests, especially account switching, optional-source failures, and authenticated Kirari saved-reel reads.
-4. Verify the complete catalog chain and every cache tier against canonical IDs, freshness, timeout/fallback behavior, and provider status.
-5. Audit Firestore indexes, Worker/Functions callable parity, and security boundaries for every Anime Hub integration.
-6. Execute CI and changed-scope tests. Device/visual verification is still a separate acceptance step; no device result is claimed here.
+1. Audit each visible Anime Hub section for typed loading/empty/error/offline/retry behavior and thrown-exception containment, including independent staff, character, trailer, statistics, review, discussion, list, group, event, Fan Work, and Kirari sections.
+2. Verify the §16.9 cross-signal recommendation graph with focused tests, especially account switching, optional-source failures, and authenticated Kirari saved-reel reads.
+3. Verify the complete catalog chain and every cache tier against canonical IDs, freshness, timeout/fallback behavior, and provider status.
+4. Audit Firestore indexes, Worker/Functions callable parity, and security boundaries for every Anime Hub integration.
+5. Execute CI and changed-scope tests. Device/visual verification is still a separate acceptance step; no device result is claimed here.
 
 ## Verification state
 
