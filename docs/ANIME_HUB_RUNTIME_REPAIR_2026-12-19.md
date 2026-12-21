@@ -57,13 +57,13 @@ Anime details and character context reads previously assumed repositories always
 - **Groups:** Anime-linked groups are loaded by the existing `GroupRepository.listGroupsByAnime` capability. This PR only hardens the Anime Details context rail and retry state.
 - **Events:** Anime-linked events are loaded by the existing `EventRepository.getEventsByAnime` capability. This PR only hardens the Anime Details context rail and retry state.
 - **Fan Works:** Anime/character contextual feed providers already exist on the details/character surfaces; their repository lifecycle and loading behavior remain part of the next focused audit.
-- **Recommendations:** The current recommendation provider uses list entries and ratings, with bounded enrichment and safe account switching. The master specification calls for broader signals (profile favorites, Kirari interactions, groups, and events). That full recommendation contract remains open and must not be represented as complete by the provider-registration fix alone.
+- **Recommendations (§16.9):** PR #252 now collects account-scoped profile favorite IDs, authenticated saved Kirari reel tags, joined-group anime IDs, and anime links from the user's events (including event-linked joined groups). Each optional source fails independently; canonical IDs are bounded before metadata enrichment; favorites/listed/rated titles are excluded from candidates; genre scoring gives explicit profile favorites, ratings, and social signals distinct weights. This is implementation-complete in the branch, pending CI regression verification.
 
 ## Remaining Anime Hub audit work
 
 1. Trace every Anime Hub route and every button/deep link against the actual route parser and route table, including browse, genre, season, studio, details, character, cast, search, library, custom lists, favorites, ratings, and unified reel viewing.
 2. Audit each visible Anime Hub section for typed loading/empty/error/offline/retry behavior and thrown-exception containment, including independent staff, character, trailer, statistics, review, discussion, list, group, event, Fan Work, and Kirari sections.
-3. Complete the specification's cross-signal recommendation graph without inventing data or bypassing privacy rules.
+3. Verify the §16.9 cross-signal recommendation graph with focused tests, especially account switching, optional-source failures, and authenticated Kirari saved-reel reads.
 4. Verify the complete catalog chain and every cache tier against canonical IDs, freshness, timeout/fallback behavior, and provider status.
 5. Audit Firestore indexes, Worker/Functions callable parity, and security boundaries for every Anime Hub integration.
 6. Execute CI and changed-scope tests. Device/visual verification is still a separate acceptance step; no device result is claimed here.
