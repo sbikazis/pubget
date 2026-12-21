@@ -569,17 +569,21 @@ class PubgetApp extends StatelessWidget {
             return notifications;
           },
         ),
-        provider.ChangeNotifierProxyProvider3<
+        provider.ChangeNotifierProxyProvider4<
+          AuthProvider,
           NotificationProvider,
           PrivateChatListProvider,
           GroupProvider,
           UnreadEngine
         >(
           create: (_) => UnreadEngine(),
-          update: (_, notifications, list, groups, unread) {
+          update: (_, auth, notifications, list, groups, unread) {
+            final uid = auth.currentUser?.id;
             unread!.sync(
               notifications: notifications.unreadCount,
               groups: groups.unreadCount,
+              myGroups: uid == null ? 0 : groups.foundedUnreadCount(uid),
+              joinedGroups: uid == null ? 0 : groups.memberUnreadCount(uid),
               privateChats: list.unreadCount,
               mentions: notifications.mentionsUnreadCount,
             );

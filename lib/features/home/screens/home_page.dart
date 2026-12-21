@@ -249,20 +249,27 @@ class HomeTopBar extends StatelessWidget implements PreferredSizeWidget {
             constraints: const BoxConstraints(maxWidth: 640),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: edgePad),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    const PubgetLogoMark(key: Key('home-logo'), size: logoSize),
-                    if (_showCoins)
-                      PubgetKatanaCoinChip(
-                        balance: coins!,
-                        tooltip: copy.store,
-                        compact: true,
-                        onPressed: () => AppNavigation.go(context, '/store'),
+              // The shell owns Directionality. Forcing RTL here mirrored the
+              // entire bar in English while the rest of the app stayed LTR.
+              child: Row(
+                mainAxisSize: MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  const PubgetLogoMark(key: Key('home-logo'), size: logoSize),
+                  if (_showCoins)
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: PubgetKatanaCoinChip(
+                          balance: coins!,
+                          tooltip: copy.store,
+                          compact: true,
+                          onPressed: () => AppNavigation.go(context, '/store'),
+                        ),
                       ),
+                    ),
                     PubgetLuxuryStoreButton(
                       tooltip: copy.store,
                       size: iconSize,
@@ -304,7 +311,6 @@ class HomeTopBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }

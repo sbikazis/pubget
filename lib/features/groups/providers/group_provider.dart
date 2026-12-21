@@ -68,6 +68,15 @@ final class GroupProvider extends ChangeNotifier {
       GroupAuthority.canViewBannedMembers(_membership);
   int get unreadCount =>
       _joinedGroups.where((group) => group.hasUnread).length;
+
+  /// Unread in groups founded by [userId] — backs the "My Groups" tab badge.
+  int foundedUnreadCount(String userId) =>
+      foundedGroups(userId).where((group) => group.hasUnread).length;
+
+  /// Unread in groups joined but not founded by [userId] — backs the "Joined"
+  /// tab badge so it never duplicates the "My Groups" badge.
+  int memberUnreadCount(String userId) =>
+      memberGroups(userId).where((group) => group.hasUnread).length;
   bool get viewerBanned => _viewerBanned;
   bool get pendingRequest => _pendingRequest;
   bool get creating => _creating;
