@@ -376,7 +376,7 @@ AppRoute _routeFromUri(Uri uri) {
     }
     return ParameterizedRoute(
       path: path,
-      parameters: <String, String>{...query, key: id},
+      parameters: <String, String>{...query, key: id.trim()},
     );
   }
 
@@ -417,7 +417,7 @@ AppRoute _routeFromUri(Uri uri) {
     }
     final second = segments[1];
     if (second == 'character') {
-      return segments.length >= 3
+      return segments.length == 3
           ? entity(
               path: '/anime/character',
               key: 'characterId',
@@ -426,7 +426,7 @@ AppRoute _routeFromUri(Uri uri) {
           : const ParameterizedRoute(path: '/unknown');
     }
     if (second == 'ratings' &&
-        segments.length >= 3 &&
+        segments.length == 3 &&
         segments[2] == 'pubget') {
       return ParameterizedRoute(
         path: '/anime/ratings/pubget',
@@ -434,15 +434,23 @@ AppRoute _routeFromUri(Uri uri) {
       );
     }
     if (second == 'characters' &&
-        segments.length >= 3 &&
+        segments.length == 3 &&
         segments[2] == 'favorites') {
       return ParameterizedRoute(
         path: '/anime/characters/favorites',
         parameters: query,
       );
     }
-    if (second == 'browse' ||
-        second == 'cast' ||
+    if (second == 'cast') {
+      final animeId = query['animeId']?.trim() ?? '';
+      return animeId.isEmpty
+          ? const ParameterizedRoute(path: '/unknown')
+          : ParameterizedRoute(
+              path: '/anime/cast',
+              parameters: <String, String>{...query, 'animeId': animeId},
+            );
+    }
+    if (segments.length == 2 && (second == 'browse' ||
         second == 'genre' ||
         second == 'studio' ||
         second == 'season' ||
@@ -450,7 +458,7 @@ AppRoute _routeFromUri(Uri uri) {
         second == 'library' ||
         second == 'ratings' ||
         second == 'characters' ||
-        second == 'me') {
+        second == 'me')) {
       return ParameterizedRoute(path: '/anime/$second', parameters: query);
     }
     return entity(path: '/anime/details', key: 'animeId', id: second);
