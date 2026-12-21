@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../../../core/analytics/analytics.dart';
-import '../../../core/errors/result.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../authentication/providers/onboarding_provider.dart';
 import '../../events/models/event_models.dart';
