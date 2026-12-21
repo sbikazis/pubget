@@ -90,78 +90,55 @@ class _AppShellState extends State<AppShell> {
         body: IndexedStack(index: tab.index, children: pages),
         bottomNavigationBar: SafeArea(
           top: false,
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>(
-                (states) => IconThemeData(
-                  color: states.contains(WidgetState.selected)
-                      ? AppColors.gold
-                      : Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                  size: 24,
-                ),
+          child: NavigationBar(
+            height: 80,
+            elevation: 0,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            indicatorColor: AppColors.gold.withValues(alpha: 0.16),
+            selectedIndex: tab.index,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (index) =>
+                _go(AppShellTab.values[index]),
+            destinations: <Widget>[
+              _destination(
+                tabKey: const Key('shell-tab-discover'),
+                selected: tab == AppShellTab.discover,
+                icon: Icons.explore_outlined,
+                selectedIcon: Icons.explore,
+                label: copy.tabDiscover,
               ),
-              labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>(
-                (states) => Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: states.contains(WidgetState.selected)
-                      ? AppColors.gold
-                      : Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.7),
-                  fontWeight: states.contains(WidgetState.selected)
-                      ? FontWeight.w800
-                      : FontWeight.w500,
-                ),
+              _destination(
+                tabKey: const Key('shell-tab-groups'),
+                selected: tab == AppShellTab.groups,
+                icon: Icons.groups_outlined,
+                selectedIcon: Icons.groups,
+                label: copy.tabGroups,
+                badge: unread.myGroups,
               ),
-            ),
-            child: NavigationBar(
-              height: 80,
-              elevation: 0,
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              indicatorColor: AppColors.gold.withValues(alpha: 0.16),
-              selectedIndex: tab.index,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (index) =>
-                  _go(AppShellTab.values[index]),
-              destinations: <Widget>[
-                _destination(
-                  tabKey: const Key('shell-tab-discover'),
-                  icon: Icons.explore_outlined,
-                  selectedIcon: Icons.explore,
-                  label: copy.tabDiscover,
-                ),
-                _destination(
-                  tabKey: const Key('shell-tab-groups'),
-                  icon: Icons.groups_outlined,
-                  selectedIcon: Icons.groups,
-                  label: copy.tabGroups,
-                  badge: unread.myGroups,
-                ),
-                _destination(
-                  tabKey: const Key('shell-tab-joined'),
-                  icon: Icons.group_outlined,
-                  selectedIcon: Icons.group,
-                  label: copy.tabJoined,
-                  badge: unread.joinedGroups,
-                ),
-                _destination(
-                  tabKey: const Key('shell-tab-private'),
-                  icon: Icons.forum_outlined,
-                  selectedIcon: Icons.forum,
-                  label: copy.tabPrivate,
-                  badge: unread.privateChats,
-                ),
-                _destination(
-                  tabKey: const Key('shell-tab-edits'),
-                  icon: Icons.movie_filter_outlined,
-                  selectedIcon: Icons.movie_filter,
-                  label: copy.tabEdits,
-                ),
-              ],
-            ),
+              _destination(
+                tabKey: const Key('shell-tab-joined'),
+                selected: tab == AppShellTab.joined,
+                icon: Icons.group_outlined,
+                selectedIcon: Icons.group,
+                label: copy.tabJoined,
+                badge: unread.joinedGroups,
+              ),
+              _destination(
+                tabKey: const Key('shell-tab-private'),
+                selected: tab == AppShellTab.private,
+                icon: Icons.forum_outlined,
+                selectedIcon: Icons.forum,
+                label: copy.tabPrivate,
+                badge: unread.privateChats,
+              ),
+              _destination(
+                tabKey: const Key('shell-tab-edits'),
+                selected: tab == AppShellTab.edits,
+                icon: Icons.movie_filter_outlined,
+                selectedIcon: Icons.movie_filter,
+                label: copy.tabEdits,
+              ),
+            ],
           ),
         ),
       ),
@@ -175,15 +152,22 @@ class _AppShellState extends State<AppShell> {
 
   NavigationDestination _destination({
     required Key tabKey,
+    required bool selected,
     required IconData icon,
     required IconData selectedIcon,
     required String label,
     int badge = 0,
   }) {
+    final color = selected
+        ? AppColors.gold
+        : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
     return NavigationDestination(
       key: tabKey,
-      icon: UnreadBadge(count: badge, child: Icon(icon)),
-      selectedIcon: UnreadBadge(count: badge, child: Icon(selectedIcon)),
+      icon: UnreadBadge(count: badge, child: Icon(icon, color: color)),
+      selectedIcon: UnreadBadge(
+        count: badge,
+        child: Icon(selectedIcon, color: color),
+      ),
       label: label,
     );
   }
