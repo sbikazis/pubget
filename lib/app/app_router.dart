@@ -441,7 +441,7 @@ AppRoute _routeFromUri(Uri uri) {
         parameters: query,
       );
     }
-    if (second == 'cast') {
+    if (second == 'cast' && segments.length == 2) {
       final animeId = query['animeId']?.trim() ?? '';
       return animeId.isEmpty
           ? const ParameterizedRoute(path: '/unknown')
@@ -460,6 +460,9 @@ AppRoute _routeFromUri(Uri uri) {
         second == 'characters' ||
         second == 'me')) {
       return ParameterizedRoute(path: '/anime/$second', parameters: query);
+    }
+    if (segments.length != 2) {
+      return const ParameterizedRoute(path: '/unknown');
     }
     return entity(path: '/anime/details', key: 'animeId', id: second);
   }
