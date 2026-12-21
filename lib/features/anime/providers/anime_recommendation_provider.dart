@@ -36,6 +36,7 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
   Failure? get failure => _failure;
   List<AnimeRecommendation> get recommendations =>
       List<AnimeRecommendation>.unmodifiable(_recommendations);
+  String get userId => _userId;
 
   void bindUser(String userId) {
     if (_userId == userId) return;
@@ -43,14 +44,14 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     _generation++;
     _recommendations = const <AnimeRecommendation>[];
     _failure = null;
-    final boundUserId = _userId;
-    final generation = _generation;
-    _state = boundUserId.isEmpty ? LoadingState.empty : LoadingState.initial;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_isCurrent(generation, boundUserId)) return;
+    if (_userId.isEmpty) {
+      _state = LoadingState.empty;
       _safeNotify();
-      if (boundUserId.isNotEmpty) unawaited(load());
-    });
+      return;
+    }
+    _state = LoadingState.initial;
+    _safeNotify();
+    unawaited(load());
   }
 
   Future<void> load() async {
