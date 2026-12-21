@@ -56,9 +56,7 @@ void main() {
     for (var i = 0; i < ordered.length - 1; i++) {
       expect(
         rtl ? ordered[i].right : ordered[i].left,
-        rtl
-            ? greaterThan(ordered[i + 1].right)
-            : lessThan(ordered[i + 1].left),
+        rtl ? greaterThan(ordered[i + 1].right) : lessThan(ordered[i + 1].left),
         reason:
             'slot $i must sit on the ${rtl ? 'right' : 'left'} of slot ${i + 1}',
       );

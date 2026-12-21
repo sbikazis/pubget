@@ -88,87 +88,120 @@ class _AppShellState extends State<AppShell> {
         key: _scaffoldKey,
         drawer: const AppShellDrawer(),
         body: IndexedStack(index: tab.index, children: pages),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: NavigationBar(
-            height: 80,
-            elevation: 0,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            indicatorColor: AppColors.gold.withValues(alpha: 0.16),
-            selectedIndex: tab.index,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (index) =>
-                _go(AppShellTab.values[index]),
-            destinations: <Widget>[
-              _destination(
-                tabKey: const Key('shell-tab-discover'),
-                selected: tab == AppShellTab.discover,
-                icon: Icons.explore_outlined,
-                selectedIcon: Icons.explore,
-                label: copy.tabDiscover,
+        bottomNavigationBar: Material(
+          color: Theme.of(context).colorScheme.surface,
+          elevation: 8,
+          child: SafeArea(
+            child: SizedBox(
+              height: 72,
+              child: Row(
+                children: <Widget>[
+                  _TabButton(
+                    tabKey: const Key('shell-tab-discover'),
+                    selected: tab == AppShellTab.discover,
+                    icon: Icons.explore_outlined,
+                    selectedIcon: Icons.explore,
+                    label: copy.tabDiscover,
+                    onTap: () => _go(path, AppShellTab.discover),
+                  ),
+                  _TabButton(
+                    tabKey: const Key('shell-tab-groups'),
+                    selected: tab == AppShellTab.groups,
+                    icon: Icons.groups_outlined,
+                    selectedIcon: Icons.groups,
+                    label: copy.tabGroups,
+                    badge: unread.myGroups,
+                    onTap: () => _go(path, AppShellTab.groups),
+                  ),
+                  _TabButton(
+                    tabKey: const Key('shell-tab-joined'),
+                    selected: tab == AppShellTab.joined,
+                    icon: Icons.group_outlined,
+                    selectedIcon: Icons.group,
+                    label: copy.tabJoined,
+                    badge: unread.joinedGroups,
+                    onTap: () => _go(path, AppShellTab.joined),
+                  ),
+                  _TabButton(
+                    tabKey: const Key('shell-tab-private'),
+                    selected: tab == AppShellTab.private,
+                    icon: Icons.forum_outlined,
+                    selectedIcon: Icons.forum,
+                    label: copy.tabPrivate,
+                    badge: unread.privateChats,
+                    onTap: () => _go(path, AppShellTab.private),
+                  ),
+                  _TabButton(
+                    tabKey: const Key('shell-tab-edits'),
+                    selected: tab == AppShellTab.edits,
+                    icon: Icons.movie_filter_outlined,
+                    selectedIcon: Icons.movie_filter,
+                    label: copy.tabEdits,
+                    onTap: () => _go(path, AppShellTab.edits),
+                  ),
+                ],
               ),
-              _destination(
-                tabKey: const Key('shell-tab-groups'),
-                selected: tab == AppShellTab.groups,
-                icon: Icons.groups_outlined,
-                selectedIcon: Icons.groups,
-                label: copy.tabGroups,
-                badge: unread.myGroups,
-              ),
-              _destination(
-                tabKey: const Key('shell-tab-joined'),
-                selected: tab == AppShellTab.joined,
-                icon: Icons.group_outlined,
-                selectedIcon: Icons.group,
-                label: copy.tabJoined,
-                badge: unread.joinedGroups,
-              ),
-              _destination(
-                tabKey: const Key('shell-tab-private'),
-                selected: tab == AppShellTab.private,
-                icon: Icons.forum_outlined,
-                selectedIcon: Icons.forum,
-                label: copy.tabPrivate,
-                badge: unread.privateChats,
-              ),
-              _destination(
-                tabKey: const Key('shell-tab-edits'),
-                selected: tab == AppShellTab.edits,
-                icon: Icons.movie_filter_outlined,
-                selectedIcon: Icons.movie_filter,
-                label: copy.tabEdits,
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _go(AppShellTab next) {
-    if (next == tab) return;
+  void _go(String path, AppShellTab next) {
+    if (next.path == path) return;
     AppNavigation.go(context, next.path);
   }
+}
 
-  NavigationDestination _destination({
-    required Key tabKey,
-    required bool selected,
-    required IconData icon,
-    required IconData selectedIcon,
-    required String label,
-    int badge = 0,
-  }) {
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    required this.tabKey,
+    required this.selected,
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.onTap,
+    this.badge = 0,
+  });
+
+  final Key tabKey;
+  final bool selected;
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final VoidCallback onTap;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) {
     final color = selected
         ? AppColors.gold
         : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
-    return NavigationDestination(
-      key: tabKey,
-      icon: UnreadBadge(count: badge, child: Icon(icon, color: color)),
-      selectedIcon: UnreadBadge(
-        count: badge,
-        child: Icon(selectedIcon, color: color),
+    return Expanded(
+      child: InkWell(
+        key: tabKey,
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            UnreadBadge(
+              count: badge,
+              child: Icon(selected ? selectedIcon : icon, color: color),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: color,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
-      label: label,
     );
   }
 }

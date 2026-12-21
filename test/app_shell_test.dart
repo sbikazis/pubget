@@ -154,19 +154,12 @@ void main() {
     await tester.pumpAndSettle();
 
     String badgeIn(Key tabKey) {
-      // NavigationDestination cross-fades icon and selectedIcon, so both
-      // badge instances exist in the tree and must agree.
-      final badges = find.descendant(
+      final badge = find.descendant(
         of: find.byKey(tabKey),
         matching: find.byType(Badge),
       );
-      expect(badges, findsWidgets, reason: 'missing badge for $tabKey');
-      final labels = badges
-          .evaluate()
-          .map((element) => tester.widget<Badge>(element).label.toString())
-          .toSet();
-      expect(labels, hasLength(1), reason: 'icon badges disagree for $tabKey');
-      return labels.single;
+      expect(badge, findsOneWidget, reason: 'missing badge for $tabKey');
+      return tester.widget<Badge>(badge).label.toString();
     }
 
     expect(badgeIn(const Key('shell-tab-groups')), '2');
@@ -177,10 +170,7 @@ void main() {
       const Key('shell-tab-edits'),
     ]) {
       expect(
-        find.descendant(
-          of: find.byKey(key),
-          matching: find.byType(Badge),
-        ),
+        find.descendant(of: find.byKey(key), matching: find.byType(Badge)),
         findsNothing,
         reason: '$key must not reuse another tab\'s badge',
       );

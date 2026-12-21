@@ -224,9 +224,9 @@ class PubgetApp extends StatelessWidget {
         ),
         provider.Provider<PrivateChatRepository>.value(value: repositories.$12),
         provider.Provider<EventRepository>.value(value: repositories.$13),
-        provider.ChangeNotifierProvider<ValueNotifier<AnimeProviderStatus>>.value(
-          value: animeProviderStatus,
-        ),
+        provider.ChangeNotifierProvider<
+          ValueNotifier<AnimeProviderStatus>
+        >.value(value: animeProviderStatus),
         provider.Provider<AnimeRepository>(
           create: (context) {
             final network = context.read<NetworkService>();
@@ -648,39 +648,25 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseUserRepository(firestore: FirebaseFirestore.instance),
       FirebaseProfileRepository(firestore: FirebaseFirestore.instance),
-      FirebaseSocialRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebaseGroupRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseSocialRepository(firestore: FirebaseFirestore.instance),
+      FirebaseGroupRepository(firestore: FirebaseFirestore.instance),
       FirebaseGroupMembersRepository(firestore: FirebaseFirestore.instance),
       FirebaseRoleplayRepository(firestore: FirebaseFirestore.instance),
-      FirebaseChatRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseChatRepository(firestore: FirebaseFirestore.instance),
       FirebaseNotificationRepository(
         firestore: FirebaseFirestore.instance,
         workerClient: workerClient,
         messaging: FirebaseMessaging.instance,
       ),
       FirebaseHomeRepository(firestore: FirebaseFirestore.instance),
-      FirebaseEditsRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebasePrivateChatRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebaseEventRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseEditsRepository(firestore: FirebaseFirestore.instance),
+      FirebasePrivateChatRepository(firestore: FirebaseFirestore.instance),
+      FirebaseEventRepository(firestore: FirebaseFirestore.instance),
       FirebaseGameRepository(
         firestore: FirebaseFirestore.instance,
         workerClient: workerClient,
       ),
-      FirebaseFanWorkRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseFanWorkRepository(firestore: FirebaseFirestore.instance),
       FirebaseEconomyRepository(),
       FirebaseMafiaRepository(
         firestore: FirebaseFirestore.instance,

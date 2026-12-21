@@ -270,47 +270,45 @@ class HomeTopBar extends StatelessWidget implements PreferredSizeWidget {
                         ),
                       ),
                     ),
-                    PubgetLuxuryStoreButton(
-                      tooltip: copy.store,
-                      size: iconSize,
-                      onPressed: () => AppNavigation.go(context, '/store'),
-                    ),
-                    PubgetLuxurySearchButton(
-                      tooltip: copy.search,
-                      size: iconSize,
-                      onPressed: () => AppNavigation.go(context, '/search'),
-                    ),
-                    PubgetLuxuryNotifyButton(
-                      tooltip: copy.notifications,
-                      badge: notifyCount,
-                      size: iconSize,
-                      onPressed: () =>
-                          AppNavigation.go(context, '/notifications'),
-                    ),
-                    _BarIconBox(
-                      child: GestureDetector(
-                        key: const Key('home-avatar'),
-                        onTap: () => AppNavigation.go(context, '/profile'),
-                        child: FittedBox(
-                          child: EquippedAvatar(
-                            imageUrl: avatarUrl,
-                            name: name,
-                            frameId: frameId,
-                            size: PubgetAvatarSize.nav,
-                            compactFrame: true,
-                          ),
+                  PubgetLuxuryStoreButton(
+                    tooltip: copy.store,
+                    size: iconSize,
+                    onPressed: () => AppNavigation.go(context, '/store'),
+                  ),
+                  PubgetLuxurySearchButton(
+                    tooltip: copy.search,
+                    size: iconSize,
+                    onPressed: () => AppNavigation.go(context, '/search'),
+                  ),
+                  PubgetLuxuryNotifyButton(
+                    tooltip: copy.notifications,
+                    badge: notifyCount,
+                    size: iconSize,
+                    onPressed: () =>
+                        AppNavigation.go(context, '/notifications'),
+                  ),
+                  _BarIconBox(
+                    child: GestureDetector(
+                      key: const Key('home-avatar'),
+                      onTap: () => AppNavigation.go(context, '/profile'),
+                      child: FittedBox(
+                        child: EquippedAvatar(
+                          imageUrl: avatarUrl,
+                          name: name,
+                          frameId: frameId,
+                          size: PubgetAvatarSize.nav,
+                          compactFrame: true,
                         ),
                       ),
                     ),
-                    const _BarIconBox(
-                      child: AppShellMenuButton(size: iconSize),
-                    ),
-                  ],
-                ),
+                  ),
+                  const _BarIconBox(child: AppShellMenuButton(size: iconSize)),
+                ],
               ),
             ),
           ),
         ),
+      ),
     );
   }
 }
