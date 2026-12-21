@@ -16,12 +16,15 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     required AnimeHubSocialProvider social,
     required AnimeRepository repository,
     required String userId,
+    Future<AnimeRecommendationSignals> Function(String userId)? loadSignals,
   }) : _social = social,
        _repository = repository,
+       _loadSignals = loadSignals,
        _userId = userId;
 
   final AnimeHubSocialProvider _social;
   final AnimeRepository _repository;
+  final Future<AnimeRecommendationSignals> Function(String userId)? _loadSignals;
   String _userId;
   int _generation = 0;
   bool _disposed = false;
@@ -70,13 +73,25 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
 
       final userLists = _social.userList;
       final userRatings = _social.userRatings;
+      final signals = await _readSignals(userId);
+      if (!_isCurrent(generation, userId)) return;
 
-      // Fetch full anime details for user's list entries to extract genres
-      // Keep personalization bounded: large libraries must not turn the
-      // Community tab into dozens of serial Jikan requests.
+      // Bound every source independently so a large social graph cannot turn
+      // the Community tab into an unbounded series of catalog requests.
       final listAnimeIds = userLists.take(8).map((e) => e.animeId).toSet();
       final ratingAnimeIds = userRatings.take(8).map((e) => e.animeId).toSet();
-      final allUserAnimeIds = <String>{...listAnimeIds, ...ratingAnimeIds};
+      final profileFavoriteIds = signals.profileFavoriteAnimeIds.take(8).toSet();
+      final kirariAnimeIds = signals.kirariAnimeIds.take(8).toSet();
+      final groupAnimeIds = signals.groupAnimeIds.take(8).toSet();
+      final eventAnimeIds = signals.eventAnimeIds.take(8).toSet();
+      final allUserAnimeIds = <String>{
+        ...listAnimeIds,
+        ...ratingAnimeIds,
+        ...profileFavoriteIds,
+        ...kirariAnimeIds,
+        ...groupAnimeIds,
+        ...eventAnimeIds,
+      };
 
       final animeDetails = await _fetchAnimeDetails(
         allUserAnimeIds,
@@ -84,12 +99,15 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
       );
       if (!_isCurrent(generation, userId)) return;
 
-      final favoriteGenres = _extractFavoriteGenres(userLists, animeDetails);
-      final ratedGenres = _extractRatedGenres(userRatings, animeDetails);
-      final allPreferredGenres = <String>{
-        ...favoriteGenres,
-        ...ratedGenres,
+      final favoriteGenres = <String>{
+        ..._extractFavoriteGenres(userLists, animeDetails),
+        ..._extractGenres(profileFavoriteIds, animeDetails),
       };
+      final ratedGenres = _extractRatedGenres(userRatings, animeDetails);
+      final socialGenres = _extractGenres(
+        <String>{...kirariAnimeIds, ...groupAnimeIds, ...eventAnimeIds},
+        animeDetails,
+      );
 
       final candidateResult = await _repository.getPopular(limit: 50);
       if (!_isCurrent(generation, userId)) return;
@@ -121,7 +139,7 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
           anime,
           favoriteGenres,
           ratedGenres,
-          allPreferredGenres,
+          socialGenres,
         );
         if (score > 0) {
           scored.add(AnimeRecommendation(anime: anime, score: score));
@@ -210,6 +228,33 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     return genres;
   }
 
+  Set<String> _extractGenres(
+    Set<String> animeIds,
+    Map<String, Anime> animeDetails,
+  ) {
+    final genres = <String>{};
+    for (final id in animeIds) {
+      final anime = animeDetails[id];
+      if (anime == null) continue;
+      for (final genre in anime.genres) {
+        genres.add(genre.name);
+      }
+    }
+    return genres;
+  }
+
+  Future<AnimeRecommendationSignals> _readSignals(String userId) async {
+    final loader = _loadSignals;
+    if (loader == null) return const AnimeRecommendationSignals();
+    try {
+      return await loader(userId);
+    } on Object {
+      // Recommendations remain usable from list/rating signals if a connected
+      // social domain is temporarily unavailable.
+      return const AnimeRecommendationSignals();
+    }
+  }
+
   Set<String> _extractRatedGenres(
     List<AnimeReview> ratings,
     Map<String, Anime> animeDetails,
@@ -232,13 +277,14 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     Anime anime,
     Set<String> favoriteGenres,
     Set<String> ratedGenres,
-    Set<String> allPreferredGenres,
+    Set<String> socialGenres,
   ) {
     var score = 0;
     final animeGenres = anime.genres.map((g) => g.name).toSet();
 
-    final genreOverlap = animeGenres.intersection(allPreferredGenres).length;
-    score += genreOverlap * 10;
+    score += animeGenres.intersection(favoriteGenres).length * 16;
+    score += animeGenres.intersection(ratedGenres).length * 11;
+    score += animeGenres.intersection(socialGenres).length * 8;
 
     if (anime.score != null && anime.score! > 0) {
       score += (anime.score! * 2).round();
@@ -261,4 +307,20 @@ final class AnimeRecommendation {
 
   final Anime anime;
   final int score;
+}
+/// Real, account-scoped recommendation inputs collected from existing domains.
+/// IDs remain canonical catalog IDs; no popularity or interaction values are
+/// fabricated client-side.
+final class AnimeRecommendationSignals {
+  const AnimeRecommendationSignals({
+    this.profileFavoriteAnimeIds = const <String>[],
+    this.kirariAnimeIds = const <String>[],
+    this.groupAnimeIds = const <String>[],
+    this.eventAnimeIds = const <String>[],
+  });
+
+  final List<String> profileFavoriteAnimeIds;
+  final List<String> kirariAnimeIds;
+  final List<String> groupAnimeIds;
+  final List<String> eventAnimeIds;
 }
