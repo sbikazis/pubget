@@ -40,14 +40,14 @@ final class AnimeRecommendationProvider extends ChangeNotifier {
     _generation++;
     _recommendations = const <AnimeRecommendation>[];
     _failure = null;
-    if (_userId.isEmpty) {
-      _state = LoadingState.empty;
+    final boundUserId = _userId;
+    final generation = _generation;
+    _state = boundUserId.isEmpty ? LoadingState.empty : LoadingState.initial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isCurrent(generation, boundUserId)) return;
       _safeNotify();
-      return;
-    }
-    _state = LoadingState.initial;
-    _safeNotify();
-    unawaited(load());
+      if (boundUserId.isNotEmpty) unawaited(load());
+    });
   }
 
   Future<void> load() async {
