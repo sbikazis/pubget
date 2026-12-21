@@ -63,10 +63,7 @@ void main() {
 
     expect(kirari.entityType, 'anime');
     expect(kirari.entityId, '21');
-    await tester.drag(
-      find.byType(SingleChildScrollView).first,
-      const Offset(0, -1200),
-    );
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
     await tester.pumpAndSettle();
     expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
   });
