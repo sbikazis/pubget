@@ -90,7 +90,7 @@ void main() {
     final provider = AnimeRecommendationProvider(
       social: social,
       repository: FakeAnimeRepository(
-        page: const AnimePage(items: <Anime>[candidate]),
+        page: AnimePage(items: <Anime>[candidate]),
         details: favoriteSource,
       ),
       userId: 'member-a',
