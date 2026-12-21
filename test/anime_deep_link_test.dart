@@ -102,6 +102,47 @@ void main() {
     expect(cast.parameters['animeId'], '52991');
   });
 
+
+  test('Anime Hub destinations resolve only to their registered route keys', () {
+    final cases = <String, String>{
+      '/anime/browse?kind=trending': '/anime/browse',
+      '/anime/genre?genreId=1&name=Action': '/anime/genre',
+      '/anime/season?year=2026&season=winter': '/anime/season',
+      '/anime/studio?studioId=21&name=Kyoto': '/anime/studio',
+      '/anime/updated': '/anime/updated',
+      '/anime/library': '/anime/library',
+      '/anime/ratings': '/anime/ratings',
+      '/anime/ratings/pubget': '/anime/ratings/pubget',
+      '/anime/characters': '/anime/characters',
+      '/anime/characters/favorites?uid=u1': '/anime/characters/favorites',
+      '/anime/me?uid=u1': '/anime/me',
+      '/anime/cast?animeId=52991': '/anime/cast',
+      '/anime/52991': '/anime/details',
+      '/anime/character/10': '/anime/character',
+      '/kirari/reel/reel-42': '/kirari/reel',
+    };
+
+    for (final entry in cases.entries) {
+      final route = AppRouter.routeFromString(entry.key);
+      expect(route, isA<ParameterizedRoute>(), reason: entry.key);
+      expect((route as ParameterizedRoute).path, entry.value, reason: entry.key);
+    }
+  });
+
+  test('malformed Anime Hub entity links fail closed', () {
+    for (final path in [
+      '/anime/cast',
+      '/anime/cast/extra?animeId=52991',
+      '/anime/character',
+      '/anime/character/10/extra',
+      '/anime/characters/favorites/extra',
+      '/anime/ratings/pubget/extra',
+    ]) {
+      final route = AppRouter.routeFromString(path);
+      expect((route as ParameterizedRoute).path, '/unknown', reason: path);
+    }
+  });
+
   test(
     'pending anime deep link is restored after the guard allows it',
     () async {
