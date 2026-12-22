@@ -542,7 +542,7 @@ class _ProfileHero extends StatelessWidget {
                 )
               else if (isOwner)
                 Text(
-                  'Add a short bio so people can meet the real you.',
+                  AppStrings.of(context).profileBioHint,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: AppColors.lightTextMuted,
                   ),
@@ -847,11 +847,12 @@ class _VisitorActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final social = context.watch<SocialProvider>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Give Respect', style: Theme.of(context).textTheme.titleMedium),
+        Text(copy.giveRespect, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,
@@ -872,9 +873,9 @@ class _VisitorActions extends StatelessWidget {
           onPressed: social.state == LoadingState.loading
               ? null
               : () => social.giveRespect(toUserId: profileId, value: respect),
-          semanticLabel: 'Give selected Respect',
+          semanticLabel: copy.giveRespectSemantic,
           loading: social.state == LoadingState.loading,
-          child: const Text('Save Respect'),
+          child: Text(copy.saveRespect),
         ),
         const SizedBox(height: AppSpacing.sm),
         _FriendAction(profileId: profileId),
@@ -904,11 +905,12 @@ class _FavoritesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ProfileSectionHeader(
-          title: 'Favorite anime',
+          title: copy.favoriteAnime,
           onViewAll: () => AppNavigation.go(
             context,
             profileId.isEmpty
@@ -920,15 +922,15 @@ class _FavoritesSection extends StatelessWidget {
           PubgetEmptyState(
             compact: true,
             icon: Icons.movie_outlined,
-            title: isOwner ? 'No favorite anime yet' : 'No favorites to show',
+            title: isOwner ? copy.noFavoriteAnimeYet : copy.noFavoritesToShow,
             message: isOwner
-                ? 'Discover anime and pin what you love.'
-                : 'This collector is still exploring.',
+                ? copy.discoverAnimeAndPin
+                : copy.thisCollectorIsExploring,
             action: isOwner
                 ? PubgetTextButton(
                     onPressed: () => AppNavigation.go(context, '/anime'),
-                    semanticLabel: 'Discover anime',
-                    child: const Text('Discover anime'),
+                    semanticLabel: copy.discoverAnime,
+                    child: Text(copy.discoverAnime),
                   )
                 : null,
           )
@@ -983,33 +985,30 @@ class _CreatorEditsState extends State<_CreatorEdits> {
       }
       if (snapshot.hasError || snapshot.data is FailureResult) {
         return PubgetErrorState(
-          message: 'Could not load Reels.',
+          message: AppStrings.of(context).couldNotLoadEdits,
           onRetry: () => setState(() {}),
         );
       }
+      final copy = AppStrings.of(context);
       final edits = snapshot.data?.valueOrNull ?? const <Edit>[];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           ProfileSectionHeader(
-            title: 'Reels',
+            title: copy.productReelsName,
             onViewAll: () => AppNavigation.go(context, '/edits'),
           ),
           if (edits.isEmpty)
             PubgetEmptyState(
               compact: true,
               icon: Icons.movie_creation_outlined,
-              title: widget.isOwner
-                  ? 'No Reels published yet'
-                  : 'No Reels to show',
-              message: widget.isOwner
-                  ? 'Cut a scene and publish your first Reel.'
-                  : 'This creator has not shared Reels yet.',
+              title: widget.isOwner ? copy.noEditsYet : copy.noEditsToShow,
+              message: widget.isOwner ? copy.cutSceneCta : copy.creatorNoEdits,
               action: widget.isOwner
                   ? PubgetTextButton(
                       onPressed: () => AppNavigation.go(context, '/edits'),
-                      semanticLabel: 'Open Reels',
-                      child: const Text('Create a Reel'),
+                      semanticLabel: copy.openEdits,
+                      child: Text(copy.createAnEdit),
                     )
                   : null,
             )
@@ -1080,8 +1079,11 @@ class _CreatorFanWorksState extends State<_CreatorFanWorks> {
         return const SizedBox(height: 1);
       }
       if (snapshot.hasError || snapshot.data is FailureResult) {
-        return const PubgetErrorState(message: 'Could not load fan works.');
+        return PubgetErrorState(
+          message: AppStrings.of(context).couldNotLoadFanWorks,
+        );
       }
+      final copy = AppStrings.of(context);
       final works = snapshot.data?.valueOrNull?.items ?? const <FanWork>[];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1095,11 +1097,11 @@ class _CreatorFanWorksState extends State<_CreatorFanWorks> {
               compact: true,
               icon: Icons.brush_outlined,
               title: widget.isOwner
-                  ? 'No fan works yet'
-                  : 'No fan works to show',
+                  ? copy.noFanWorksYet
+                  : copy.noFanWorksToShow,
               message: widget.isOwner
-                  ? 'Share a drawing, manga page, or story.'
-                  : 'This creator has not shared works yet.',
+                  ? copy.shareDrawingMangaOrStory
+                  : copy.thisCreatorHasNotSharedWorks,
             )
           else
             SizedBox(
@@ -1142,7 +1144,9 @@ class _GroupsSectionState extends State<_GroupsSection> {
 
   Future<Result<List<Group>>> _load() async {
     try {
-      return await context.read<GroupRepository>().listJoinedGroups(widget.profileId);
+      return await context.read<GroupRepository>().listJoinedGroups(
+        widget.profileId,
+      );
     } on ProviderNotFoundException {
       return const Success<List<Group>>(<Group>[]);
     }
@@ -1156,27 +1160,28 @@ class _GroupsSectionState extends State<_GroupsSection> {
         if (snapshot.connectionState != ConnectionState.done) {
           return const SizedBox(height: 1);
         }
+        final copy = AppStrings.of(context);
         final groups = snapshot.data?.valueOrNull ?? const <Group>[];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             ProfileSectionHeader(
-              title: 'Groups',
+              title: copy.groups,
               onViewAll: () => AppNavigation.go(context, '/groups'),
             ),
             if (groups.isEmpty)
               PubgetEmptyState(
                 compact: true,
                 icon: Icons.groups_outlined,
-                title: widget.isOwner ? 'No groups yet' : 'No groups to show',
+                title: widget.isOwner ? copy.noGroupsYet : copy.noGroupsToShow,
                 message: widget.isOwner
-                    ? 'Join a community or create your own.'
-                    : 'Groups stay private or empty for now.',
+                    ? copy.discoverGroupsHint
+                    : copy.groupsStayPrivateOrEmpty,
                 action: widget.isOwner
                     ? PubgetTextButton(
                         onPressed: () => AppNavigation.go(context, '/groups'),
-                        semanticLabel: 'Open groups',
-                        child: const Text('Explore groups'),
+                        semanticLabel: copy.openGroups,
+                        child: Text(copy.exploreGroups),
                       )
                     : null,
               )
@@ -1306,7 +1311,7 @@ class _ActivitySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const ProfileSectionHeader(title: 'Activity'),
+        ProfileSectionHeader(title: AppStrings.of(context).activity),
         PubgetCard(
           child: Row(
             children: <Widget>[
@@ -1342,9 +1347,9 @@ class _StartChatAction extends StatelessWidget {
       onPressed: social.state == LoadingState.loading
           ? null
           : () => _start(context),
-      semanticLabel: 'Start a private chat',
+      semanticLabel: AppStrings.of(context).startChatSemantic,
       leadingIcon: Icons.chat_bubble_outline,
-      child: const Text('Start chat'),
+      child: Text(AppStrings.of(context).startChat),
     );
   }
 
@@ -1362,7 +1367,8 @@ class _StartChatAction extends StatelessWidget {
         return;
       }
       final message =
-          result.failureOrNull?.message ?? 'Could not start this private chat.';
+          result.failureOrNull?.message ??
+          AppStrings.of(context).couldNotStartChat;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -1385,6 +1391,7 @@ class _BlockAction extends StatelessWidget {
     final blockedByMe =
         relation?.status == FriendshipStatus.blocked &&
         relation?.blockedBy == currentUserId;
+    final copy = AppStrings.of(context);
     final blockedByOther =
         relation?.status == FriendshipStatus.blocked && !blockedByMe;
 
@@ -1395,11 +1402,11 @@ class _BlockAction extends StatelessWidget {
           : blockedByMe
           ? () => social.unblockUser(profileId)
           : () => _confirmBlock(context, social),
-      semanticLabel: blockedByMe ? 'Unblock user' : 'Block user',
+      semanticLabel: blockedByMe ? copy.unblockUser : copy.blockUser,
       leadingIcon: blockedByMe
           ? Icons.lock_open_outlined
           : Icons.block_outlined,
-      child: Text(blockedByMe ? 'Unblock user' : 'Block user'),
+      child: Text(blockedByMe ? copy.unblockUser : copy.blockUser),
     );
   }
 
@@ -1407,21 +1414,20 @@ class _BlockAction extends StatelessWidget {
     BuildContext context,
     SocialProvider social,
   ) async {
+    final copy = AppStrings.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Block this user?'),
-        content: const Text(
-          'They will no longer be able to interact with this relationship.',
-        ),
+        title: Text(copy.blockUserConfirmTitle),
+        content: Text(copy.blockConfirmBody),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(copy.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Block'),
+            child: Text(copy.block),
           ),
         ],
       ),
@@ -1437,20 +1443,21 @@ class _FriendAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final social = context.watch<SocialProvider>();
     final relation = social.snapshot.relationWith(profileId);
     if (relation?.status == FriendshipStatus.accepted) {
       return PubgetSecondaryButton(
         onPressed: () => social.removeFriend(profileId),
-        semanticLabel: 'Remove friend',
-        child: const Text('Remove friend'),
+        semanticLabel: copy.removeFriend,
+        child: Text(copy.removeFriend),
       );
     }
     if (relation?.status == FriendshipStatus.pending) {
+      final outgoing =
+          relation.requestedBy == context.read<AuthProvider>().currentUser?.id;
       return PubgetSecondaryButton(
-        onPressed:
-            relation!.requestedBy ==
-                context.read<AuthProvider>().currentUser?.id
+        onPressed: outgoing
             ? () => social.respondToFriendRequest(
                 otherUserId: profileId,
                 accept: false,
@@ -1459,15 +1466,10 @@ class _FriendAction extends StatelessWidget {
                 otherUserId: profileId,
                 accept: true,
               ),
-        semanticLabel:
-            relation.requestedBy == context.read<AuthProvider>().currentUser?.id
-            ? 'Cancel friend request'
-            : 'Accept friend request',
-        child: Text(
-          relation.requestedBy == context.read<AuthProvider>().currentUser?.id
-              ? 'Cancel request'
-              : 'Accept request',
-        ),
+        semanticLabel: outgoing
+            ? copy.cancelFriendRequest
+            : copy.acceptFriendRequest,
+        child: Text(outgoing ? copy.cancelRequest : copy.acceptRequest),
       );
     }
     if (relation?.status == FriendshipStatus.blocked) {
@@ -1476,20 +1478,19 @@ class _FriendAction extends StatelessWidget {
             relation?.blockedBy == context.read<AuthProvider>().currentUser?.id
             ? () => social.unblockUser(profileId)
             : null,
-        semanticLabel: 'Unblock user',
-        child: const Text('Unblock'),
+        semanticLabel: copy.unblockUser,
+        child: Text(copy.unblock),
       );
     }
     return PubgetSecondaryButton(
       key: const Key('profile-add-friend'),
       onPressed: () => social.sendFriendRequest(toUserId: profileId),
-      semanticLabel: 'Send friend request',
+      semanticLabel: copy.sendFriendRequest,
       leadingIcon: Icons.person_add_alt_1_outlined,
-      child: const Text('Add friend'),
+      child: Text(copy.addFriend),
     );
   }
 }
-
 
 class _CreatorKirari extends StatefulWidget {
   const _CreatorKirari({required this.profileId});
@@ -1505,7 +1506,9 @@ class _CreatorKirariState extends State<_CreatorKirari> {
   @override
   void initState() {
     super.initState();
-    _future = context.read<KirariRepository>().getCreatorReels(widget.profileId);
+    _future = context.read<KirariRepository>().getCreatorReels(
+      widget.profileId,
+    );
   }
 
   @override
@@ -1515,7 +1518,9 @@ class _CreatorKirariState extends State<_CreatorKirari> {
       future: _future,
       builder: (context, snapshot) {
         final reels = snapshot.data ?? const <KirariReel>[];
-        if (snapshot.hasError || (snapshot.connectionState == ConnectionState.done && reels.isEmpty)) {
+        if (snapshot.hasError ||
+            (snapshot.connectionState == ConnectionState.done &&
+                reels.isEmpty)) {
           return const SizedBox.shrink();
         }
         return Column(
@@ -1533,30 +1538,54 @@ class _CreatorKirariState extends State<_CreatorKirari> {
                   for (final reel in reels)
                     InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => AppNavigation.go(context, PubgetLinks.reelPath(reel.id)),
+                      onTap: () => AppNavigation.go(
+                        context,
+                        PubgetLinks.reelPath(reel.id),
+                      ),
                       child: SizedBox(
                         width: 104,
                         height: 156,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(14),
-                          child: Stack(fit: StackFit.expand, children: [
-                            if (reel.coverUrl.isNotEmpty)
-                              AppImageLoader(imageUrl: reel.coverUrl, fit: BoxFit.cover,
-                                errorWidget: const ColoredBox(color: Colors.black12)),
-                            if (reel.coverUrl.isEmpty) const ColoredBox(color: Colors.black12),
-                            const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 34)),
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(6),
-                                color: Colors.black54,
-                                child: Text(reel.caption, maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Colors.white, fontSize: 11)),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (reel.coverUrl.isNotEmpty)
+                                AppImageLoader(
+                                  imageUrl: reel.coverUrl,
+                                  fit: BoxFit.cover,
+                                  errorWidget: const ColoredBox(
+                                    color: Colors.black12,
+                                  ),
+                                ),
+                              if (reel.coverUrl.isEmpty)
+                                const ColoredBox(color: Colors.black12),
+                              const Center(
+                                child: Icon(
+                                  Icons.play_circle_fill,
+                                  color: Colors.white,
+                                  size: 34,
+                                ),
                               ),
-                            ),
-                          ]),
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(6),
+                                  color: Colors.black54,
+                                  child: Text(
+                                    reel.caption,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

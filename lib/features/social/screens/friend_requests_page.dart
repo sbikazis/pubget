@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
@@ -30,25 +31,27 @@ class _FriendRequestsPageState extends State<FriendRequestsPage> {
   @override
   Widget build(BuildContext context) {
     final social = context.watch<SocialProvider>();
+    final copy = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Friend requests')),
+        title: Text(copy.friendRequests),
+      ),
       body: PubgetLoadingStateView(
         state: social.state == LoadingState.empty
             ? LoadingState.loaded
             : social.state,
         onRetry: _load,
         error: PubgetErrorState(
-          message: 'Requests could not load.',
+          message: copy.requestsCouldNotLoad,
           failure: social.failure,
           onRetry: _load,
         ),
         offline: PubgetOfflineState(onRetry: _load),
         child: social.incomingRequests.isEmpty
-            ? const PubgetEmptyState(
-                title: 'No friend requests',
-                message: 'New requests will appear here.',
+            ? PubgetEmptyState(
+                title: copy.noFriendRequests,
+                message: copy.noFriendRequestsMessage,
                 icon: Icons.person_add_disabled_outlined,
               )
             : ListView.separated(
@@ -76,6 +79,7 @@ class _RequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final userId = context.read<AuthProvider>().currentUser?.id ?? '';
     final otherUserId = friendship.otherUserId(userId);
     return PubgetCard(
@@ -87,7 +91,7 @@ class _RequestCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const Text('Friend request'),
+                Text(copy.friendRequest),
                 Text(
                   otherUserId,
                   style: Theme.of(context).textTheme.bodySmall,
@@ -98,7 +102,7 @@ class _RequestCard extends StatelessWidget {
           ),
           PubgetIconButton(
             icon: Icons.close,
-            tooltip: 'Reject request',
+            tooltip: copy.rejectRequest,
             onPressed: () =>
                 context.read<SocialProvider>().respondToFriendRequest(
                   otherUserId: otherUserId,
@@ -107,7 +111,7 @@ class _RequestCard extends StatelessWidget {
           ),
           PubgetIconButton(
             icon: Icons.check,
-            tooltip: 'Accept request',
+            tooltip: copy.acceptRequest,
             onPressed: () => context
                 .read<SocialProvider>()
                 .respondToFriendRequest(otherUserId: otherUserId, accept: true),

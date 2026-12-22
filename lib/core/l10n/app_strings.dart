@@ -2254,6 +2254,53 @@ String get feedTrending => pick('Trending', 'رائج');
   String get noEventsTitle => pick('No events yet', 'لا توجد فعاليات بعد');
   String get missing => pick('Unavailable', 'غير متاح');
   String get submit => pick('Submit', 'إرسال');
+
+  // ---- §1.4 flagship social & profile surfaces ----
+  String get discoverAnime => pick('Discover anime', 'اكتشف الأنمي');
+  String get discoverAnimeAndPin => pick(
+    'Discover anime and pin what you love.',
+    'اكتشف الأنمي وثبّت ما تحبّه.',
+  );
+  String get noFavoriteAnimeYet =>
+      pick('No favorite anime yet', 'لا أنمي مفضل بعد');
+  String get noFavoritesToShow =>
+      pick('No favorites to show', 'لا مفضلات لعرضها');
+  String get thisCollectorIsExploring =>
+      pick('This collector is still exploring.', 'هذا المستخدم لا يزال يستكشف.');
+  String get couldNotLoadFanWorks =>
+      pick('Could not load fan works.', 'تعذّر تحميل الأعمال.');
+  String get noFanWorksYet => pick('No fan works yet', 'لا أعمال بعد');
+  String get noFanWorksToShow =>
+      pick('No fan works to show', 'لا أعمال لعرضها');
+  String get shareDrawingMangaOrStory => pick(
+    'Share a drawing, manga page, or story.',
+    'شارك رسماً أو صفحة مانغا أو قصة.',
+  );
+  String get thisCreatorHasNotSharedWorks =>
+      pick('This creator has not shared works yet.', 'لم يشارك هذا الصانع أعمالاً بعد.');
+  String get noGroupsYet => pick('No groups yet', 'لا مجموعات بعد');
+  String get noGroupsToShow => pick('No groups to show', 'لا مجموعات لعرضها');
+  String get groupsStayPrivateOrEmpty => pick(
+    'Groups stay private or empty for now.',
+    'المجموعات خاصة أو فارغة حالياً.',
+  );
+  String get openGroups => pick('Open groups', 'فتح المجموعات');
+  String get activity => pick('Activity', 'النشاط');
+  String get blockConfirmBody => pick(
+    'They will no longer be able to interact with this relationship.',
+    'لن يتمكن بعد الآن من التفاعل مع هذه العلاقة.',
+  );
+  String get profileBioHint => pick(
+    'Add a short bio so people can meet the real you.',
+    'أضف نبذة قصيرة ليتعرّف الناس عليك.',
+  );
+  String get requestsCouldNotLoad =>
+      pick('Requests could not load.', 'تعذّر تحميل الطلبات.');
+  String get noFriendRequests =>
+      pick('No friend requests', 'لا طلبات صداقة');
+  String get noFriendRequestsMessage =>
+      pick('New requests will appear here.', 'ستظهر الطلبات الجديدة هنا.');
+  String get rejectRequest => pick('Reject request', 'رفض الطلب');
 }
 
 /// Stable English labels used by older event-widget tests and integrations.
