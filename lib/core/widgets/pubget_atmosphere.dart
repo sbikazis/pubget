@@ -30,7 +30,23 @@ class PubgetAtmosphere extends StatelessWidget {
                 ],
         ),
       ),
-      child: child,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          // A fixed, direction-aware ambient glow in the top-start corner adds
+          // handcrafted depth without any animation, so widget tests and
+          // `pumpAndSettle` stay deterministic.
+          gradient: RadialGradient(
+            center: AlignmentDirectional.topStart,
+            radius: 0.95,
+            colors: <Color>[
+              (isDark ? AppColors.royalPurple : AppColors.royalPurpleLight)
+                  .withValues(alpha: isDark ? 0.22 : 0.14),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -67,9 +83,16 @@ class PubgetSectionHeader extends StatelessWidget {
           Container(
             width: 3,
             height: subtitle == null ? 18 : 36,
-            margin: const EdgeInsetsDirectional.only(end: AppSpacing.sm, top: 2),
+            margin: const EdgeInsetsDirectional.only(
+              end: AppSpacing.sm,
+              top: 2,
+            ),
             decoration: BoxDecoration(
-              color: AppColors.gold,
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[AppColors.goldLight, AppColors.goldDark],
+              ),
               borderRadius: BorderRadius.circular(99),
             ),
           ),

@@ -36,4 +36,25 @@ abstract final class AppShadows {
       offset: const Offset(0, 8),
     ),
   ];
+
+  /// Two-layer ambient + key shadow gives elevated surfaces real depth
+  /// without the muddy single-blur look (§1.3 Elevation).
+  static List<BoxShadow> elevated(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    return <BoxShadow>[
+      BoxShadow(
+        color: (isDark ? AppColors.darkShadow : AppColors.lightShadow)
+            .withValues(alpha: isDark ? 0.5 : 1),
+        blurRadius: 28,
+        spreadRadius: -4,
+        offset: const Offset(0, 12),
+      ),
+      BoxShadow(
+        color: (isDark ? AppColors.darkShadow : AppColors.lightShadow)
+            .withValues(alpha: isDark ? 0.35 : 0.7),
+        blurRadius: 8,
+        offset: const Offset(0, 2),
+      ),
+    ];
+  }
 }

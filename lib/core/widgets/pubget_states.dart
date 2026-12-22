@@ -110,7 +110,11 @@ class PubgetPageLoading extends StatelessWidget {
             children: <Widget>[
               _bar(scheme, width: compact ? 120 : 190, height: 18),
               const SizedBox(height: AppSpacing.sm),
-              _bar(scheme, width: compact ? 160 : 240, height: compact ? 60 : 110),
+              _bar(
+                scheme,
+                width: compact ? 160 : 240,
+                height: compact ? 60 : 110,
+              ),
               const SizedBox(height: AppSpacing.sm),
               _bar(scheme, width: compact ? 90 : 140, height: 14),
             ],
@@ -120,7 +124,11 @@ class PubgetPageLoading extends StatelessWidget {
     );
   }
 
-  Widget _bar(ColorScheme scheme, {required double width, required double height}) {
+  Widget _bar(
+    ColorScheme scheme, {
+    required double width,
+    required double height,
+  }) {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
@@ -294,10 +302,7 @@ class PubgetOfflineState extends StatelessWidget {
           );
         }
         if (kind == PubgetFailureKind.expired) {
-          return PubgetExpiredState(
-            onRetry: onRetry,
-            retryLabel: retryLabel,
-          );
+          return PubgetExpiredState(onRetry: onRetry, retryLabel: retryLabel);
         }
         if (kind == PubgetFailureKind.serviceUnavailable) {
           return PubgetServiceUnavailableState(
@@ -466,8 +471,7 @@ class PubgetFailureStateView extends StatefulWidget {
   final Future<void> Function()? onRetry;
 
   @override
-  State<PubgetFailureStateView> createState() =>
-      _PubgetFailureStateViewState();
+  State<PubgetFailureStateView> createState() => _PubgetFailureStateViewState();
 }
 
 class _PubgetFailureStateViewState extends State<PubgetFailureStateView> {
@@ -516,12 +520,11 @@ class _PubgetFailureStateViewState extends State<PubgetFailureStateView> {
         onRetry: retry,
         retryLabel: widget.retryLabel ?? copy.retryConnection,
       ),
-      PubgetFailureKind.serviceUnavailable =>
-        PubgetServiceUnavailableState(
-          onRetry: retry,
-          loading: _retrying,
-          retryLabel: widget.retryLabel,
-        ),
+      PubgetFailureKind.serviceUnavailable => PubgetServiceUnavailableState(
+        onRetry: retry,
+        loading: _retrying,
+        retryLabel: widget.retryLabel,
+      ),
       PubgetFailureKind.permissionDenied => PubgetPermissionDeniedState(
         title: widget.title,
         message: widget.message,
@@ -762,7 +765,27 @@ class _StateLayout extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Icon(icon, size: compact ? 28 : 48, color: iconColor),
+                    // Halo disc turns a bare icon into a composed empty/error
+                    // emblem (§1.3 central components, §2.1 honest states).
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: iconColor.withValues(alpha: 0.12),
+                        border: Border.all(
+                          color: iconColor.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(
+                          compact ? AppSpacing.sm : AppSpacing.lg,
+                        ),
+                        child: Icon(
+                          icon,
+                          size: compact ? 26 : 42,
+                          color: iconColor,
+                        ),
+                      ),
+                    ),
                     SizedBox(height: compact ? AppSpacing.sm : AppSpacing.lg),
                     Text(
                       title,
@@ -782,9 +805,7 @@ class _StateLayout extends StatelessWidget {
                       ),
                     ],
                     if (action != null) ...[
-                      SizedBox(
-                        height: compact ? AppSpacing.sm : AppSpacing.xl,
-                      ),
+                      SizedBox(height: compact ? AppSpacing.sm : AppSpacing.xl),
                       action!,
                     ],
                   ],

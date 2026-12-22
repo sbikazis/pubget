@@ -87,12 +87,93 @@ abstract final class AppTheme {
       dividerTheme: DividerThemeData(
         color: colors.outline.withValues(alpha: 0.25),
       ),
+      // §1.3 — a single, deliberate royal-purple/gold visual language. Every
+      // raw Material surface in the app inherits this elevation, shape and
+      // motion vocabulary instead of inventing its own.
       appBarTheme: AppBarTheme(
         backgroundColor: colors.background,
         foregroundColor: colors.text,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: typography.titleLarge,
+        iconTheme: IconThemeData(color: colors.text),
+        actionsIconTheme: IconThemeData(color: colors.text),
+        shape: Border(
+          bottom: BorderSide(color: colors.outline.withValues(alpha: 0.14)),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: colors.outline.withValues(alpha: 0.16)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        titleTextStyle: typography.titleLarge,
+        contentTextStyle: typography.bodyMedium,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.gold,
+        foregroundColor: AppColors.royalNight,
+        elevation: 3,
+        focusElevation: 5,
+        hoverElevation: 5,
+        highlightElevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.primary,
+        unselectedLabelColor: colors.mutedText,
+        labelStyle: typography.labelLarge,
+        unselectedLabelStyle: typography.labelMedium,
+        indicatorColor: AppColors.gold,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: colors.outline.withValues(alpha: 0.2),
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.mutedSurface,
+        selectedColor: colors.primaryContainer,
+        disabledColor: colors.strongSurface.withValues(alpha: 0.6),
+        labelStyle: typography.labelMedium,
+        secondaryLabelStyle: typography.labelMedium,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        side: BorderSide(color: colors.outline.withValues(alpha: 0.22)),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        iconColor: colors.mutedText,
+        textColor: colors.text,
+        titleTextStyle: typography.titleSmall,
+        subtitleTextStyle: typography.bodySmall,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: AppColors.gold,
+        linearTrackColor: colors.strongSurface,
+        circularTrackColor: colors.strongSurface,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
