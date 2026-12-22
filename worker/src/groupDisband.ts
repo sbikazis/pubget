@@ -223,7 +223,19 @@ export function createGroupDisband({
             },
           );
         }
-        await batch.commit();
+        try {
+          await batch.commit();
+        } catch (error) {
+          // The batch may have committed while its response was lost. Stable
+          // notification IDs plus create-only writes make replay safe without
+          // resetting a recipient's read state.
+          const code = (error as { code?: unknown })?.code;
+          const message = error instanceof Error ? error.message : String(error);
+          if (code !== 6 && code !== "already-exists" &&
+              !/ALREADY_EXISTS|already exists/i.test(message)) {
+            throw error;
+          }
+        }
         await saveStage("notifications_written");
         stageIndex = 2;
       } else if (mode === "rollback" && stageIndex < 2) {
