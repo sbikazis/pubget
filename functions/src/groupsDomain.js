@@ -520,7 +520,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         const reserved = await transaction.get(
           groupRef.collection("characters").doc(character.key),
         );
-        if (reserved.exists) {
+        if (reserved.exists && reserved.data().reservedByUid !== uid) {
           throw new HttpsError("already-exists", "This character is already reserved.");
         }
       }
