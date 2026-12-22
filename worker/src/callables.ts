@@ -24,7 +24,7 @@ import gamesDomainModule from "../../functions/src/gamesDomain.js";
 import mafiaDomainModule from "../../functions/src/mafia/mafiaDomain.js";
 import mafiaActionsModule from "./mafiaActionsWorker.js";
 import mafiaLeaveModule from "./mafiaLeaveWorker.js";
-import { createGroupDisband } from "./groupDisband";
+import { createGroupDisband, runGroupDisbandRecoveryBatch } from "./groupDisband";
 import homeSectionsModule from "./homeSectionsWorker.js";
 import mafiaHistoryModule from "./mafiaHistoryWorker.js";
 import mafiaWinModule from "./mafiaWinWorker.js";
@@ -228,7 +228,6 @@ const KIRARI_ROUTES: Record<string, string> = {
   publishKirariAudioTrack: "publishAudioTrack",
   getKirariComments: "getComments",
   getKirariReelsByAudio: "getReelsByAudio",
-  getKirariReelsByEntity: "getReelsByEntity",
   getKirariCreatorReels: "getCreatorReels",
   getKirariCreatorAnalytics: "getCreatorAnalytics",
   getSavedKirariReels: "getSavedReels",
@@ -771,6 +770,15 @@ export async function runGameSchedulers(env: CallableEnv) {
   });
 
   const expired = await domains.games.processExpiredGames();
+  // Group deletion is a durable staged job. Retry unfinished jobs from the
+  // minute-level scheduler so a founder does not need to reopen the app.
+  const groupDisbandRecovery = await runGroupDisbandRecoveryBatch({
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    bucket: env.MEDIA_BUCKET,
+    batchSize: 10,
+  });
   // §13.8: a vanished client must not freeze the table. Mark stale players
   // disconnected/inactive and re-check the winner before advancing phases.
   const disconnect = createMafiaDisconnectHandler({
@@ -781,7 +789,7 @@ export async function runGameSchedulers(env: CallableEnv) {
   });
   await disconnect.markDisconnectedPlayers();
   await scheduler.processPhaseTransitions();
-  return { expired };
+  return { expired, groupDisbandRecovery };
 }
 
 /**
