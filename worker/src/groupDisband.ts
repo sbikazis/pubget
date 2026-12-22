@@ -283,14 +283,21 @@ export async function runGroupDisbandRecoveryBatch({
   bucket?: R2Bucket;
   batchSize?: number;
 }) {
+  const limit = Math.max(1, Math.min(25, batchSize));
   const pending = await db.collection(CLEANUP_COLLECTION)
     .where("stage", "!=", "complete")
-    .limit(Math.max(1, Math.min(25, batchSize)))
+    .limit(limit)
+    .get();
+  const pendingGroups = await db.collection("groups")
+    .where("deletionPending", "==", true)
+    .limit(limit)
     .get();
   const service = createGroupDisband({ db, FieldValue, HttpsError, bucket });
   let resumed = 0;
   let failed = 0;
+  const processed = new Set<string>();
   for (const job of pending.docs) {
+    processed.add(job.id);
     const data = job.data() || {};
     if (!validId(job.id) || !validId(data.founderId) ||
         (data.mode !== "disband" && data.mode !== "rollback")) {
@@ -312,5 +319,40 @@ export async function runGroupDisbandRecoveryBatch({
       });
     }
   }
-  return { scanned: pending.docs.length, resumed, failed };
+
+  // Recover the narrow crash window after deletionPending is committed but
+  // before the durable job snapshot is written. Such groups have no job row,
+  // so scanning jobs alone would leave them blocked forever.
+  for (const group of pendingGroups.docs) {
+    if (processed.has(group.id)) continue;
+    const job = await db.collection(CLEANUP_COLLECTION).doc(group.id).get();
+    if (job.exists) continue;
+    const data = group.data() || {};
+    const founderId = data.deletionRequestedBy || data.founderId || data.ownerId;
+    const mode = data.deletionMode;
+    if (!validId(group.id) || !validId(founderId) ||
+        (mode !== "disband" && mode !== "rollback")) {
+      failed += 1;
+      console.error("group_disband recovery_orphan_marker_invalid", { groupId: group.id });
+      continue;
+    }
+    try {
+      await service.disbandGroup({
+        auth: { uid: founderId },
+        data: { groupId: group.id, mode },
+      });
+      resumed += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("group_disband recovery_orphan_marker_failed", {
+        groupId: group.id,
+        error,
+      });
+    }
+  }
+  return {
+    scanned: pending.docs.length + pendingGroups.docs.length,
+    resumed,
+    failed,
+  };
 }
