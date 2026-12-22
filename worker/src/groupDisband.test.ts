@@ -43,6 +43,9 @@ function harness() {
     },
   };
   const db: any = {
+    collectionGroup: () => ({
+      where: () => ({ get: async () => ({ docs: [] }) }),
+    }),
     collection: (name: string) => ({
       where: (field: string, operator: string, value: unknown) => ({
         limit: (count: number) => ({
@@ -177,6 +180,9 @@ describe("group disband linked records", () => {
     };
     const game = { id: "game", ref: { path: "games/game" } };
     const db: any = {
+      collectionGroup: () => ({
+        where: () => ({ get: async () => ({ docs: [] }) }),
+      }),
       collection: (name: string) => ({
         where: (field: string, operator: string, value: unknown) => ({
           get: async () => ({
