@@ -54,7 +54,9 @@ test.before(async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await Promise.all([
-      db.doc("groups/group-owner").set({ founderId: "owner" }),
+      db.doc("groups/group-owner").set({ founderId: "owner", deletionPending: false }),
+      db.doc("groups/group-deleting").set({ founderId: "owner", deletionPending: true }),
+      db.doc("groups/group-deleting/members/member").set({ userId: "member" }),
       db.doc("groups/group-owner/members/owner").set({ userId: "owner" }),
       db.doc("groups/group-owner/members/member").set({ userId: "member" }),
       db.doc("privateChats/private-1").set({ userA: "alice", userB: "bob" }),
@@ -142,6 +144,26 @@ test("permits group image changes only to the Firestore owner", async (t) => {
   if (!crossServiceWorks) return t.skip(CROSS_SERVICE_UNSUPPORTED);
   await assertSucceeds(upload(env.authenticatedContext("owner"), "groups/group-owner/group_image.jpg", "image/jpeg"));
   await assertFails(upload(env.authenticatedContext("member"), "groups/group-owner/group_image.jpg", "image/jpeg"));
+});
+
+test("Storage group authorization shares the Firestore deletion barrier", () => {
+  assert.match(rules, /function groupMediaActive\\(groupId\\)[\\s\\S]*?deletionPending != true/);
+  assert.match(rules, /function isGroupOwner\\(groupId\\)[\\s\\S]*?groupMediaActive\\(groupId\\)/);
+  assert.match(rules, /function isGroupMember\\(groupId\\)[\\s\\S]*?groupMediaActive\\(groupId\\)/);
+});
+
+test("group media uploads are denied once deletionPending is set", async (t) => {
+  if (!crossServiceWorks) return t.skip(CROSS_SERVICE_UNSUPPORTED);
+  await assertFails(upload(
+    env.authenticatedContext("member"),
+    "groups/group-deleting/chat/member/message",
+    "audio/mp4", 32, uploaderMetadata("member"),
+  ));
+  await assertFails(upload(
+    env.authenticatedContext("owner"),
+    "groups/group-deleting/group_image.jpg",
+    "image/jpeg",
+  ));
 });
 
 test("requires group membership and uploader path ownership for group media", async (t) => {
