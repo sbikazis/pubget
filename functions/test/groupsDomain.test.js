@@ -363,6 +363,48 @@ test("membership mutations fail closed once group cleanup is pending", async () 
   assert.equal(store["groups/g1/requests/carol"], undefined);
 });
 
+test("roleplay reservation and release fail closed during group deletion", async () => {
+  const store = {
+    "groups/g1": { type: "openRoleplay", deletionPending: true },
+    "groups/g1/members/alice": {
+      uid: "alice",
+      roleplayCharacter: { key: "hero", name: "Hero" },
+    },
+    "groups/g1/characters/hero": { reservedByUid: "alice", name: "Hero" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    catalog: {
+      getCharacter: async (id) => ({ id, name: "New character", imageUrl: "" }),
+    },
+  });
+
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      auth: { uid: "alice" },
+      data: {
+        groupId: "g1",
+        characterKey: "new",
+        character: { key: "new", name: "New character", avatarUrl: "" },
+      },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    domain.releaseRoleplayCharacter({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", characterKey: "hero" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+
+  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "alice");
+  assert.equal(store["groups/g1/members/alice"].roleplayCharacter.key, "hero");
+  assert.equal(store["groups/g1/characters/new"], undefined);
+});
+
 test("reserving a new character never deletes a different member's stale reservation", async () => {
   const store = {
     "groups/g1": { type: "openRoleplay" },
