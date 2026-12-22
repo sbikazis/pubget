@@ -465,7 +465,7 @@ function createLegacyGroupStorage(env: CallableEnv) {
       const token = await getGoogleAccessToken(
         env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
         env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
-        ["https://www.googleapis.com/auth/devstorage.full_control"],
+        ["https://www.googleapis.com/auth/devstorage.read_write"],
       );
       let pageToken: string | undefined;
       do {
