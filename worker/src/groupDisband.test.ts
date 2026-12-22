@@ -194,6 +194,10 @@ describe("group disband linked records", () => {
       ref: { path: "users/bob/notifications/group-invite" },
       data: () => ({ type: "group_invite" }),
     };
+    const creationLock = {
+      ref: { path: "users/alice/groupCreateKeys/wizard-1" },
+      data: () => ({ groupId: "group-1" }),
+    };
     const disbandNotification = {
       ref: { path: "users/bob/notifications/group-disbanded" },
       data: () => ({ type: "group_disbanded", targetId: "group-1" }),
@@ -207,12 +211,14 @@ describe("group disband linked records", () => {
       data: () => ({ type: "friend_request", targetId: "group-1" }),
     };
     const db: any = {
-      collectionGroup: () => ({
+      collectionGroup: (name: string) => ({
         where: (field: string) => ({
           get: async () => ({
-            docs: field === "targetId"
-              ? [targetIdNotification, unrelatedTargetIdNotification, disbandNotification]
-              : [staleNotification, disbandNotification],
+            docs: name === "groupCreateKeys"
+              ? [creationLock]
+              : field === "targetId"
+                ? [targetIdNotification, unrelatedTargetIdNotification, disbandNotification]
+                : [staleNotification, disbandNotification],
           }),
         }),
       }),
@@ -240,6 +246,7 @@ describe("group disband linked records", () => {
       "events/single",
       "events/final",
       "games/game",
+      "users/alice/groupCreateKeys/wizard-1",
       "users/bob/notifications/group-invite",
       "users/alice/notifications/group-message",
     ]);
