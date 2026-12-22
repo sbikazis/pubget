@@ -476,18 +476,21 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const preflightGroup = await groupPath(db, groupId).get();
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightData = preflightGroup.data() || {};
-    const parsedCharacter = parseCharacter(request.data || {}, HttpsError);
+    const preflightMember = await memberPath(db, groupId, uid).get();
     let canonicalCharacter = null;
-    if (ROLEPLAY_GROUP_TYPES.has(preflightData.type)) {
-      if (!parsedCharacter) {
-        throw new HttpsError("invalid-argument", "A roleplay character is required.");
+    if (!preflightMember.exists) {
+      const parsedCharacter = parseCharacter(request.data || {}, HttpsError);
+      if (ROLEPLAY_GROUP_TYPES.has(preflightData.type)) {
+        if (!parsedCharacter) {
+          throw new HttpsError("invalid-argument", "A roleplay character is required.");
+        }
+        canonicalCharacter = await resolveCanonicalRoleplayCharacter(
+          preflightData,
+          parsedCharacter.key,
+        );
+      } else if (parsedCharacter) {
+        throw new HttpsError("invalid-argument", "This group does not use characters.");
       }
-      canonicalCharacter = await resolveCanonicalRoleplayCharacter(
-        preflightData,
-        parsedCharacter.key,
-      );
-    } else if (parsedCharacter) {
-      throw new HttpsError("invalid-argument", "This group does not use characters.");
     }
     await db.runTransaction(async (transaction) => {
       const groupRef = groupPath(db, groupId);
@@ -581,10 +584,11 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightRequest = await groupPath(db, groupId)
       .collection("requests").doc(targetUid).get();
+    if (!preflightRequest.exists) {
+      throw new HttpsError("not-found", "Join request not found.");
+    }
     const preflightData = preflightGroup.data() || {};
-    const requestedCharacter = preflightRequest.exists
-      ? preflightRequest.data().roleplayCharacter
-      : null;
+    const requestedCharacter = preflightRequest.data().roleplayCharacter || null;
     let canonicalCharacter = null;
     if (ROLEPLAY_GROUP_TYPES.has(preflightData.type)) {
       if (!requestedCharacter || !validString(requestedCharacter.key, 128)) {
