@@ -123,6 +123,7 @@ function harness() {
     bucket,
     jobs,
     notifications,
+    markDeletionPending() { groupData.deletionPending = true; },
     r2Deletes,
     failNotificationCheckpoint() { failNotificationCheckpoint = true; },
     get recursiveDeleteCalls() { return recursiveDeleteCalls; },
@@ -143,9 +144,7 @@ describe("group disband cleanup recovery", () => {
     fake.jobs.clear();
     // Simulate a process crash immediately after the group was blocked but
     // before groupDisbandJobs/{groupId} could be persisted.
-    fake.db.collection("groups").doc("group-1");
-    const groupData = fake.db;
-    void groupData;
+    fake.markDeletionPending();
 
     const first = await runGroupDisbandRecoveryBatch({
       db: fake.db,
