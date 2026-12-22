@@ -52,11 +52,13 @@ export function createGroupDisband({
   FieldValue,
   HttpsError,
   bucket,
+  legacyStorage,
 }: {
   db: any;
   FieldValue: any;
   HttpsError: HttpsErrorLike;
   bucket?: R2Bucket;
+  legacyStorage?: { deletePrefix: (prefix: string) => Promise<void> };
 }) {
   async function disbandGroup(request: {
     auth?: { uid?: string };
@@ -180,7 +182,13 @@ export function createGroupDisband({
       const memberIds = Array.isArray(jobData.memberIds)
         ? jobData.memberIds.filter(validId)
         : [];
-      const stages = ["snapshotted", "r2_deleted", "notifications_written", "complete"];
+      const stages = [
+        "snapshotted",
+        "r2_deleted",
+        "legacy_storage_deleted",
+        "notifications_written",
+        "complete",
+      ];
       let stageIndex = stages.indexOf(String(jobData.stage || "snapshotted"));
       if (stageIndex < 0) stageIndex = 0;
 
@@ -199,7 +207,16 @@ export function createGroupDisband({
         stageIndex = 1;
       }
 
-      if (mode === "disband" && stageIndex < 2) {
+      if (stageIndex < 2) {
+        if (!legacyStorage) {
+          throw new Error("Legacy Firebase Storage cleanup is not configured.");
+        }
+        await legacyStorage.deletePrefix(`groups/${groupId}/`);
+        await saveStage("legacy_storage_deleted");
+        stageIndex = 2;
+      }
+
+      if (mode === "disband" && stageIndex < 3) {
         const groupName = displayText(groupData.name, "مجموعة");
         const farewell = typeof data.farewellMessage === "string"
           ? data.farewellMessage.trim()
@@ -238,12 +255,12 @@ export function createGroupDisband({
         }
         await saveStage("notifications_written");
         stageIndex = 2;
-      } else if (mode === "rollback" && stageIndex < 2) {
+      } else if (mode === "rollback" && stageIndex < 3) {
         await saveStage("notifications_written");
-        stageIndex = 2;
+        stageIndex = 3;
       }
 
-      if (stageIndex < 3) {
+      if (stageIndex < 4) {
         await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
           .recursiveDelete(groupRef.path);
         await saveStage("complete");
@@ -275,12 +292,14 @@ export async function runGroupDisbandRecoveryBatch({
   FieldValue,
   HttpsError,
   bucket,
+  legacyStorage,
   batchSize = 10,
 }: {
   db: any;
   FieldValue: any;
   HttpsError: HttpsErrorLike;
   bucket?: R2Bucket;
+  legacyStorage?: { deletePrefix: (prefix: string) => Promise<void> };
   batchSize?: number;
 }) {
   const limit = Math.max(1, Math.min(25, batchSize));
@@ -292,7 +311,7 @@ export async function runGroupDisbandRecoveryBatch({
     .where("deletionPending", "==", true)
     .limit(limit)
     .get();
-  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket });
+  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket, legacyStorage });
   let resumed = 0;
   let failed = 0;
   const processed = new Set<string>();
