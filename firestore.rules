@@ -60,7 +60,9 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid));
     }
     function groupMember(groupId) {
-      return signedIn() && groupExists(groupId) && member(groupId, request.auth.uid);
+      return signedIn() && groupExists(groupId) &&
+        member(groupId, request.auth.uid) &&
+        !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
     function memberRoleName(groupId) {
       return get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role;

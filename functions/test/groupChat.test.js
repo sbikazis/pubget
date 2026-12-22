@@ -408,3 +408,26 @@ test("edit enforces the server-side fifteen minute window", async () => {
     (error) => error.code === "failed-precondition",
   );
 });
+
+test("an explicit group ban denies chat callables even if membership is stale", async () => {
+  const seed = seedChat();
+  seed["groups/g1/bans/alice"] = { reason: "moderation" };
+  const db = createFakeDb(seed);
+  const chat = chatHandlers(db);
+
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageId: "banned-send", type: "text", text: "still here?" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  await assert.rejects(
+    chat.markMessagesRead({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageIds: ["m-text"] },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.has("groups/g1/messages/banned-send"), false);
+});

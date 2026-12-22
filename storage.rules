@@ -74,7 +74,9 @@ service firebase.storage {
           firestore.exists(
             /databases/(default)/documents/groups/$(groupId)) &&
           firestore.exists(
-            /databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid));
+            /databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+          !firestore.exists(
+            /databases/(default)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
 
     function isPrivateParticipant(chatId) {

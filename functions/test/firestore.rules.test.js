@@ -1917,3 +1917,17 @@ test("account moderation flags and block relationships are never client writable
     blockedBy: "bob",
   }));
 });
+
+
+test("a banned account cannot read group chat messages while a stale member record exists", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("groups/g1/bans/bob").set({ reason: "moderation" });
+    await admin.doc("groups/g1/messages/ban-check").set({
+      senderId: "alice", type: "text", text: "private group message",
+      createdAt: Timestamp.now(),
+    });
+  });
+  await assertFails(db("bob").doc("groups/g1/messages/ban-check").get());
+  await assertSucceeds(db("alice").doc("groups/g1/messages/ban-check").get());
+});
