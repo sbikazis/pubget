@@ -48,6 +48,9 @@ function harness() {
     }),
     collection: (name: string) => ({
       where: (field: string, operator: string, value: unknown) => ({
+        // Linked-record cleanup queries are unbounded here; recovery scans
+        // below use limit(). Both query shapes must be represented.
+        get: async () => ({ docs: [] }),
         limit: (count: number) => ({
           get: async () => {
             const docs = name === "groupDisbandJobs"
