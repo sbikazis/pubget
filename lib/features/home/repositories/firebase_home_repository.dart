@@ -214,8 +214,12 @@ final class FirebaseHomeRepository implements HomeRepository {
           .where('username', isLessThanOrEqualTo: end)
           .limit(20)
           .get();
+      // Firestore rules permit this Home search branch for public
+      // Events only. Group and multi-group Events are resolved by the
+      // membership-gated group Events callable, never by a broad query.
       final eventsFuture = _firestore
           .collection('events')
+          .where('scope', isEqualTo: 'global')
           .where('status', whereIn: <String>['ACTIVE', 'ENDED'])
           .where('searchName', isGreaterThanOrEqualTo: normalized)
           .where('searchName', isLessThanOrEqualTo: end)
