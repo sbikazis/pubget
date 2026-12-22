@@ -38,6 +38,20 @@ function groups() {
     FieldValue,
     HttpsError: TestHttpsError,
     randomUUID: () => "confirm-token",
+    catalog: {
+      getCharacter: async (id) => ({
+        id,
+        name: ({
+          hero: "The Hero",
+          mentor: "The Mentor",
+          trickster: "The Trickster",
+          rival: "The Rival",
+        })[id] || "Catalog Character",
+        imageUrl: `https://images.example.test/${id}.jpg`,
+        animeIds: id === "outsider" ? ["anime-other"] : ["anime-1"],
+      }),
+      animeFamily: async (id) => ({ rootId: id, entryIds: [] }),
+    },
   });
 }
 
@@ -276,4 +290,156 @@ test("roleplay reservation is restricted to roleplay groups and enforces exclusi
   const retainedReservation = await db.doc(`groups/${rpGroup}/characters/hero`).get();
   assert.equal(retainedReservation.exists, true);
   assert.equal(retainedReservation.data().reservedByUid, "carol");
+});
+
+
+test("roleplay reservations use canonical catalog identity, not client-supplied names", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "openRoleplay");
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
+  });
+  await domain.reserveRoleplayCharacter({
+    ...auth("bob"),
+    data: {
+      groupId,
+      characterKey: "hero",
+      character: { key: "hero", name: "Spoofed Admin", avatarUrl: "https://evil.test/x.png" },
+    },
+  });
+  const member = (await db.doc(`groups/${groupId}/members/bob`).get()).data();
+  const reservation = (await db.doc(`groups/${groupId}/characters/hero`).get()).data();
+  assert.equal(member.roleplayCharacter.name, "The Hero");
+  assert.equal(member.roleplayCharacter.avatarUrl, "https://images.example.test/hero.jpg");
+  assert.equal(reservation.name, "The Hero");
+});
+
+test("anime roleplay rejects characters outside the linked anime family", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "animeRoleplay");
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "outsider", character: { name: "Outsider" } },
+  });
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      ...auth("bob"),
+      data: { groupId, characterKey: "outsider" },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+  assert.notEqual(
+    (await db.doc(`groups/${groupId}/members/bob`).get()).data().roleplayCharacter.key,
+    "outsider",
+  );
+});
+
+test("concurrent roleplay reservations have one owner and one winner", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "openRoleplay");
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
+  });
+  await domain.joinGroup({
+    ...auth("carol"),
+    data: { groupId, characterKey: "trickster", character: { name: "The Trickster" } },
+  });
+  const results = await Promise.allSettled([
+    domain.reserveRoleplayCharacter({
+      ...auth("bob"),
+      data: { groupId, characterKey: "rival" },
+    }),
+    domain.reserveRoleplayCharacter({
+      ...auth("carol"),
+      data: { groupId, characterKey: "rival" },
+    }),
+  ]);
+  assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
+  assert.equal(results.filter((item) => item.status === "rejected").length, 1);
+  const reservation = (await db.doc(`groups/${groupId}/characters/rival`).get()).data();
+  assert.ok(["bob", "carol"].includes(reservation.reservedByUid));
+  const owner = reservation.reservedByUid;
+  assert.equal(
+    (await db.doc(`groups/${groupId}/members/${owner}`).get()).data()
+      .roleplayCharacter.key,
+    "rival",
+  );
+});
+
+test("stale character pointers never delete another member's reservation", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "openRoleplay");
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
+  });
+  await domain.joinGroup({
+    ...auth("carol"),
+    data: { groupId, characterKey: "trickster", character: { name: "The Trickster" } },
+  });
+  await db.doc(`groups/${groupId}/members/bob`).update({
+    roleplayCharacter: { key: "rival", name: "Stale pointer" },
+  });
+  await db.doc(`groups/${groupId}/characters/rival`).set({
+    reservedByUid: "carol",
+    name: "The Rival",
+  });
+  await domain.reserveRoleplayCharacter({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero" },
+  });
+  assert.equal(
+    (await db.doc(`groups/${groupId}/characters/rival`).get()).data().reservedByUid,
+    "carol",
+  );
+  await db.doc(`groups/${groupId}/members/bob`).update({
+    roleplayCharacter: { key: "rival", name: "Stale pointer" },
+  });
+  await domain.releaseRoleplayCharacter({
+    ...auth("bob"),
+    data: { groupId, characterKey: "rival" },
+  });
+  assert.equal(
+    (await db.doc(`groups/${groupId}/characters/rival`).get()).data().reservedByUid,
+    "carol",
+  );
+  assert.equal(
+    (await db.doc(`groups/${groupId}/members/bob`).get()).data().roleplayCharacter,
+    null,
+  );
+});
+
+test("roleplay catalog and reserved keys require current group membership", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "openRoleplay");
+  await assert.rejects(
+    domain.browseRoleplayCharacters({
+      ...auth("mallory"),
+      data: { groupId, query: "hero" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  await assert.rejects(
+    domain.reservedCharacterKeys({
+      ...auth("mallory"),
+      data: { groupId },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
+  });
+  const page = await domain.browseRoleplayCharacters({
+    ...auth("bob"),
+    data: { groupId, query: "hero" },
+  });
+  assert.ok(Array.isArray(page.items));
+  const reserved = await domain.reservedCharacterKeys({
+    ...auth("bob"),
+    data: { groupId },
+  });
+  assert.ok(reserved.reservedKeys.includes("hero"));
 });
