@@ -127,7 +127,11 @@ function harness() {
     bucket,
     jobs,
     notifications,
-    markDeletionPending() { groupData.deletionPending = true; },
+    markDeletionPending() {
+      groupData.deletionPending = true;
+      groupData.deletionRequestedBy = "founder-1";
+      groupData.deletionMode = "disband";
+    },
     r2Deletes,
     legacyDeletes,
     legacyStorage,
