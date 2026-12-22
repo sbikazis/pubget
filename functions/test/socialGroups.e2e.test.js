@@ -266,4 +266,14 @@ test("roleplay reservation is restricted to roleplay groups and enforces exclusi
   });
   const carol = (await db.doc(`groups/${rpGroup}/members/carol`).get()).data();
   assert.equal(carol.roleplayCharacter.key, "hero");
+
+  // A stale member pointer must not release a character that now belongs to
+  // another member. This is defensive against inconsistent legacy snapshots.
+  await db.doc(`groups/${rpGroup}/members/bob`).update({
+    roleplayCharacter: { key: "hero", name: "The Hero" },
+  });
+  await domain.leaveGroup({ ...auth("bob"), data: { groupId: rpGroup } });
+  const retainedReservation = await db.doc(`groups/${rpGroup}/characters/hero`).get();
+  assert.equal(retainedReservation.exists, true);
+  assert.equal(retainedReservation.data().reservedByUid, "carol");
 });
