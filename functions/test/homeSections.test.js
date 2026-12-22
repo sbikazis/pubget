@@ -429,16 +429,36 @@ function seedData() {
         creatorId: "u2",
         status: "published",
         moderationStatus: "approved",
+        visibility: "public",
         title: "Fan Work",
         likesCount: 12,
         publishedAt: new Date(now.getTime() - 120 * 1000),
       }),
+      row("work-private", {
+        creatorId: "u2",
+        status: "published",
+        moderationStatus: "approved",
+        visibility: "private",
+        title: "Private Fan Work",
+        likesCount: 99,
+        publishedAt: new Date(now.getTime() - 30 * 1000),
+      }),
+    ],
+    friendships: [
+      row("friendship-u2", { userIds: ["viewer", "u2"], status: "accepted" }),
     ],
     groups: [
       row("group-1", { name: "Group", isSearchable: true, createdAt: new Date() }),
     ],
     events: [
-      row("event-1", { title: "Event", status: "active", createdAt: new Date() }),
+      row("event-1", {
+        title: "Global Event", scope: "global", status: "ACTIVE",
+        createdAt: new Date(),
+      }),
+      row("event-private", {
+        title: "Group-only Event", scope: "group", groupId: "g-private",
+        status: "ACTIVE", createdAt: new Date(),
+      }),
     ],
   };
 }
@@ -465,6 +485,18 @@ test("getHomeSections returns every spec section with only real data", async () 
   assert.deepEqual(out.risingCreators.items.map((i) => i.id), ["u1"]);
   assert.deepEqual(out.friendsActivity.items, []);
   assert.ok(out.freshestContent.items.length > 0);
+  assert.equal(
+    out.freshestContent.items.some((item) => item.id === "fanWork:work-private"),
+    false,
+  );
+  assert.equal(
+    out.freshestContent.items.some((item) => item.id === "event:event-private"),
+    false,
+  );
+  assert.equal(
+    out.freshestContent.items.some((item) => item.id === "event:event-1"),
+    true,
+  );
 });
 
 test("blocked creators are excluded from rising creators and freshest content", async () => {
@@ -493,6 +525,29 @@ test("blocked creators are excluded from rising creators and freshest content", 
   assert.equal(rising.risingCreators.items.some((item) => item.targetId === "u1"), false);
   assert.equal(freshest.freshestContent.items.some((item) => item.id === "edit:edit-1"), false);
   assert.equal(freshest.freshestContent.items.some((item) => item.id === "edit:edit-2"), false);
+});
+
+
+test("friends activity never surfaces a private approved Fan Work", async () => {
+  const domain = createHomeSections({
+    db: stubFirestore(seedData()),
+    HttpsError: TestHttpsError,
+    clock,
+  });
+
+  const out = await domain.getHomeSections({
+    auth: { uid: "viewer" },
+    data: { section: "friendsActivity" },
+  });
+
+  assert.equal(
+    out.friendsActivity.items.some((item) => item.id === "u2:fanWork:work-private"),
+    false,
+  );
+  assert.equal(
+    out.friendsActivity.items.some((item) => item.id === "u2:fanWork:work-1"),
+    true,
+  );
 });
 
 test("getHomeSections honours a per-section limit", async () => {
