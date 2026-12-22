@@ -1158,6 +1158,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const preflight = await groupPath(db, groupId).get();
     if (!preflight.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightData = preflight.data() || {};
+    const preflightMember = await memberPath(db, groupId, uid).get();
+    if (!preflightMember.exists) {
+      throw new HttpsError("permission-denied", "You are not a group member.");
+    }
     if (preflightData.deletionPending === true) {
       throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
     }
