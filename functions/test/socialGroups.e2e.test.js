@@ -332,20 +332,16 @@ test("roleplay reservations use canonical catalog identity, not client-supplied 
 test("anime roleplay rejects characters outside the linked anime family", async () => {
   const domain = groups();
   const groupId = await createGroup("alice", "animeRoleplay");
-  await domain.joinGroup({
-    ...auth("bob"),
-    data: { groupId, characterKey: "outsider", character: { name: "Outsider" } },
-  });
   await assert.rejects(
-    domain.reserveRoleplayCharacter({
+    domain.joinGroup({
       ...auth("bob"),
-      data: { groupId, characterKey: "outsider" },
+      data: { groupId, characterKey: "outsider", character: { name: "Outsider" } },
     }),
     (error) => error.code === "invalid-argument",
   );
-  assert.notEqual(
-    (await db.doc(`groups/${groupId}/members/bob`).get()).data().roleplayCharacter.key,
-    "outsider",
+  assert.equal(
+    (await db.doc(`groups/${groupId}/members/bob`).get()).exists,
+    false,
   );
 });
 
