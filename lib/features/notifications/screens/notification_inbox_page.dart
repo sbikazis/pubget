@@ -30,44 +30,46 @@ class NotificationInboxPage extends StatelessWidget {
           ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: provider.state,
-        onRetry: () => unawaited(provider.retry()),
-        empty: PubgetEmptyState(
-          title: copy.emptyTitle,
-          message: copy.emptyMessage,
-        ),
-        error: PubgetErrorState(
-          key: const Key('notification-inbox-retry'),
-          message: copy.loadError,
-          failure: provider.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: provider.state,
           onRetry: () => unawaited(provider.retry()),
-        ),
-        offline: PubgetOfflineState(
-          key: const Key('notification-inbox-retry-offline'),
-          onRetry: () => unawaited(provider.retry()),
-        ),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (event) {
-            if (event.metrics.extentAfter < 240) provider.loadMore();
-            return false;
-          },
-          child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            itemCount: provider.items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-            itemBuilder: (context, index) {
-              final item = provider.items[index];
-              return _NotificationTile(
-                item: item,
-                onTap: () async {
-                  await provider.markAsRead(item);
-                  if (context.mounted) {
-                    await AppNavigation.go(context, item.destination);
-                  }
-                },
-              );
+          empty: PubgetEmptyState(
+            title: copy.emptyTitle,
+            message: copy.emptyMessage,
+          ),
+          error: PubgetErrorState(
+            key: const Key('notification-inbox-retry'),
+            message: copy.loadError,
+            failure: provider.failure,
+            onRetry: () => unawaited(provider.retry()),
+          ),
+          offline: PubgetOfflineState(
+            key: const Key('notification-inbox-retry-offline'),
+            onRetry: () => unawaited(provider.retry()),
+          ),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (event) {
+              if (event.metrics.extentAfter < 240) provider.loadMore();
+              return false;
             },
+            child: ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              itemCount: provider.items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+              itemBuilder: (context, index) {
+                final item = provider.items[index];
+                return _NotificationTile(
+                  item: item,
+                  onTap: () async {
+                    await provider.markAsRead(item);
+                    if (context.mounted) {
+                      await AppNavigation.go(context, item.destination);
+                    }
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),

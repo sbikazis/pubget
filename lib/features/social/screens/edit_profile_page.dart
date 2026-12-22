@@ -82,212 +82,214 @@ class _EditProfilePageState extends State<EditProfilePage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.editProfile),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: <Widget>[
-          Text(copy.cover, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: _coverBytes != null
-                  ? Image.memory(_coverBytes!, fit: BoxFit.cover)
-                  : (own?.coverUrl == null || own!.coverUrl!.isEmpty)
-                  ? Container(color: AppColors.royalPurplePale)
-                  : AppImageLoader(imageUrl: own.coverUrl!, fit: BoxFit.cover),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          PubgetSecondaryButton(
-            onPressed: loading ? null : _pickCover,
-            semanticLabel: copy.chooseCoverSemantic,
-            leadingIcon: Icons.wallpaper_outlined,
-            child: Text(
-              _coverBytes == null ? copy.coverChange : copy.coverSelected,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Center(
-            child: PubgetAvatar(
-              image: _avatarBytes == null ? null : MemoryImage(_avatarBytes!),
-              imageUrl: _avatarBytes == null ? own?.avatarUrl : null,
-              name: own?.displayName ?? own?.username,
-              size: PubgetAvatarSize.large,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          PubgetSecondaryButton(
-            onPressed: loading ? null : _pickAvatar,
-            semanticLabel: copy.chooseAvatarSemantic,
-            leadingIcon: Icons.photo_library_outlined,
-            child: Text(
-              _avatarBytes == null ? copy.avatarChange : copy.avatarSelected,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          PubgetTextField(
-            key: const Key('edit-profile-username'),
-            controller: _username,
-            label: copy.username,
-            enabled: !loading,
-            errorText: _usernameError,
-            autocorrect: false,
-            enableSuggestions: false,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _displayName,
-            label: copy.displayName,
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextArea(
-            key: const Key('edit-profile-bio'),
-            controller: _bio,
-            label: copy.bio,
-            hint: copy.editBioHint,
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: PubgetTextField(
-                  controller: _age,
-                  label: copy.ageOptional,
-                  enabled: !loading,
-                  keyboardType: TextInputType.number,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: PubgetTextField(
-                  controller: _country,
-                  label: copy.countryOptional,
-                  enabled: !loading,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _favoriteQuote,
-            label: copy.favoriteQuoteOptional,
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _animeTwin,
-            label: copy.animeTwinOptional,
-            hint: copy.animeTwinHint,
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _favoriteAnimeIds,
-            label: copy.favoriteAnimeIds,
-            hint: 'one-piece, frieren',
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Text(
-            copy.socialLinks,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (_socialLinks.isNotEmpty) ...[
-            ProfileSocialLinkChips(links: _socialLinks),
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: <Widget>[
+            Text(copy.cover, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                for (final link in _socialLinks)
-                  InputChip(
-                    label: Text(link.displayLabel),
-                    onDeleted: loading
-                        ? null
-                        : () => setState(() => _socialLinks.remove(link)),
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: _coverBytes != null
+                    ? Image.memory(_coverBytes!, fit: BoxFit.cover)
+                    : (own?.coverUrl == null || own!.coverUrl!.isEmpty)
+                    ? Container(color: AppColors.royalPurplePale)
+                    : AppImageLoader(imageUrl: own.coverUrl!, fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PubgetSecondaryButton(
+              onPressed: loading ? null : _pickCover,
+              semanticLabel: copy.chooseCoverSemantic,
+              leadingIcon: Icons.wallpaper_outlined,
+              child: Text(
+                _coverBytes == null ? copy.coverChange : copy.coverSelected,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Center(
+              child: PubgetAvatar(
+                image: _avatarBytes == null ? null : MemoryImage(_avatarBytes!),
+                imageUrl: _avatarBytes == null ? own?.avatarUrl : null,
+                name: own?.displayName ?? own?.username,
+                size: PubgetAvatarSize.large,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PubgetSecondaryButton(
+              onPressed: loading ? null : _pickAvatar,
+              semanticLabel: copy.chooseAvatarSemantic,
+              leadingIcon: Icons.photo_library_outlined,
+              child: Text(
+                _avatarBytes == null ? copy.avatarChange : copy.avatarSelected,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            PubgetTextField(
+              key: const Key('edit-profile-username'),
+              controller: _username,
+              label: copy.username,
+              enabled: !loading,
+              errorText: _usernameError,
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextField(
+              controller: _displayName,
+              label: copy.displayName,
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextArea(
+              key: const Key('edit-profile-bio'),
+              controller: _bio,
+              label: copy.bio,
+              hint: copy.editBioHint,
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: PubgetTextField(
+                    controller: _age,
+                    label: copy.ageOptional,
+                    enabled: !loading,
+                    keyboardType: TextInputType.number,
                   ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: PubgetTextField(
+                    controller: _country,
+                    label: copy.countryOptional,
+                    enabled: !loading,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          PubgetTextField(
-            controller: _linkUrl,
-            label: copy.addLinkUrl,
-            hint: 'https://...',
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          PubgetTextField(
-            controller: _linkLabel,
-            label: copy.linkLabelOptional,
-            enabled: !loading,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          PubgetSecondaryButton(
-            onPressed: loading ? null : _addLink,
-            semanticLabel: copy.addSocialLinkSemantic,
-            leadingIcon: Icons.add_link,
-            child: Text(copy.addLink),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Text(copy.privacy, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          _VisibilityField(
-            label: copy.profileVisibility,
-            value: _profileVisibility,
-            onChanged: loading
-                ? null
-                : (value) => setState(() => _profileVisibility = value),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _VisibilityField(
-            label: copy.activityVisibility,
-            value: _activityVisibility,
-            onChanged: loading
-                ? null
-                : (value) => setState(() => _activityVisibility = value),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          DropdownButtonFormField<String>(
-            key: const Key('edit-profile-who-can-message'),
-            value: _whoCanMessageMe,
-            decoration: InputDecoration(labelText: copy.whoCanMessageMe),
-            items: <DropdownMenuItem<String>>[
-              DropdownMenuItem(
-                value: 'related',
-                child: Text(copy.whoCanMessageRelated),
-              ),
-              DropdownMenuItem(
-                value: 'friends',
-                child: Text(copy.whoCanMessageFriends),
-              ),
-            ],
-            onChanged: loading
-                ? null
-                : (value) {
-                    if (value != null) {
-                      setState(() => _whoCanMessageMe = value);
-                    }
-                  },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ..._sectionToggles(loading),
-          if (profile.failure != null) ...[
             const SizedBox(height: AppSpacing.md),
-            PubgetErrorState(message: profile.failure!.message),
+            PubgetTextField(
+              controller: _favoriteQuote,
+              label: copy.favoriteQuoteOptional,
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextField(
+              controller: _animeTwin,
+              label: copy.animeTwinOptional,
+              hint: copy.animeTwinHint,
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextField(
+              controller: _favoriteAnimeIds,
+              label: copy.favoriteAnimeIds,
+              hint: 'one-piece, frieren',
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              copy.socialLinks,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (_socialLinks.isNotEmpty) ...[
+              ProfileSocialLinkChips(links: _socialLinks),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final link in _socialLinks)
+                    InputChip(
+                      label: Text(link.displayLabel),
+                      onDeleted: loading
+                          ? null
+                          : () => setState(() => _socialLinks.remove(link)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            PubgetTextField(
+              controller: _linkUrl,
+              label: copy.addLinkUrl,
+              hint: 'https://...',
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PubgetTextField(
+              controller: _linkLabel,
+              label: copy.linkLabelOptional,
+              enabled: !loading,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PubgetSecondaryButton(
+              onPressed: loading ? null : _addLink,
+              semanticLabel: copy.addSocialLinkSemantic,
+              leadingIcon: Icons.add_link,
+              child: Text(copy.addLink),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(copy.privacy, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            _VisibilityField(
+              label: copy.profileVisibility,
+              value: _profileVisibility,
+              onChanged: loading
+                  ? null
+                  : (value) => setState(() => _profileVisibility = value),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _VisibilityField(
+              label: copy.activityVisibility,
+              value: _activityVisibility,
+              onChanged: loading
+                  ? null
+                  : (value) => setState(() => _activityVisibility = value),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              key: const Key('edit-profile-who-can-message'),
+              value: _whoCanMessageMe,
+              decoration: InputDecoration(labelText: copy.whoCanMessageMe),
+              items: <DropdownMenuItem<String>>[
+                DropdownMenuItem(
+                  value: 'related',
+                  child: Text(copy.whoCanMessageRelated),
+                ),
+                DropdownMenuItem(
+                  value: 'friends',
+                  child: Text(copy.whoCanMessageFriends),
+                ),
+              ],
+              onChanged: loading
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => _whoCanMessageMe = value);
+                      }
+                    },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ..._sectionToggles(loading),
+            if (profile.failure != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              PubgetErrorState(message: profile.failure!.message),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            PubgetPrimaryButton(
+              key: const Key('edit-profile-save'),
+              onPressed: loading ? null : _save,
+              semanticLabel: copy.saveProfileChangesSemantic,
+              loading: loading,
+              child: Text(copy.saveChanges),
+            ),
           ],
-          const SizedBox(height: AppSpacing.xl),
-          PubgetPrimaryButton(
-            key: const Key('edit-profile-save'),
-            onPressed: loading ? null : _save,
-            semanticLabel: copy.saveProfileChangesSemantic,
-            loading: loading,
-            child: Text(copy.saveChanges),
-          ),
-        ],
+        ),
       ),
     );
   }

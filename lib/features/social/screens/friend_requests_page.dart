@@ -37,31 +37,33 @@ class _FriendRequestsPageState extends State<FriendRequestsPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.friendRequests),
       ),
-      body: PubgetLoadingStateView(
-        state: social.state == LoadingState.empty
-            ? LoadingState.loaded
-            : social.state,
-        onRetry: _load,
-        error: PubgetErrorState(
-          message: copy.requestsCouldNotLoad,
-          failure: social.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: social.state == LoadingState.empty
+              ? LoadingState.loaded
+              : social.state,
           onRetry: _load,
+          error: PubgetErrorState(
+            message: copy.requestsCouldNotLoad,
+            failure: social.failure,
+            onRetry: _load,
+          ),
+          offline: PubgetOfflineState(onRetry: _load),
+          child: social.incomingRequests.isEmpty
+              ? PubgetEmptyState(
+                  title: copy.noFriendRequests,
+                  message: copy.newRequestsAppearHere,
+                  icon: Icons.person_add_disabled_outlined,
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  itemCount: social.incomingRequests.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) =>
+                      _RequestCard(friendship: social.incomingRequests[index]),
+                ),
         ),
-        offline: PubgetOfflineState(onRetry: _load),
-        child: social.incomingRequests.isEmpty
-            ? PubgetEmptyState(
-                title: copy.noFriendRequests,
-                message: copy.newRequestsAppearHere,
-                icon: Icons.person_add_disabled_outlined,
-              )
-            : ListView.separated(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                itemCount: social.incomingRequests.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.sm),
-                itemBuilder: (context, index) =>
-                    _RequestCard(friendship: social.incomingRequests[index]),
-              ),
       ),
     );
   }

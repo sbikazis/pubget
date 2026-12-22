@@ -66,50 +66,52 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
           child: Text(copy.private),
         ),
       ),
-      body: PubgetLoadingStateView(
-        state: list.state,
-        onRetry: () {
-          if (uid.isEmpty) return;
-          context.read<PrivateChatListProvider>().open(uid);
-        },
-        empty: PubgetEmptyState(
-          title: copy.privateChatsEmpty,
-          message: copy.privateChatsEmptyMessage,
-          icon: Icons.chat_bubble_outline,
-          action: PubgetSecondaryButton(
-            onPressed: () => AppNavigation.go(context, '/search'),
-            semanticLabel: copy.findPeople,
-            child: Text(copy.findPeople),
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: list.state,
+          onRetry: () {
+            if (uid.isEmpty) return;
+            context.read<PrivateChatListProvider>().open(uid);
+          },
+          empty: PubgetEmptyState(
+            title: copy.privateChatsEmpty,
+            message: copy.privateChatsEmptyMessage,
+            icon: Icons.chat_bubble_outline,
+            action: PubgetSecondaryButton(
+              onPressed: () => AppNavigation.go(context, '/search'),
+              semanticLabel: copy.findPeople,
+              child: Text(copy.findPeople),
+            ),
           ),
-        ),
-        error: PubgetErrorState(
-          message: copy.privateChatsLoadError,
-          failure: list.failure,
-          onRetry: () {
-            if (uid.isEmpty) return;
-            context.read<PrivateChatListProvider>().open(uid);
-          },
-        ),
-        offline: PubgetOfflineState(
-          onRetry: () {
-            if (uid.isEmpty) return;
-            context.read<PrivateChatListProvider>().open(uid);
-          },
-        ),
-        child: ListView.separated(
-          controller: _scroll,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          itemCount: list.chats.length + (list.hasMore ? 1 : 0),
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, index) {
-            if (index >= list.chats.length) {
-              return TextButton(
-                onPressed: list.loadMore,
-                child: Text(copy.loadOlderChats),
-              );
-            }
-            return _ChatTile(chat: list.chats[index], currentUserId: uid);
-          },
+          error: PubgetErrorState(
+            message: copy.privateChatsLoadError,
+            failure: list.failure,
+            onRetry: () {
+              if (uid.isEmpty) return;
+              context.read<PrivateChatListProvider>().open(uid);
+            },
+          ),
+          offline: PubgetOfflineState(
+            onRetry: () {
+              if (uid.isEmpty) return;
+              context.read<PrivateChatListProvider>().open(uid);
+            },
+          ),
+          child: ListView.separated(
+            controller: _scroll,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            itemCount: list.chats.length + (list.hasMore ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) {
+              if (index >= list.chats.length) {
+                return TextButton(
+                  onPressed: list.loadMore,
+                  child: Text(copy.loadOlderChats),
+                );
+              }
+              return _ChatTile(chat: list.chats[index], currentUserId: uid);
+            },
+          ),
         ),
       ),
     );
