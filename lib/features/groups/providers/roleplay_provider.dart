@@ -32,6 +32,7 @@ final class RoleplayProvider extends ChangeNotifier {
   String _query = '';
   int _generation = 0;
   bool _mutating = false;
+  Timer? _searchDebounce;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
 
@@ -52,7 +53,10 @@ final class RoleplayProvider extends ChangeNotifier {
     final normalized = query.trim();
     if (normalized == _query || _groupId == null) return;
     _query = normalized;
-    await _refresh(showLoading: false);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      _refresh(showLoading: false);
+    });
   }
 
   Future<void> refresh() => _refresh(showLoading: false);
@@ -139,11 +143,6 @@ final class RoleplayProvider extends ChangeNotifier {
         collected.putIfAbsent(character.key, () => character);
       }
       hasNextPage = pageData.hasNextPage;
-      if (page < maxPages && pageData.items.length > pageSize) {
-        return const FailureResult<List<RoleplayCharacter>>(
-          MalformedDataError(),
-        );
-      }
     }
     if (hasNextPage) {
       return const FailureResult<List<RoleplayCharacter>>(
@@ -171,21 +170,17 @@ final class RoleplayProvider extends ChangeNotifier {
       characterKey: character.key,
       character: character,
     );
-    _mutating = false;
-    if (result.isSuccess) {
-      _groupId = groupId;
-      await _refresh(showLoading: false);
-    } else {
+    _groupId = groupId;
+    await _refresh(showLoading: false);
+    if (result.isFailure) {
       final failure = result.failureOrNull!;
       _failure = failure;
       _state = failure is NetworkError
           ? LoadingState.offline
           : LoadingState.error;
-      notifyListeners();
-      // A conflict may mean another member won the reservation. Refresh the
-      // authoritative roster before exposing another selection.
-      await _refresh(showLoading: false);
     }
+    _mutating = false;
+    notifyListeners();
     return result;
   }
 
@@ -207,14 +202,16 @@ final class RoleplayProvider extends ChangeNotifier {
       groupId: groupId,
       characterKey: characterKey,
     );
-    _mutating = false;
-    if (result.isSuccess) {
-      await _refresh(showLoading: false);
-    } else {
-      _failure = result.failureOrNull;
-      notifyListeners();
-      await _refresh(showLoading: false);
+    await _refresh(showLoading: false);
+    if (result.isFailure) {
+      final failure = result.failureOrNull!;
+      _failure = failure;
+      _state = failure is NetworkError
+          ? LoadingState.offline
+          : LoadingState.error;
     }
+    _mutating = false;
+    notifyListeners();
     return result;
   }
 
@@ -229,6 +226,7 @@ final class RoleplayProvider extends ChangeNotifier {
   @override
   void dispose() {
     _generation += 1;
+    _searchDebounce?.cancel();
     super.dispose();
   }
 }
