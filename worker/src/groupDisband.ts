@@ -92,12 +92,19 @@ export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue:
     await db.recursiveDelete(game.ref.path);
   }
 
-  // Remove stale invite/request/moderation notifications that still point at
-  // the deleted group. The disband notification is written in the next stage.
-  const notifications = await db.collectionGroup("notifications")
-    .where("groupId", "==", groupId).get();
-  for (const notification of notifications.docs) {
+  // Notifications created by notificationBuilder use targetId (not
+  // groupId) for their group reference. Legacy notifications may still carry
+  // groupId, so sweep both shapes and deduplicate by document path.
+  const [byGroupId, byTargetId] = await Promise.all([
+    db.collectionGroup("notifications").where("groupId", "==", groupId).get(),
+    db.collectionGroup("notifications").where("targetId", "==", groupId).get(),
+  ]);
+  const staleNotifications = new Map<string, any>();
+  for (const notification of [...byGroupId.docs, ...byTargetId.docs]) {
     if ((notification.data() || {}).type === "group_disbanded") continue;
+    staleNotifications.set(notification.ref.path, notification);
+  }
+  for (const notification of staleNotifications.values()) {
     await db.recursiveDelete(notification.ref.path);
   }
 }
