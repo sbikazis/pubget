@@ -332,7 +332,7 @@ describe("group disband cleanup recovery", () => {
       legacyStorage: fake.legacyStorage,
     });
 
-    expect(result).toMatchObject({ scanned: 0, resumed: 1, failed: 0 });
+    expect(result).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
     expect(fake.recursiveDeleteCalls).toBe(1);
   });
