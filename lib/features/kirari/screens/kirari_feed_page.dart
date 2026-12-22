@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/widgets/app_image_loader.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
@@ -576,7 +577,12 @@ class _KirariFeedPageState extends State<KirariFeedPage>
           fit: StackFit.expand,
           children: [
             if (reel.coverUrl.isNotEmpty)
-              Image.network(reel.coverUrl, fit: BoxFit.cover)
+              AppImageLoader(
+                imageUrl: reel.coverUrl,
+                fit: BoxFit.cover,
+                placeholder: const ColoredBox(color: Color(0xFF17131F)),
+                errorWidget: const ColoredBox(color: Color(0xFF17131F)),
+              )
             else
               const ColoredBox(color: Color(0xFF17131F)),
             if (controller?.value.isInitialized == true)

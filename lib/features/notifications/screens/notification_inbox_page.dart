@@ -135,7 +135,9 @@ class _NotificationTile extends StatelessWidget {
                     ),
                     if (item.isGrouped)
                       Padding(
-                        padding: const EdgeInsets.only(left: AppSpacing.sm),
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.sm,
+                        ),
                         child: Text(
                           '×${item.groupCount}',
                           style: Theme.of(context).textTheme.labelLarge,

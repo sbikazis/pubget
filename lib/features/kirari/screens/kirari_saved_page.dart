@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/widgets/app_image_loader.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
@@ -169,10 +170,12 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                                 height: 88,
                                 child: reel.coverUrl.isEmpty
                                     ? const ColoredBox(color: Colors.black12)
-                                    : Image.network(
-                                        reel.coverUrl,
+                                    : AppImageLoader(
+                                        imageUrl: reel.coverUrl,
                                         fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) =>
+                                        placeholder:
+                                            const ColoredBox(color: Colors.black12),
+                                        errorWidget:
                                             const ColoredBox(color: Colors.black12),
                                       ),
                               ),
