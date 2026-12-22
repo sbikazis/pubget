@@ -871,9 +871,9 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                               final sticker = stickerKey == null
                                   ? null : stickerByKey(stickerKey);
                               return ListTile(
-                                contentPadding: EdgeInsets.only(
-                                  left: item['parentId'] == null ? 16 : 36,
-                                  right: 16,
+                                contentPadding: EdgeInsetsDirectional.only(
+                                  start: item['parentId'] == null ? 16 : 36,
+                                  end: 16,
                                 ),
                                 title: deleted
                                     ? Text(copy.commentRemoved)

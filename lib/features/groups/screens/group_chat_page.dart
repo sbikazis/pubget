@@ -1442,7 +1442,7 @@ class _FailedMessage extends StatelessWidget {
             horizontal: AppSpacing.md,
             vertical: AppSpacing.xs,
           ),
-          padding: const EdgeInsets.fromLTRB(10, 8, 6, 6),
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 6, 6),
           decoration: BoxDecoration(
             color: scheme.errorContainer,
             borderRadius: BorderRadius.circular(AppRadius.md),

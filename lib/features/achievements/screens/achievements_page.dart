@@ -102,7 +102,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 0,
               ),
               child: Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   key: const Key('achievements-progress-toggle'),
                   onPressed: () =>

@@ -967,7 +967,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
           ),
           if (_savedDrafts.isNotEmpty) ...[
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               child: TextButton.icon(
                 onPressed: _busy || _session != null ? null : _chooseSavedDraft,
                 icon: const Icon(Icons.folder_open_outlined),
