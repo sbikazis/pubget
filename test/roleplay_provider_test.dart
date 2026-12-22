@@ -178,6 +178,22 @@ void main() {
     expect(catalog.characterCalls, 1);
   });
 
+  test('character search is sent to the server catalog in the active group scope', () async {
+    final catalog = _FakeCatalogRepository();
+    final provider = RoleplayProvider(
+      repository: _FakeRoleplayRepository(),
+      catalogRepository: catalog,
+    );
+    addTearDown(provider.dispose);
+    await provider.load('group-1');
+
+    await provider.searchCharacters('  Character Two  ');
+
+    expect(catalog.requests.last.query, 'Character Two');
+    expect(catalog.characterCalls, 2);
+    expect(provider.state, LoadingState.loaded);
+  });
+
   test('a stale context response cannot replace the newer group roster', () async {
     final repository = _FakeRoleplayRepository();
     final firstContext = Completer<Result<RoleplayGroupContext>>();
@@ -255,6 +271,7 @@ final class _FakeRoleplayRepository implements RoleplayRepository {
 final class _FakeCatalogRepository implements GroupCatalogRepository {
   Object? charactersError;
   Map<int, Result<GroupCharacterPage>>? pageResults;
+  final List<GroupCharacterRequest> requests = <GroupCharacterRequest>[];
   int characterCalls = 0;
 
   @override
@@ -269,6 +286,7 @@ final class _FakeCatalogRepository implements GroupCatalogRepository {
     int page = 1,
   }) async {
     characterCalls += 1;
+    requests.add(request);
     if (charactersError != null) throw charactersError!;
     final configured = pageResults?[page];
     if (configured != null) return configured;
