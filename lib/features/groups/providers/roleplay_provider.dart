@@ -25,7 +25,6 @@ final class RoleplayProvider extends ChangeNotifier {
 
   List<RoleplayCharacter> _characters = const <RoleplayCharacter>[];
   RoleplayCharacter? _currentCharacter;
-  RoleplayGroupContext? _context;
   String? _groupId;
   String _query = '';
   int _generation = 0;
@@ -78,7 +77,6 @@ final class RoleplayProvider extends ChangeNotifier {
       return;
     }
     final context = contextResult.valueOrNull!;
-    _context = context;
     _currentCharacter = context.currentCharacter;
     if (context.type != GroupType.animeRoleplay &&
         context.type != GroupType.openRoleplay) {
