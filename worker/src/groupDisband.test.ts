@@ -70,6 +70,14 @@ function harness() {
           collection: () => ({
             doc: (notificationId: string) => ({
               notificationId,
+              create: async (value: Record<string, unknown>) => {
+                if (notifications.some((item) => item.notificationId === notificationId)) {
+                  const error = new Error("ALREADY_EXISTS") as Error & { code: number };
+                  error.code = 6;
+                  throw error;
+                }
+                notifications.push({ ...value, notificationId });
+              },
               set: async (value: Record<string, unknown>) => { notifications.push(value); },
             }),
           }),
