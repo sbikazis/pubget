@@ -13,6 +13,7 @@ function harness() {
   const r2Deletes: string[] = [];
   let recursiveDeleteCalls = 0;
   let failRecursiveDelete = true;
+  let failNotificationCheckpoint = false;
 
   const groupRef: any = {
     path: "groups/group-1",
@@ -29,6 +30,10 @@ function harness() {
       data: () => jobs.get("group-1"),
     }),
     set: async (value: Record<string, unknown>, options?: { merge?: boolean }) => {
+      if (value.stage === "notifications_written" && failNotificationCheckpoint) {
+        failNotificationCheckpoint = false;
+        throw new Error("simulated lost stage checkpoint");
+      }
       const previous = jobs.get("group-1") || {};
       jobs.set("group-1", options?.merge ? { ...previous, ...value } : value);
     },
@@ -58,8 +63,13 @@ function harness() {
     batch: () => {
       const writes: Array<() => Promise<void>> = [];
       return {
-        set: (ref: any, value: Record<string, unknown>) => {
+        create: (ref: any, value: Record<string, unknown>) => {
           writes.push(async () => {
+            if (notifications.some((item) => item.notificationId === ref.notificationId)) {
+              const error = new Error("ALREADY_EXISTS") as Error & { code: number };
+              error.code = 6;
+              throw error;
+            }
             notifications.push({ ...value, notificationId: ref.notificationId });
           });
         },
@@ -98,6 +108,7 @@ function harness() {
     jobs,
     notifications,
     r2Deletes,
+    failNotificationCheckpoint() { failNotificationCheckpoint = true; },
     get recursiveDeleteCalls() { return recursiveDeleteCalls; },
     service: createGroupDisband({
       db,
@@ -111,6 +122,28 @@ function harness() {
 }
 
 describe("group disband cleanup recovery", () => {
+  it("does not overwrite a notification when the batch commits but its stage checkpoint is lost", async () => {
+    const fake = harness();
+    const request = {
+      auth: { uid: "founder-1" },
+      data: { groupId: "group-1", mode: "disband" },
+    };
+    fake.failNotificationCheckpoint();
+
+    await expect(fake.service.disbandGroup(request)).rejects.toThrow(
+      "Group cleanup did not complete. Please retry.",
+    );
+    expect(fake.jobs.get("group-1")?.stage).toBe("r2_deleted");
+    expect(fake.notifications).toHaveLength(1);
+
+    fake.notifications[0].isRead = true;
+    const resumed = await fake.service.disbandGroup(request);
+    expect(resumed).toMatchObject({ ok: true, resumed: true });
+    expect(fake.notifications).toHaveLength(1);
+    expect(fake.notifications[0].isRead).toBe(true);
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+
   it("resumes from the persisted stage without repeating completed R2 and notification work", async () => {
     const fake = harness();
     const request = {
