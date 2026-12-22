@@ -214,8 +214,11 @@ final class FirebaseHomeRepository implements HomeRepository {
           .where('username', isLessThanOrEqualTo: end)
           .limit(20)
           .get();
+      // Search is a global discovery surface. Group-scoped and
+      // multi-group events are surfaced from their authorized group context.
       final eventsFuture = _firestore
           .collection('events')
+          .where('scope', isEqualTo: 'global')
           .where('status', whereIn: <String>['ACTIVE', 'ENDED'])
           .where('searchName', isGreaterThanOrEqualTo: normalized)
           .where('searchName', isLessThanOrEqualTo: end)
@@ -225,6 +228,7 @@ final class FirebaseHomeRepository implements HomeRepository {
           .collection('fanWorks')
           .where('status', isEqualTo: 'published')
           .where('moderationStatus', isEqualTo: 'approved')
+          .where('visibility', isEqualTo: 'public')
           .where('searchTitle', isGreaterThanOrEqualTo: normalized)
           .where('searchTitle', isLessThanOrEqualTo: end)
           .limit(20)

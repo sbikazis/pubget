@@ -1248,7 +1248,8 @@ service cloud.firestore {
         return signedIn() &&
           (resource.data.creatorId == request.auth.uid ||
            (resource.data.status == 'published' &&
-            resource.data.moderationStatus == 'approved'));
+            resource.data.moderationStatus == 'approved' &&
+            resource.data.visibility == 'public'));
       }
       allow read: if fanWorkVisible();
       allow create, update, delete: if false;
@@ -1286,14 +1287,16 @@ service cloud.firestore {
         allow read: if signedIn() && fanWorkExists() &&
           (fanWorkData().creatorId == request.auth.uid ||
            (fanWorkData().status == 'published' &&
-            fanWorkData().moderationStatus == 'approved'));
+            fanWorkData().moderationStatus == 'approved' &&
+            fanWorkData().visibility == 'public'));
         allow create, update, delete: if false;
       }
       match /comments/{commentId} {
         allow read: if signedIn() && fanWorkExists() &&
           (fanWorkData().creatorId == request.auth.uid ||
            (fanWorkData().status == 'published' &&
-            fanWorkData().moderationStatus == 'approved'));
+            fanWorkData().moderationStatus == 'approved' &&
+            fanWorkData().visibility == 'public'));
         allow create, update, delete: if false;
         match /likes/{uid} {
           allow read: if self(uid);

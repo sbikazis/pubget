@@ -250,6 +250,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
       readCollection("fanWorks", [
         ["status", "==", "published"],
         ["moderationStatus", "==", "approved"],
+        ["visibility", "==", "public"],
       ], POOL),
       loadBlockedIds(uid),
     ]);
@@ -371,6 +372,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
             .where("creatorId", "==", friendId)
             .where("status", "==", "published")
             .where("moderationStatus", "==", "approved")
+            .where("visibility", "==", "public")
             .limit(5)
             .get()
             .catch(() => ({ docs: [] })),
@@ -429,9 +431,13 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
         ["moderationStatus", "==", "approved"],
       ], POOL),
       readCollection("groups", [["isSearchable", "==", true]], POOL),
-      readCollection("events", [["status", "in", ["active", "scheduled"]]], 20).catch(
-        () => [],
-      ),
+      // Home's cross-community discovery surface is global-only. Group and
+      // multi-group events are delivered through their authorized group feeds,
+      // never by a broad collection scan that could leak their titles.
+      readCollection("events", [
+        ["scope", "==", "global"],
+        ["status", "in", ["ACTIVE", "ENDED"]],
+      ], 20).catch(() => []),
       loadBlockedIds(uid),
     ]);
     const rows = [];

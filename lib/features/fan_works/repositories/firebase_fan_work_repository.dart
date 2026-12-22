@@ -31,7 +31,8 @@ final class FirebaseFanWorkRepository
 
   Query<Map<String, dynamic>> get _public => _works
       .where('status', isEqualTo: 'published')
-      .where('moderationStatus', isEqualTo: 'approved');
+      .where('moderationStatus', isEqualTo: 'approved')
+      .where('visibility', isEqualTo: 'public');
 
   @override
   Future<Result<String>> saveDraft(FanWorkDraft draft) => _guard(() async {
