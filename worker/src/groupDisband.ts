@@ -1,10 +1,10 @@
 /**
  * Group disband/rollback callable migrated from Firebase Functions.
  *
- * A durable top-level job record survives partial recursive deletion. Every
- * stage is idempotent, so a founder retry can resume even if the group root or
- * some member documents were already removed. Legacy Firebase Storage objects
- * remain outside this Worker's reach and are intentionally not deleted here.
+ * A durable top-level job record survives partial recursive deletion. The
+ * staged cleanup removes R2 and legacy Firebase Storage media, notifications,
+ * and the Firestore tree. Founder retries and the scheduled recovery worker
+ * resume interrupted stages without replaying completed destructive work.
  */
 
 const MAX_FAREWELL_LENGTH = 500;
