@@ -110,30 +110,32 @@ class _AnimeBrowsePageState extends State<AnimeBrowsePage> {
               title: Text(copy.pageTitle(list.title)),
             ),
       drawer: AnimeHubDrawer(current: '/anime/updated'),
-      body: PubgetLoadingStateView(
-        state:
-            list.state == LoadingState.loadingMore ||
-                list.state == LoadingState.refreshing
-            ? LoadingState.loaded
-            : list.state,
-        onRetry: list.retry,
-        empty: PubgetEmptyState(
-          title: copy.emptyCatalog,
-          message: copy.nothingFoundMessage,
-          icon: Icons.movie_filter_outlined,
-        ),
-        error: PubgetErrorState(
-          title: copy.unableToLoad,
-          message: copy.checkConnection,
-          failure: list.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state:
+              list.state == LoadingState.loadingMore ||
+                  list.state == LoadingState.refreshing
+              ? LoadingState.loaded
+              : list.state,
           onRetry: list.retry,
-          retryLabel: copy.retry,
+          empty: PubgetEmptyState(
+            title: copy.emptyCatalog,
+            message: copy.nothingFoundMessage,
+            icon: Icons.movie_filter_outlined,
+          ),
+          error: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: copy.checkConnection,
+            failure: list.failure,
+            onRetry: list.retry,
+            retryLabel: copy.retry,
+          ),
+          offline: PubgetOfflineState(
+            message: copy.checkConnection,
+            onRetry: list.retry,
+          ),
+          child: AnimePaginatedList(list: list),
         ),
-        offline: PubgetOfflineState(
-          message: copy.checkConnection,
-          onRetry: list.retry,
-        ),
-        child: AnimePaginatedList(list: list),
       ),
     );
   }

@@ -151,67 +151,69 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: provider.state,
-        onRetry: () {
-          final viewer = context.read<AuthProvider>().currentUser?.id;
-          if (viewer == null) return;
-          context.read<EventProvider>().open(
-            eventId: widget.eventId,
-            userId: viewer,
-          );
-        },
-        empty: PubgetEmptyState(
-          title: copy.eventMissing,
-          icon: Icons.event_busy_outlined,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: provider.state,
+          onRetry: () {
+            final viewer = context.read<AuthProvider>().currentUser?.id;
+            if (viewer == null) return;
+            context.read<EventProvider>().open(
+              eventId: widget.eventId,
+              userId: viewer,
+            );
+          },
+          empty: PubgetEmptyState(
+            title: copy.eventMissing,
+            icon: Icons.event_busy_outlined,
+          ),
+          error: PubgetErrorState(
+            message: copy.eventMissing,
+            failure: provider.failure,
+          ),
+          offline: const PubgetOfflineState(),
+          child: event == null
+              ? const SizedBox.shrink()
+              : _EventBody(
+                  event: event,
+                  provider: provider,
+                  selectedOptionId: _selectedOptionId,
+                  selectedIds: _selectedIds,
+                  rankedIds: _rankedIds,
+                  quizAnswers: _quizAnswers,
+                  text: _text,
+                  stance: _stance,
+                  onSelect: (id) => setState(() => _selectedOptionId = id),
+                  onToggle: (id, selected) => setState(() {
+                    if (selected) {
+                      _selectedIds.add(id);
+                    } else {
+                      _selectedIds.remove(id);
+                    }
+                  }),
+                  onRankReorder: (ids) => setState(() {
+                    _rankedIds
+                      ..clear()
+                      ..addAll(ids);
+                  }),
+                  onResetRank: () => setState(() {
+                    _rankedIds
+                      ..clear()
+                      ..addAll(
+                        event.configuration.options.map((option) => option.id),
+                      );
+                  }),
+                  onQuizAnswer: (questionId, optionId) => setState(() {
+                    if (optionId.isEmpty) {
+                      _quizAnswers.remove(questionId);
+                    } else {
+                      _quizAnswers[questionId] = optionId;
+                    }
+                  }),
+                  onStance: (value) => setState(() => _stance = value),
+                  onMessage: _showMessage,
+                ),
         ),
-        error: PubgetErrorState(
-          message: copy.eventMissing,
-          failure: provider.failure,
-        ),
-        offline: const PubgetOfflineState(),
-        child: event == null
-            ? const SizedBox.shrink()
-            : _EventBody(
-                event: event,
-                provider: provider,
-                selectedOptionId: _selectedOptionId,
-                selectedIds: _selectedIds,
-                rankedIds: _rankedIds,
-                quizAnswers: _quizAnswers,
-                text: _text,
-                stance: _stance,
-                onSelect: (id) => setState(() => _selectedOptionId = id),
-                onToggle: (id, selected) => setState(() {
-                  if (selected) {
-                    _selectedIds.add(id);
-                  } else {
-                    _selectedIds.remove(id);
-                  }
-                }),
-                onRankReorder: (ids) => setState(() {
-                  _rankedIds
-                    ..clear()
-                    ..addAll(ids);
-                }),
-                onResetRank: () => setState(() {
-                  _rankedIds
-                    ..clear()
-                    ..addAll(
-                      event.configuration.options.map((option) => option.id),
-                    );
-                }),
-                onQuizAnswer: (questionId, optionId) => setState(() {
-                  if (optionId.isEmpty) {
-                    _quizAnswers.remove(questionId);
-                  } else {
-                    _quizAnswers[questionId] = optionId;
-                  }
-                }),
-                onStance: (value) => setState(() => _stance = value),
-                onMessage: _showMessage,
-              ),
-      ),
+      ),,
     );
   }
 }

@@ -206,61 +206,63 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
               )
             : null,
       ),
-      body: PubgetLoadingStateView(
-        state: details.state,
-        onRetry: details.retry,
-        empty: PubgetEmptyState(
-          title: copy.detailsMissing,
-          icon: Icons.movie_filter_outlined,
-        ),
-        error: PubgetErrorState(
-          title: copy.unableToLoad,
-          message: copy.checkConnection,
-          failure: details.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: details.state,
           onRetry: details.retry,
-          retryLabel: copy.retry,
+          empty: PubgetEmptyState(
+            title: copy.detailsMissing,
+            icon: Icons.movie_filter_outlined,
+          ),
+          error: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: copy.checkConnection,
+            failure: details.failure,
+            onRetry: details.retry,
+            retryLabel: copy.retry,
+          ),
+          offline: PubgetOfflineState(
+            message: copy.checkConnection,
+            onRetry: details.retry,
+          ),
+          child: anime == null
+              ? const SizedBox.shrink()
+              : TabBarView(
+                  controller: _tabController,
+                  children: <Widget>[
+                    _InfoTab(
+                      anime: anime,
+                      details: details,
+                      social: social,
+                      network: network,
+                      relatedFanWorks: _relatedFanWorks,
+                      relatedGroups: _relatedGroups,
+                      relatedGroupsFailed: _relatedGroupsFailed,
+                      onRetryGroups: () {
+                        final repository = _animeLinkedGroups(context);
+                        if (repository != null) _loadRelatedGroups(repository);
+                      },
+                      relatedReels: _relatedReels,
+                      relatedEvents: _relatedEvents,
+                      loadingReels: _loadingReels,
+                      relatedReelsFailed: _relatedReelsFailed,
+                      onRetryReels: () {
+                        final repository = maybeKirariRepository(context, listen: false);
+                        if (repository != null) _loadRelatedReels(repository);
+                      },
+                      loadingEvents: _loadingEvents,
+                      relatedEventsFailed: _relatedEventsFailed,
+                      onRetryEvents: () {
+                        final repository = _eventRepository(context);
+                        if (repository != null) _loadRelatedEvents(repository);
+                      },
+                    ),
+                    _CharactersTab(details: details),
+                    _StatsTab(anime: anime, details: details, social: social),
+                  ],
+                ),
         ),
-        offline: PubgetOfflineState(
-          message: copy.checkConnection,
-          onRetry: details.retry,
-        ),
-        child: anime == null
-            ? const SizedBox.shrink()
-            : TabBarView(
-                controller: _tabController,
-                children: <Widget>[
-                  _InfoTab(
-                    anime: anime,
-                    details: details,
-                    social: social,
-                    network: network,
-                    relatedFanWorks: _relatedFanWorks,
-                    relatedGroups: _relatedGroups,
-                    relatedGroupsFailed: _relatedGroupsFailed,
-                    onRetryGroups: () {
-                      final repository = _animeLinkedGroups(context);
-                      if (repository != null) _loadRelatedGroups(repository);
-                    },
-                    relatedReels: _relatedReels,
-                    relatedEvents: _relatedEvents,
-                    loadingReels: _loadingReels,
-                    relatedReelsFailed: _relatedReelsFailed,
-                    onRetryReels: () {
-                      final repository = maybeKirariRepository(context, listen: false);
-                      if (repository != null) _loadRelatedReels(repository);
-                    },
-                    loadingEvents: _loadingEvents,
-                    relatedEventsFailed: _relatedEventsFailed,
-                    onRetryEvents: () {
-                      final repository = _eventRepository(context);
-                      if (repository != null) _loadRelatedEvents(repository);
-                    },
-                  ),
-                  _CharactersTab(details: details),
-                  _StatsTab(anime: anime, details: details, social: social),
-                ],
-              ),
-      ),
+      ),,
     );
   }
 }

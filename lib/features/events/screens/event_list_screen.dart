@@ -91,107 +91,109 @@ class _EventListScreenState extends State<EventListScreen> {
                 label: Text(copy.eventCreate),
                 icon: const Icon(Icons.add),
               ),
-        body: PubgetLoadingStateView(
-          state: list.state,
-          onRetry: () => widget.groupId == null
-              ? list.loadHome()
-              : list.loadGroup(widget.groupId!),
-          empty: PubgetEmptyState(
-            title: copy.eventNoActiveYet,
-            message: copy.eventNoActiveMessage,
-            icon: Icons.celebration_outlined,
-            action:
-                groupId != null &&
-                    context.watch<GroupProvider>().canCreateEvents == true
-                ? PubgetPrimaryButton(
-                    onPressed: () => AppNavigation.go(
-                      context,
-                      '/events/create?groupId=${Uri.encodeComponent(groupId)}',
-                    ),
-                    semanticLabel: copy.eventCreate,
-                    child: Text(copy.eventCreate),
-                  )
-                : null,
-          ),
-          error: PubgetErrorState(
-            message: copy.eventLoadFailed,
-            failure: list.failure,
+        body: PubgetAtmosphere(
+          child: PubgetLoadingStateView(
+            state: list.state,
             onRetry: () => widget.groupId == null
                 ? list.loadHome()
                 : list.loadGroup(widget.groupId!),
-          ),
-          offline: PubgetOfflineState(
-            onRetry: () => widget.groupId == null
-                ? list.loadHome()
-                : list.loadGroup(widget.groupId!),
-          ),
-          child: Column(
-            children: <Widget>[
-              if (groupId == null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                    AppSpacing.md,
-                    0,
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          decoration: InputDecoration(
-                            hintText: copy.eventSearchHint,
-                            prefixIcon: const Icon(Icons.search),
-                          ),
-                          onChanged: (value) => setState(() => _query = value),
-                        ),
+            empty: PubgetEmptyState(
+              title: copy.eventNoActiveYet,
+              message: copy.eventNoActiveMessage,
+              icon: Icons.celebration_outlined,
+              action:
+                  groupId != null &&
+                      context.watch<GroupProvider>().canCreateEvents == true
+                  ? PubgetPrimaryButton(
+                      onPressed: () => AppNavigation.go(
+                        context,
+                        '/events/create?groupId=${Uri.encodeComponent(groupId)}',
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      DropdownButton<EventType?>(
-                        value: _typeFilter,
-                        hint: Text(copy.eventFilterType),
-                        items: <DropdownMenuItem<EventType?>>[
-                          DropdownMenuItem<EventType?>(
-                            value: null,
-                            child: Text(copy.eventFilterAll),
+                      semanticLabel: copy.eventCreate,
+                      child: Text(copy.eventCreate),
+                    )
+                  : null,
+            ),
+            error: PubgetErrorState(
+              message: copy.eventLoadFailed,
+              failure: list.failure,
+              onRetry: () => widget.groupId == null
+                  ? list.loadHome()
+                  : list.loadGroup(widget.groupId!),
+            ),
+            offline: PubgetOfflineState(
+              onRetry: () => widget.groupId == null
+                  ? list.loadHome()
+                  : list.loadGroup(widget.groupId!),
+            ),
+            child: Column(
+              children: <Widget>[
+                if (groupId == null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      0,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: TextField(
+                            decoration: InputDecoration(
+                              hintText: copy.eventSearchHint,
+                              prefixIcon: const Icon(Icons.search),
+                            ),
+                            onChanged: (value) => setState(() => _query = value),
                           ),
-                          ...EventType.values.map(
-                            (type) => DropdownMenuItem<EventType?>(
-                              value: type,
-                              child: Text(
-                                AppStrings.of(
-                                  context,
-                                ).eventTypeLabel(type.name),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        DropdownButton<EventType?>(
+                          value: _typeFilter,
+                          hint: Text(copy.eventFilterType),
+                          items: <DropdownMenuItem<EventType?>>[
+                            DropdownMenuItem<EventType?>(
+                              value: null,
+                              child: Text(copy.eventFilterAll),
+                            ),
+                            ...EventType.values.map(
+                              (type) => DropdownMenuItem<EventType?>(
+                                value: type,
+                                child: Text(
+                                  AppStrings.of(
+                                    context,
+                                  ).eventTypeLabel(type.name),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                        onChanged: (value) =>
-                            setState(() => _typeFilter = value),
-                      ),
-                    ],
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _typeFilter = value),
+                        ),
+                      ],
+                    ),
                   ),
+                Expanded(
+                  child: groupId == null
+                      ? TabBarView(
+                          children: <Widget>[
+                            _EventTiles(
+                              events: _filter(list.active),
+                              onLoadMore: list.loadMoreActive,
+                              loadingMore: list.loadingMore,
+                              hasMore: list.hasMoreActive,
+                            ),
+                            _EventTiles(events: _filter(list.upcoming)),
+                            _EventTiles(events: _filter(list.recent)),
+                            _EventTiles(events: _filter(list.mine)),
+                          ],
+                        )
+                      : _EventTiles(events: _filter(list.groupEvents)),
                 ),
-              Expanded(
-                child: groupId == null
-                    ? TabBarView(
-                        children: <Widget>[
-                          _EventTiles(
-                            events: _filter(list.active),
-                            onLoadMore: list.loadMoreActive,
-                            loadingMore: list.loadingMore,
-                            hasMore: list.hasMoreActive,
-                          ),
-                          _EventTiles(events: _filter(list.upcoming)),
-                          _EventTiles(events: _filter(list.recent)),
-                          _EventTiles(events: _filter(list.mine)),
-                        ],
-                      )
-                    : _EventTiles(events: _filter(list.groupEvents)),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+      ),,
       ),
     );
   }
