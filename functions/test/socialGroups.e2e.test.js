@@ -458,6 +458,17 @@ test("group-scoped roleplay catalog is member-gated and reservation lookup revea
     }),
     (error) => error.code === "permission-denied",
   );
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      ...auth("mallory"),
+      data: { groupId, characterKey: "rival" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(
+    (await db.doc(`groups/${groupId}/characters/rival`).get()).exists,
+    false,
+  );
   const reserved = await domain.reservedCharacterKeys({
     ...auth("mallory"),
     data: { groupId },
