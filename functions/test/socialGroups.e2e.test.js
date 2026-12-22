@@ -421,7 +421,7 @@ test("stale character pointers never delete another member's reservation", async
   );
 });
 
-test("roleplay catalog and reserved keys require current group membership", async () => {
+test("group-scoped roleplay catalog is member-gated and reservation lookup reveals IDs only", async () => {
   const domain = groups();
   const groupId = await createGroup("alice", "openRoleplay");
   await assert.rejects(
@@ -446,6 +446,6 @@ test("roleplay catalog and reserved keys require current group membership", asyn
     ...auth("mallory"),
     data: { groupId },
   });
-  assert.deepEqual(reserved.reservedKeys, ["mentor", "hero"]);
+  assert.deepEqual(reserved.reservedKeys, ["hero", "mentor"]);
   assert.equal(Object.hasOwn(reserved, "owners"), false);
 });
