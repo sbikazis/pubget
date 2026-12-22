@@ -1345,12 +1345,33 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
   // The roleplay roster. A linked anime answers with its whole family of
   // seasons, so a character who only shows up in a later season is still
   // selectable; an open group answers with the character catalog itself.
+  async function requireRoleplayGroupMember(groupId, uid) {
+    const groupRef = groupPath(db, groupId);
+    const [group, member] = await Promise.all([
+      groupRef.get(),
+      memberPath(db, groupId, uid).get(),
+    ]);
+    if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+    if ((group.data() || {}).deletionPending === true) {
+      throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+    }
+    if (!member.exists) {
+      throw new HttpsError("permission-denied", "You are not a group member.");
+    }
+    if (!ROLEPLAY_GROUP_TYPES.has((group.data() || {}).type)) {
+      throw new HttpsError("failed-precondition", "This is not a roleplay group.");
+    }
+    return group.data() || {};
+  }
+
   async function browseRoleplayCharacters(request) {
-    authUid(request, HttpsError);
+    const uid = authUid(request, HttpsError);
     if (!catalog) {
       throw new HttpsError("unavailable", "The character catalog is temporarily unavailable.");
     }
     const input = request.data || {};
+    const groupId = typeof input.groupId === "string" ? input.groupId.trim() : "";
+    if (groupId) await requireRoleplayGroupMember(groupId, uid);
     const page = Math.min(20, Math.max(1, Number(input.page) || 1));
     const limit = Math.min(25, Math.max(1, Number(input.limit) || 25));
     const query = typeof input.query === "string" ? input.query.trim() : "";
@@ -1364,13 +1385,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
   // The characters already taken in a group, so a picker can lock them without
   // revealing who holds them.
   async function reservedCharacterKeys(request) {
-    authUid(request, HttpsError);
+    const uid = authUid(request, HttpsError);
     const groupId = requireGroupId(request);
-    const snapshot = await db
-      .collection("groups")
-      .doc(groupId)
-      .collection("characters")
-      .get();
+    await requireRoleplayGroupMember(groupId, uid);
+    const snapshot = await groupPath(db, groupId).collection("characters").get();
     return { reservedKeys: snapshot.docs.map((doc) => doc.id) };
   }
 
