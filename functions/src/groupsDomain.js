@@ -1257,6 +1257,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       throw new HttpsError("permission-denied", "You must be a member to reserve a character.");
     }
     const initialData = initialGroup.data() || {};
+    if (initialData.deletionPending === true) {
+      throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+    }
     if (!ROLEPLAY_GROUP_TYPES.has(initialData.type)) {
       throw new HttpsError(
         "failed-precondition",
@@ -1291,6 +1294,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         throw new HttpsError("permission-denied", "You must be a member to reserve a character.");
       }
       const currentGroup = group.data() || {};
+      if (currentGroup.deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (currentGroup.type !== initialData.type ||
           currentGroup.animeId !== initialData.animeId ||
           !ROLEPLAY_GROUP_TYPES.has(currentGroup.type)) {
@@ -1338,12 +1344,18 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       throw new HttpsError("invalid-argument", "characterKey is invalid.");
     }
     await db.runTransaction(async (transaction) => {
-      const characterRef = groupPath(db, groupId).collection("characters").doc(characterKey);
+      const groupRef = groupPath(db, groupId);
+      const characterRef = groupRef.collection("characters").doc(characterKey);
       const memberRef = memberPath(db, groupId, uid);
-      const [character, member] = await Promise.all([
+      const [group, character, member] = await Promise.all([
+        transaction.get(groupRef),
         transaction.get(characterRef),
         transaction.get(memberRef),
       ]);
+      if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+      if ((group.data() || {}).deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (!member.exists || !character.exists || character.data().reservedByUid !== uid) return;
       transaction.delete(characterRef);
       transaction.update(memberRef, { roleplayCharacter: null });
