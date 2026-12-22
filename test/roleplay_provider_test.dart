@@ -120,6 +120,64 @@ void main() {
     expect(catalog.characterCalls, 2);
   });
 
+  test('a later catalog page failure never publishes a partial roster', () async {
+    final catalog = _FakeCatalogRepository()
+      ..pageResults = <int, Result<GroupCharacterPage>>{
+        1: const Success(
+          GroupCharacterPage(
+            items: <RoleplayCharacter>[
+              RoleplayCharacter(key: 'character-1', name: 'Character One', avatarUrl: ''),
+            ],
+            page: 1,
+            hasNextPage: true,
+          ),
+        ),
+        2: const FailureResult(
+          UnknownError('page two unavailable'),
+        ),
+      };
+    final provider = RoleplayProvider(
+      repository: _FakeRoleplayRepository(),
+      catalogRepository: catalog,
+      maxPages: 2,
+    );
+    addTearDown(provider.dispose);
+
+    await provider.load('group-1');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isA<UnknownError>());
+    expect(provider.characters, isEmpty);
+    expect(catalog.characterCalls, 2);
+  });
+
+  test('catalog page cap is an explicit incomplete-catalog error', () async {
+    final catalog = _FakeCatalogRepository()
+      ..pageResults = <int, Result<GroupCharacterPage>>{
+        1: const Success(
+          GroupCharacterPage(
+            items: <RoleplayCharacter>[
+              RoleplayCharacter(key: 'character-1', name: 'Character One', avatarUrl: ''),
+            ],
+            page: 1,
+            hasNextPage: true,
+          ),
+        ),
+      };
+    final provider = RoleplayProvider(
+      repository: _FakeRoleplayRepository(),
+      catalogRepository: catalog,
+      maxPages: 1,
+    );
+    addTearDown(provider.dispose);
+
+    await provider.load('group-1');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.characters, isEmpty);
+    expect(catalog.characterCalls, 1);
+  });
+
   test('a stale context response cannot replace the newer group roster', () async {
     final repository = _FakeRoleplayRepository();
     final firstContext = Completer<Result<RoleplayGroupContext>>();
@@ -196,6 +254,7 @@ final class _FakeRoleplayRepository implements RoleplayRepository {
 
 final class _FakeCatalogRepository implements GroupCatalogRepository {
   Object? charactersError;
+  Map<int, Result<GroupCharacterPage>>? pageResults;
   int characterCalls = 0;
 
   @override
@@ -211,6 +270,8 @@ final class _FakeCatalogRepository implements GroupCatalogRepository {
   }) async {
     characterCalls += 1;
     if (charactersError != null) throw charactersError!;
+    final configured = pageResults?[page];
+    if (configured != null) return configured;
     return const Success<GroupCharacterPage>(
       GroupCharacterPage(
         items: <RoleplayCharacter>[
