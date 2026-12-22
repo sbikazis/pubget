@@ -221,6 +221,73 @@ function chatHandlers(db) {
   });
 }
 
+test("retrying the same messageId returns the original message without duplicate writes", async () => {
+  const db = createFakeDb(seedChat());
+  const chat = chatHandlers(db);
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      messageId: "stable-client-message-id",
+      type: "text",
+      text: "deliver exactly once",
+    },
+  };
+  const first = await chat.sendMessage(request);
+  const second = await chat.sendMessage({
+    ...request,
+    data: { ...request.data, text: "retry with changed local payload" },
+  });
+
+  assert.equal(first.messageId, second.messageId);
+  assert.equal(db.store.get("groups/g1/messages/stable-client-message-id").text,
+    "deliver exactly once");
+  assert.equal(
+    [...db.store.keys()].filter((key) => key === "groups/g1/messages/stable-client-message-id").length,
+    1,
+  );
+});
+
+test("read and delivery batches deduplicate repeated message ids", async () => {
+  const db = createFakeDb(seedChat());
+  const chat = chatHandlers(db);
+  await chat.markMessagesDelivered({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", messageIds: ["m-text", "m-text", " m-text "] },
+  });
+  await chat.markMessagesRead({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", messageIds: ["m-text", "m-text"] },
+  });
+  const message = db.store.get("groups/g1/messages/m-text");
+  assert.deepEqual(message.deliveredBy, { alice: true });
+  assert.deepEqual(message.readBy, { alice: true });
+  assert.equal(message.deliveredCount, 1);
+  assert.equal(message.readCount, 1);
+});
+
+test("group chat rejects send and receipt writes after deletion starts", async () => {
+  const seed = seedChat();
+  seed["groups/g1"].deletionPending = true;
+  const db = createFakeDb(seed);
+  const chat = chatHandlers(db);
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageId: "during-delete", type: "text", text: "late" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    chat.markMessagesRead({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageIds: ["m-text"] },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  assert.equal(db.store.has("groups/g1/messages/during-delete"), false);
+});
+
 test("roleplay chat messages retain both character and original account identity", async () => {
   const db = createFakeDb(seedChat());
   const result = await chatHandlers(db).sendMessage({
