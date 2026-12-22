@@ -51,6 +51,20 @@ function groups() {
         animeIds: id === "outsider" ? ["anime-other"] : ["anime-1"],
       }),
       animeFamily: async (id) => ({ rootId: id, entryIds: [] }),
+      searchRoleplayCharacters: async ({ query, page }) => ({
+        items: query
+          ? [{ id: query === "hero" ? "hero" : "rival", name: query === "hero" ? "The Hero" : "The Rival", imageUrl: "", animeIds: ["anime-1"] }]
+          : [{ id: "hero", name: "The Hero", imageUrl: "", animeIds: ["anime-1"] }],
+        page,
+        hasNextPage: false,
+        seasons: [],
+      }),
+      familyCharacters: async (animeId, { page }) => ({
+        items: [{ id: "hero", name: "The Hero", imageUrl: "", animeIds: [animeId] }],
+        page,
+        hasNextPage: false,
+        seasons: [],
+      }),
     },
   });
 }
