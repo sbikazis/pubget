@@ -468,6 +468,32 @@ describe("shared R2 media route lifecycle", () => {
     expect(bucket.deletes).toEqual([editKey]);
   });
 
+  it("does not resolve a private Reel for a non-owner even when its media is approved", async () => {
+    const editKey = "edits-processed/test-user/edit-private.mp4";
+    bucket.objects.set(editKey, { bytes: MP4, contentType: "video/mp4" });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.includes("/documents/edits/edit-private")) {
+        return new Response(JSON.stringify({ fields: {
+          creatorId: { stringValue: "someone-else" },
+          mediaBackend: { stringValue: "r2" },
+          status: { stringValue: "published" },
+          moderationStatus: { stringValue: "approved" },
+          visibility: { stringValue: "private" },
+          processedStoragePath: { stringValue: editKey },
+        } }), { status: 200 });
+      }
+      throw new Error(`Unexpected private Edit resolve request: ${url}`);
+    });
+    const resolved = await worker.fetch(request(
+      `/edits/resolve?key=${encodeURIComponent(editKey)}`, {}, token,
+    ), env);
+    expect(resolved.status).toBe(403);
+  });
+
   it("resolves only approved published R2 Edits and serves byte ranges", async () => {
     const editKey = "edits-processed/test-user/edit-3.mp4";
     const editBytes = MP4;
