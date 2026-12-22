@@ -172,6 +172,7 @@ describe("group disband cleanup recovery", () => {
         constructor(public code: string, message: string) { super(message); }
       },
       bucket: fake.bucket as any,
+      legacyStorage: fake.legacyStorage,
     });
     expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
@@ -196,6 +197,7 @@ describe("group disband cleanup recovery", () => {
         constructor(public code: string, message: string) { super(message); }
       },
       bucket: fake.bucket as any,
+      legacyStorage: fake.legacyStorage,
     });
     expect(first).toMatchObject({ scanned: 1, resumed: 0, failed: 1 });
 
@@ -206,6 +208,7 @@ describe("group disband cleanup recovery", () => {
         constructor(public code: string, message: string) { super(message); }
       },
       bucket: fake.bucket as any,
+      legacyStorage: fake.legacyStorage,
     });
     expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
