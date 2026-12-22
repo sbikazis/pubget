@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGroupDisband } from "./groupDisband";
+import { createGroupDisband, runGroupDisbandRecoveryBatch } from "./groupDisband";
 
 function harness() {
   const groupData: Record<string, unknown> = {
@@ -40,6 +40,17 @@ function harness() {
   };
   const db: any = {
     collection: (name: string) => ({
+      where: (field: string, operator: string, value: unknown) => ({
+        limit: (count: number) => ({
+          get: async () => {
+            const docs = Array.from(jobs.entries())
+              .filter(([, data]) => field === "stage" && operator === "!=" && data.stage !== value)
+              .slice(0, count)
+              .map(([id, data]) => ({ id, data: () => data }));
+            return { docs, size: docs.length };
+          },
+        }),
+      }),
       doc: (id: string) => {
         if (name === "groups" && id === "group-1") return groupRef;
         if (name === "groupDisbandJobs" && id === "group-1") return jobRef;
@@ -122,6 +133,40 @@ function harness() {
 }
 
 describe("group disband cleanup recovery", () => {
+  it("scheduled recovery resumes a durable cleanup after the founder leaves", async () => {
+    const fake = harness();
+    fake.jobs.set("group-1", {
+      groupId: "group-1",
+      founderId: "founder-1",
+      mode: "disband",
+      groupData: { founderId: "founder-1", name: "Anime Club" },
+      memberIds: ["founder-1", "member-2"],
+      stage: "notifications_written",
+      attempts: 0,
+    });
+
+    const first = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(first).toMatchObject({ scanned: 1, resumed: 0, failed: 1 });
+
+    const second = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+
   it("does not overwrite a notification when the batch commits but its stage checkpoint is lost", async () => {
     const fake = harness();
     const request = {
