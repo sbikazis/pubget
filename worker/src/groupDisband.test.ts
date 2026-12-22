@@ -14,14 +14,21 @@ function harness() {
   let recursiveDeleteCalls = 0;
   let failRecursiveDelete = true;
   let failNotificationCheckpoint = false;
+  let failMemberSnapshot = false;
 
   const groupRef: any = {
     path: "groups/group-1",
     get: async () => ({ exists: !!Object.keys(groupData).length, data: () => groupData }),
     collection: (name: string) => ({
-      get: async () => name === "members"
-        ? { docs: [{ id: "founder-1" }, { id: "member-2" }] }
-        : { docs: [] },
+      get: async () => {
+        if (name === "members" && failMemberSnapshot) {
+          failMemberSnapshot = false;
+          throw new Error("simulated member snapshot failure");
+        }
+        return name === "members"
+          ? { docs: [{ id: "founder-1" }, { id: "member-2" }] }
+          : { docs: [] };
+      },
     }),
   };
   const jobRef: any = {
@@ -70,6 +77,9 @@ function harness() {
           ? { exists: !!Object.keys(groupData).length, data: () => ({ ...groupData }) }
           : { exists: jobs.has("group-1"), data: () => jobs.get("group-1") },
         update: (_ref: any, value: Record<string, unknown>) => Object.assign(groupData, value),
+        create: (ref: any, value: Record<string, unknown>) => {
+          if (ref === jobRef) jobs.set("group-1", value);
+        },
       }),
     batch: () => {
       const writes: Array<() => Promise<void>> = [];
@@ -120,6 +130,7 @@ function harness() {
     notifications,
     r2Deletes,
     failNotificationCheckpoint() { failNotificationCheckpoint = true; },
+    failMemberSnapshot() { failMemberSnapshot = true; },
     get recursiveDeleteCalls() { return recursiveDeleteCalls; },
     service: createGroupDisband({
       db,
@@ -165,6 +176,46 @@ describe("group disband cleanup recovery", () => {
     });
     expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+
+  it("persists a recovery job atomically before member snapshot can fail", async () => {
+    const fake = harness();
+    const request = {
+      auth: { uid: "founder-1" },
+      data: { groupId: "group-1", mode: "disband" },
+    };
+    fake.failMemberSnapshot();
+
+    await expect(fake.service.disbandGroup(request)).rejects.toThrow(
+      "Group cleanup did not complete. Please retry.",
+    );
+    expect(fake.jobs.get("group-1")?.stage).toBe("marked");
+    expect(fake.jobs.get("group-1")?.founderId).toBe("founder-1");
+
+    // The minute scheduler can discover and resume the group even though the
+    // original member snapshot failed after deletionPending was committed.
+    const first = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(first).toMatchObject({ scanned: 1, resumed: 0, failed: 1 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("notifications_written");
+
+    const second = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+    expect(fake.notifications).toHaveLength(1);
   });
 
   it("does not overwrite a notification when the batch commits but its stage checkpoint is lost", async () => {
