@@ -831,6 +831,10 @@ exports.getEventAnalytics = onCall(
   { region: "us-central1" },
   eventsDomain.getEventAnalytics,
 );
+exports.getGroupEvents = onCall(
+  { region: "us-central1" },
+  eventsDomain.getGroupEvents,
+);
 exports.addEventComment = onCall(
   { region: "us-central1" },
   eventsDomain.addEventComment,
