@@ -43,10 +43,15 @@ function harness() {
       where: (field: string, operator: string, value: unknown) => ({
         limit: (count: number) => ({
           get: async () => {
-            const docs = Array.from(jobs.entries())
-              .filter(([, data]) => field === "stage" && operator === "!=" && data.stage !== value)
-              .slice(0, count)
-              .map(([id, data]) => ({ id, data: () => data }));
+            const docs = name === "groupDisbandJobs"
+              ? Array.from(jobs.entries())
+                .filter(([, data]) => field === "stage" && operator === "!=" && data.stage !== value)
+                .slice(0, count)
+                .map(([id, data]) => ({ id, data: () => data }))
+              : name === "groups" && field === "deletionPending" && operator === "==" &&
+                groupData.deletionPending === value
+                ? [{ id: "group-1", data: () => ({ ...groupData }) }]
+                : [];
             return { docs, size: docs.length };
           },
         }),
@@ -133,6 +138,38 @@ function harness() {
 }
 
 describe("group disband cleanup recovery", () => {
+  it("scheduled recovery discovers a deletion marker created before its job snapshot", async () => {
+    const fake = harness();
+    fake.jobs.clear();
+    // Simulate a process crash immediately after the group was blocked but
+    // before groupDisbandJobs/{groupId} could be persisted.
+    fake.db.collection("groups").doc("group-1");
+    const groupData = fake.db;
+    void groupData;
+
+    const first = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(first).toMatchObject({ scanned: 1, resumed: 0, failed: 1 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("notifications_written");
+
+    const second = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+    });
+    expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+
   it("scheduled recovery resumes a durable cleanup after the founder leaves", async () => {
     const fake = harness();
     fake.jobs.set("group-1", {
