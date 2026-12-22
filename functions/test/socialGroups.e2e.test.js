@@ -345,6 +345,22 @@ test("anime roleplay rejects characters outside the linked anime family", async 
   );
 });
 
+test("anime roleplay catalog cannot be switched to another anime by the client", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "animeRoleplay");
+  await domain.joinGroup({
+    ...auth("bob"),
+    data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
+  });
+  await assert.rejects(
+    domain.browseRoleplayCharacters({
+      ...auth("bob"),
+      data: { groupId, animeId: "anime-other", query: "hero" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+});
+
 test("concurrent roleplay reservations have one owner and one winner", async () => {
   const domain = groups();
   const groupId = await createGroup("alice", "openRoleplay");
