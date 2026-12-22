@@ -269,15 +269,15 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         height: 72,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
+        labelTextStyle: MaterialStateProperty.resolveWith((states) {
+          final selected = states.contains(MaterialState.selected);
           return typography.labelMedium?.copyWith(
             color: selected ? colors.primary : colors.mutedText,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           );
         }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
+        iconTheme: MaterialStateProperty.resolveWith((states) {
+          final selected = states.contains(MaterialState.selected);
           return IconThemeData(
             color: selected ? colors.primary : colors.mutedText,
             size: 24,
