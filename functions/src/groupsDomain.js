@@ -222,6 +222,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       transaction.get(memberPath(db, groupId, uid)),
     ]);
     if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+    if ((group.data() || {}).deletionPending === true) {
+      throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+    }
     if (!member.exists) {
       throw new HttpsError("permission-denied", "You are not a group member.");
     }
@@ -454,6 +457,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("bans").doc(uid)),
       ]);
       const data = group.data() || {};
+      if (data.deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (ban.exists) throw new HttpsError("permission-denied", "You are banned from this group.");
       if (member.exists) return;
       if (data.joinPolicy === "approval") {
@@ -612,6 +618,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("requests").doc(uid)),
       ]);
       if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+      if ((group.data() || {}).deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (ban.exists) throw new HttpsError("permission-denied", "You are banned from this group.");
       if (member.exists) return;
       if (group.data().joinPolicy !== "approval") {
