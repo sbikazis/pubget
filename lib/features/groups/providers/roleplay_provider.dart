@@ -121,20 +121,26 @@ final class RoleplayProvider extends ChangeNotifier {
           : const GroupCharacterRequest.open();
       final result = await _catalog.browseCharacters(request, page: page);
       if (result case FailureResult<GroupCharacterPage> failure) {
-        // A partial roster that already has something in it is a usable
-        // answer; an empty one is the failure itself.
-        return collected.isEmpty
-            ? FailureResult<List<RoleplayCharacter>>(failure.failure)
-            : Success<List<RoleplayCharacter>>(
-                collected.values.toList(growable: false),
-              );
+        // Never publish a partial roster as complete. Doing so can hide
+        // available characters and make a failed page look like a valid end.
+        return FailureResult<List<RoleplayCharacter>>(failure.failure);
       }
       final pageData = result.valueOrNull!;
+      if (pageData.page != page || (pageData.hasNextPage && pageData.items.isEmpty)) {
+        return const FailureResult<List<RoleplayCharacter>>(
+          UnknownError('The character catalog returned an incomplete page. Please retry.'),
+        );
+      }
       for (final character in pageData.items) {
         if (reserved.contains(character.key)) continue;
         collected.putIfAbsent(character.key, () => character);
       }
-      hasNextPage = pageData.hasNextPage && pageData.items.isNotEmpty;
+      hasNextPage = pageData.hasNextPage;
+    }
+    if (hasNextPage) {
+      return const FailureResult<List<RoleplayCharacter>>(
+        UnknownError('The character catalog is larger than the supported page limit. Please narrow your search.'),
+      );
     }
     return Success<List<RoleplayCharacter>>(collected.values.toList(growable: false));
   }
