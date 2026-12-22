@@ -202,12 +202,16 @@ describe("group disband linked records", () => {
       ref: { path: "users/alice/notifications/group-message" },
       data: () => ({ type: "group_message", targetId: "group-1" }),
     };
+    const unrelatedTargetIdNotification = {
+      ref: { path: "users/alice/notifications/friend-request" },
+      data: () => ({ type: "friend_request", targetId: "group-1" }),
+    };
     const db: any = {
       collectionGroup: () => ({
         where: (field: string) => ({
           get: async () => ({
             docs: field === "targetId"
-              ? [targetIdNotification, disbandNotification]
+              ? [targetIdNotification, unrelatedTargetIdNotification, disbandNotification]
               : [staleNotification, disbandNotification],
           }),
         }),
@@ -252,6 +256,27 @@ describe("group disband linked records", () => {
 });
 
 describe("group disband cleanup recovery", () => {
+  it("fails closed instead of deleting the group when R2 cleanup is unavailable", async () => {
+    const fake = harness();
+    const service = createGroupDisband({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      legacyStorage: fake.legacyStorage,
+    });
+
+    await expect(service.disbandGroup({
+      auth: { uid: "founder-1" },
+      data: { groupId: "group-1", mode: "disband" },
+    })).rejects.toThrow("Group cleanup did not complete. Please retry.");
+
+    expect(fake.jobs.get("group-1")?.stage).toBe("snapshotted");
+    expect(fake.recursiveDeleteCalls).toBe(0);
+    expect(fake.notifications).toHaveLength(0);
+  });
+
   it("scheduled recovery discovers a deletion marker created before its job snapshot", async () => {
     const fake = harness();
     fake.jobs.clear();
