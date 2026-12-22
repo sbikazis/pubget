@@ -1595,6 +1595,15 @@ export default {
         httpMetadata: { contentType, cacheControl: "private, max-age=0, no-store" },
         customMetadata: { uploadedBy: uid, mediaKind: kind, ...(scoped ? { scopeType, scopeId } : {}) },
       });
+      // A group can enter deletion while a presigned upload is streaming.
+      // Re-check after the write and remove the object if access was revoked;
+      // otherwise the deletion sweep could have already passed this key.
+      if (scoped && !await authorizeConversation(
+        request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid,
+      )) {
+        await env.MEDIA_BUCKET.delete(key);
+        return json({ error: "Conversation access changed during upload." }, 409);
+      }
       return json({ key }, 201);
     }
 
@@ -1635,6 +1644,12 @@ export default {
         httpMetadata: { contentType, cacheControl: "private, max-age=0, no-store" },
         customMetadata: { uploadedBy: uid, mediaKind: kind, ...(scopeType ? { scopeType, scopeId } : {}) },
       });
+      if (scopeType && !await authorizeConversation(
+        request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid,
+      )) {
+        await env.MEDIA_BUCKET.delete(key);
+        return json({ error: "Conversation access changed during upload." }, 409);
+      }
       return json({ key }, 201);
     }
 
