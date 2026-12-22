@@ -567,8 +567,15 @@ test("events are readable by group members and never client-writable", async () 
 test("global and multi-group events honor scope-aware visibility", async () => {
   await assertSucceeds(db("mallory").doc("events/e-global").get());
   await assertSucceeds(db("charlie").doc("events/e-global").get());
+  // Membership in either target group grants visibility without requiring
+  // event participation. Access is revoked immediately when membership ends.
   await assertSucceeds(db("bob").doc("events/e-multi").get());
   await assertSucceeds(db("charlie").doc("events/e-multi").get());
+  await assertFails(db("mallory").doc("events/e-multi").get());
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("groups/g2/members/charlie").delete();
+  });
+  await assertFails(db("charlie").doc("events/e-multi").get());
   await assertFails(db("mallory").doc("events/e-global/responses/bob").get());
   await assertSucceeds(db("bob").doc("events/e-global/responses/bob").get());
   await assertSucceeds(db("charlie").doc("events/e-ended/responses/bob").get());
