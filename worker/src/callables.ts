@@ -828,9 +828,8 @@ export async function runGameSchedulers(env: CallableEnv) {
     postFromActivity: chatCards.postFromActivity,
   });
 
-  const expired = await domains.games.processExpiredGames();
-  // Group deletion is a durable staged job. Retry unfinished jobs from the
-  // minute-level scheduler so a founder does not need to reopen the app.
+  // Group deletion recovery runs before unrelated game maintenance. A
+  // game scheduler outage must not strand a group behind deletionPending.
   let groupDisbandRecovery: {
     scanned: number;
     resumed: number;
@@ -850,6 +849,7 @@ export async function runGameSchedulers(env: CallableEnv) {
     console.error("Group disband recovery batch failed", error);
     groupDisbandRecovery = { scanned: 0, resumed: 0, failed: 0, unavailable: true };
   }
+  const expired = await domains.games.processExpiredGames();
   // §13.8: a vanished client must not freeze the table. Mark stale players
   // disconnected/inactive and re-check the winner before advancing phases.
   const disconnect = createMafiaDisconnectHandler({
