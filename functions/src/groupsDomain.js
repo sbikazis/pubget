@@ -1449,9 +1449,19 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
   // The characters already taken in a group, so a picker can lock them without
   // revealing who holds them.
   async function reservedCharacterKeys(request) {
-    const uid = authUid(request, HttpsError);
+    authUid(request, HttpsError);
     const groupId = requireGroupId(request);
-    await requireRoleplayGroupMember(groupId, uid);
+    const group = await groupPath(db, groupId).get();
+    if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+    const data = group.data() || {};
+    if (data.deletionPending === true) {
+      throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+    }
+    if (!ROLEPLAY_GROUP_TYPES.has(data.type)) {
+      throw new HttpsError("failed-precondition", "This is not a roleplay group.");
+    }
+    // The join picker needs to know which catalog IDs are unavailable before
+    // the caller becomes a member. Return IDs only, never owner UIDs or profiles.
     const snapshot = await groupPath(db, groupId).collection("characters").get();
     return { reservedKeys: snapshot.docs.map((doc) => doc.id) };
   }
