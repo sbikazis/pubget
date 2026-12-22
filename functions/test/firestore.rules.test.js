@@ -1158,6 +1158,13 @@ test("a server deletion marker closes all client group access during cleanup", a
   });
   await assertFails(db("bob").doc("groups/g1").get());
   await assertFails(db("bob").doc("groups/g1/members/bob").get());
+  // Direct client writes must not bypass the server-side deletion marker.
+  await assertFails(db("charlie").doc("groups/g1/members/charlie").set(
+    joinRequest("charlie"),
+  ));
+  await assertFails(db("charlie").doc("groups/g1/requests/charlie").set(
+    joinRequest("charlie"),
+  ));
   await assertFails(db("bob").doc("groups/g1/messages/bob-message").update({
     text: "a late write",
   }));
