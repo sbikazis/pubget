@@ -47,7 +47,7 @@ async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
   } while (cursor);
 }
 
-async function cleanupLinkedRecords(db: any, groupId: string, FieldValue: any) {
+export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue: any) {
   // Single-group events belong to the deleted group and their full event tree
   // (participants, responses, comments, reactions and reports) is removed.
   const singleGroupEvents = await db.collection("events")
