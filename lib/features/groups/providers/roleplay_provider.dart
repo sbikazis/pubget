@@ -41,6 +41,7 @@ final class RoleplayProvider extends ChangeNotifier {
   String get query => _query;
 
   Future<void> load(String groupId) async {
+    _searchDebounce?.cancel();
     _groupId = groupId;
     _query = '';
     await _refresh(showLoading: true);
