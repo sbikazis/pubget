@@ -483,7 +483,7 @@ test("getHomeSections returns every spec section with only real data", async () 
   assert.equal(out.animeOfTheWeek.items[0].reason, "this_week");
   assert.deepEqual(out.popularCharacters.items.map((i) => i.id), ["hero"]);
   assert.deepEqual(out.risingCreators.items.map((i) => i.id), ["u1"]);
-  assert.deepEqual(out.friendsActivity.items, []);
+  assert.deepEqual(out.friendsActivity.items.map((item) => item.id), ["u2:fanWork:work-1"]);
   assert.ok(out.freshestContent.items.length > 0);
   assert.equal(
     out.freshestContent.items.some((item) => item.id === "fanWork:work-private"),
