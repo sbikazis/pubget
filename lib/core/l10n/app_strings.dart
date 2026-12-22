@@ -2297,11 +2297,6 @@ String get feedTrending => pick('Trending', 'رائج');
   );
   String get requestsCouldNotLoad =>
       pick('Requests could not load.', 'تعذّر تحميل الطلبات.');
-  String get noFriendRequests =>
-      pick('No friend requests', 'لا طلبات صداقة');
-  String get noFriendRequestsMessage =>
-      pick('New requests will appear here.', 'ستظهر الطلبات الجديدة هنا.');
-  String get rejectRequest => pick('Reject request', 'رفض الطلب');
 }
 
 /// Stable English labels used by older event-widget tests and integrations.
