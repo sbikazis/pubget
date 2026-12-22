@@ -15,14 +15,12 @@ final class RoleplayProvider extends ChangeNotifier {
   RoleplayProvider({
     required RoleplayRepository repository,
     required GroupCatalogRepository catalogRepository,
-    this.pageSize = 25,
     this.maxPages = 20,
   }) : _repository = repository,
        _catalog = catalogRepository;
 
   final RoleplayRepository _repository;
   final GroupCatalogRepository _catalog;
-  final int pageSize;
   final int maxPages;
 
   List<RoleplayCharacter> _characters = const <RoleplayCharacter>[];
@@ -55,7 +53,7 @@ final class RoleplayProvider extends ChangeNotifier {
     _query = normalized;
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-      _refresh(showLoading: false);
+      unawaited(_refresh(showLoading: false));
     });
   }
 
