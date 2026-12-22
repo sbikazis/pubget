@@ -1455,7 +1455,8 @@ class _FriendAction extends StatelessWidget {
     }
     if (relation?.status == FriendshipStatus.pending) {
       final outgoing =
-          relation.requestedBy == context.read<AuthProvider>().currentUser?.id;
+          relation?.requestedBy ==
+          context.read<AuthProvider>().currentUser?.id;
       return PubgetSecondaryButton(
         onPressed: outgoing
             ? () => social.respondToFriendRequest(

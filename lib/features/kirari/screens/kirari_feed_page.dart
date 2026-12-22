@@ -900,7 +900,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                         label: Text(copy.pinnedComment),
                                       ),
                                     if (item['creatorComment'] == true)
-                                      const Chip(
+                                      Chip(
                                         visualDensity: VisualDensity.compact,
                                         label: Text(copy.creatorBadge),
                                       ),
