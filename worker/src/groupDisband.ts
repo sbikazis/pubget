@@ -91,6 +91,15 @@ export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue:
   for (const game of games.docs) {
     await db.recursiveDelete(game.ref.path);
   }
+
+  // Remove stale invite/request/moderation notifications that still point at
+  // the deleted group. The disband notification is written in the next stage.
+  const notifications = await db.collectionGroup("notifications")
+    .where("groupId", "==", groupId).get();
+  for (const notification of notifications.docs) {
+    if ((notification.data() || {}).type === "group_disbanded") continue;
+    await db.recursiveDelete(notification.ref.path);
+  }
 }
 
 export function createGroupDisband({
