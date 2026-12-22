@@ -312,5 +312,5 @@ export async function runGroupDisbandRecoveryBatch({
       });
     }
   }
-  return { scanned: pending.size, resumed, failed };
+  return { scanned: pending.docs.length, resumed, failed };
 }
