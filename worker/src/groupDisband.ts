@@ -269,3 +269,48 @@ export function createGroupDisband({
 
   return { disbandGroup };
 }
+
+export async function runGroupDisbandRecoveryBatch({
+  db,
+  FieldValue,
+  HttpsError,
+  bucket,
+  batchSize = 10,
+}: {
+  db: any;
+  FieldValue: any;
+  HttpsError: HttpsErrorLike;
+  bucket?: R2Bucket;
+  batchSize?: number;
+}) {
+  const pending = await db.collection(CLEANUP_COLLECTION)
+    .where("stage", "!=", "complete")
+    .limit(Math.max(1, Math.min(25, batchSize)))
+    .get();
+  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket });
+  let resumed = 0;
+  let failed = 0;
+  for (const job of pending.docs) {
+    const data = job.data() || {};
+    if (!validId(job.id) || !validId(data.founderId) ||
+        (data.mode !== "disband" && data.mode !== "rollback")) {
+      failed += 1;
+      console.error("group_disband recovery_invalid_job", { jobId: job.id });
+      continue;
+    }
+    try {
+      await service.disbandGroup({
+        auth: { uid: data.founderId },
+        data: { groupId: job.id, mode: data.mode },
+      });
+      resumed += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("group_disband recovery_attempt_failed", {
+        groupId: job.id,
+        error,
+      });
+    }
+  }
+  return { scanned: pending.size, resumed, failed };
+}
