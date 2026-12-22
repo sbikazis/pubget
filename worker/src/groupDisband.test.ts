@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGroupDisband, runGroupDisbandRecoveryBatch } from "./groupDisband";
+import { cleanupLinkedRecords, createGroupDisband, runGroupDisbandRecoveryBatch } from "./groupDisband";
 
 function harness() {
   const groupData: Record<string, unknown> = {
@@ -149,6 +149,66 @@ function harness() {
     }),
   };
 }
+
+describe("group disband linked records", () => {
+  it("removes single-group events and games while retaining multi-group events for remaining groups", async () => {
+    const deleted: string[] = [];
+    const updates: Array<{ path: string; data: Record<string, unknown> }> = [];
+    const single = {
+      id: "single",
+      ref: {
+        path: "events/single",
+      },
+    };
+    const multi = {
+      id: "multi",
+      ref: {
+        path: "events/multi",
+        update: async (data: Record<string, unknown>) => {
+          updates.push({ path: "events/multi", data });
+        },
+      },
+      data: () => ({ groupIds: ["group-1", "group-2"] }),
+    };
+    const finalTarget = {
+      id: "final",
+      ref: { path: "events/final" },
+      data: () => ({ groupIds: ["group-1"] }),
+    };
+    const game = { id: "game", ref: { path: "games/game" } };
+    const db: any = {
+      collection: (name: string) => ({
+        where: (field: string, operator: string, value: unknown) => ({
+          get: async () => ({
+            docs: name === "events" && field === "groupId" && operator === "==" && value === "group-1"
+              ? [single]
+              : name === "events" && field === "groupIds" && operator === "array-contains" && value === "group-1"
+                ? [multi, finalTarget]
+                : name === "games" && field === "groupId" && operator === "==" && value === "group-1"
+                  ? [game]
+                  : [],
+          }),
+        }),
+      }),
+      recursiveDelete: async (path: string) => { deleted.push(path); },
+    };
+
+    await cleanupLinkedRecords(db, "group-1", {
+      serverTimestamp: () => "server-time",
+    });
+
+    expect(deleted).toEqual(["events/single", "events/final", "games/game"]);
+    expect(updates).toEqual([{
+      path: "events/multi",
+      data: {
+        scope: "group",
+        groupId: "group-2",
+        groupIds: [],
+        updatedAt: "server-time",
+      },
+    }]);
+  });
+});
 
 describe("group disband cleanup recovery", () => {
   it("scheduled recovery discovers a deletion marker created before its job snapshot", async () => {
