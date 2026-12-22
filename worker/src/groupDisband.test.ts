@@ -136,6 +136,7 @@ function harness() {
     legacyDeletes,
     legacyStorage,
     failNotificationCheckpoint() { failNotificationCheckpoint = true; },
+    allowRecursiveDelete() { failRecursiveDelete = false; },
     get recursiveDeleteCalls() { return recursiveDeleteCalls; },
     service: createGroupDisband({
       db,
@@ -233,6 +234,7 @@ describe("group disband cleanup recovery", () => {
     expect(fake.notifications).toHaveLength(1);
 
     fake.notifications[0].isRead = true;
+    fake.allowRecursiveDelete();
     const resumed = await fake.service.disbandGroup(request);
     expect(resumed).toMatchObject({ ok: true, resumed: true });
     expect(fake.notifications).toHaveLength(1);
