@@ -129,7 +129,7 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
                   itemBuilder: (context, index) {
                     final character = provider.characters[index];
                     return PubgetCard(
-                      key: Key('group-roleplay-character-\${character.key}'),
+                      key: Key('group-roleplay-character-${character.key}'),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: <Widget>[
@@ -143,7 +143,7 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
                           Text(character.name),
                           const SizedBox(height: AppSpacing.md),
                           PubgetPrimaryButton(
-                            key: Key('group-roleplay-reserve-\${character.key}'),
+                            key: Key('group-roleplay-reserve-${character.key}'),
                             onPressed: provider.isMutating
                                 ? null
                                 : () => provider.reserve(
@@ -151,7 +151,7 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
                                       character,
                                     ),
                             semanticLabel:
-                                '\${copy.reserveCharacter} \${character.name}',
+                                '${copy.reserveCharacter} ${character.name}',
                             child: Text(copy.reserveCharacter),
                           ),
                         ],
