@@ -172,7 +172,7 @@ final class RoleplayProvider extends ChangeNotifier {
     );
     _groupId = groupId;
     await _refresh(showLoading: false);
-    if (result.isFailure) {
+    if (!result.isSuccess) {
       final failure = result.failureOrNull!;
       _failure = failure;
       _state = failure is NetworkError
@@ -203,7 +203,7 @@ final class RoleplayProvider extends ChangeNotifier {
       characterKey: characterKey,
     );
     await _refresh(showLoading: false);
-    if (result.isFailure) {
+    if (!result.isSuccess) {
       final failure = result.failureOrNull!;
       _failure = failure;
       _state = failure is NetworkError
