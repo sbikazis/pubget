@@ -485,16 +485,22 @@ function createLegacyGroupStorage(env: CallableEnv) {
           items?: Array<{ name?: string }>;
           nextPageToken?: string;
         };
-        for (const item of result.items ?? []) {
-          if (!item.name || !item.name.startsWith(prefix)) continue;
-          const objectUrl =
-            `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(item.name)}`;
-          const deleted = await fetch(objectUrl, {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          if (!deleted.ok && deleted.status !== 404) {
-            throw new Error(`Legacy group media deletion failed (${deleted.status}).`);
+        const names = (result.items ?? [])
+          .map((item) => item.name)
+          .filter((name): name is string => Boolean(name && name.startsWith(prefix)));
+        for (let offset = 0; offset < names.length; offset += 25) {
+          const responses = await Promise.all(names.slice(offset, offset + 25).map((name) =>
+            fetch(
+              `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(name)}`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            ),
+          ));
+          const failure = responses.find((response) => !response.ok && response.status !== 404);
+          if (failure) {
+            throw new Error(`Legacy group media deletion failed (${failure.status}).`);
           }
         }
         pageToken = result.nextPageToken;
