@@ -250,7 +250,7 @@ export function createGroupDisband({
           }
         }
         await saveStage("notifications_written");
-        stageIndex = 2;
+        stageIndex = 3;
       } else if (mode === "rollback" && stageIndex < 3) {
         await saveStage("notifications_written");
         stageIndex = 3;
