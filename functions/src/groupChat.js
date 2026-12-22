@@ -523,7 +523,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
     await db.runTransaction(async (transaction) => {
       await actorContext(transaction, db, groupId, uid, HttpsError);
-      const refs = messageIds.map((id) => messageRef(db, groupId, id));
+      const uniqueMessageIds = [...new Set(messageIds.map((id) => id.trim()))];
+      const refs = uniqueMessageIds.map((id) => messageRef(db, groupId, id));
       const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
       snapshots.forEach((snapshot, index) => {
         if (!snapshot.exists) return;
@@ -556,7 +557,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
     await db.runTransaction(async (transaction) => {
       await actorContext(transaction, db, groupId, uid, HttpsError);
-      const refs = messageIds.map((id) => messageRef(db, groupId, id));
+      const uniqueMessageIds = [...new Set(messageIds.map((id) => id.trim()))];
+      const refs = uniqueMessageIds.map((id) => messageRef(db, groupId, id));
       const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
       snapshots.forEach((snapshot, index) => {
         if (!snapshot.exists) return;
