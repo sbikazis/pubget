@@ -469,7 +469,7 @@ describe("shared R2 media route lifecycle", () => {
   });
 
   it("does not resolve a private Reel for a non-owner even when its media is approved", async () => {
-    const editKey = "edits-processed/test-user/edit-private.mp4";
+    const editKey = "edits-processed/someone-else/edit-private.mp4";
     bucket.objects.set(editKey, { bytes: MP4, contentType: "video/mp4" });
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
