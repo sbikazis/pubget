@@ -141,10 +141,11 @@ function harness() {
     bucket,
     jobs,
     notifications,
-    markDeletionPending() {
+    markDeletionPending(mode = "disband", createdAt?: Date) {
       groupData.deletionPending = true;
       groupData.deletionRequestedBy = "founder-1";
-      groupData.deletionMode = "disband";
+      groupData.deletionMode = mode;
+      if (createdAt) groupData.createdAt = createdAt;
     },
     r2Deletes,
     legacyDeletes,
@@ -314,6 +315,26 @@ describe("group disband cleanup recovery", () => {
     });
     expect(second).toMatchObject({ scanned: 1, resumed: 1, failed: 0 });
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+  });
+
+  it("resumes an old rollback after the deletion marker was already committed", async () => {
+    const fake = harness();
+    fake.markDeletionPending("rollback", new Date(Date.now() - 60 * 60 * 1000));
+    fake.allowRecursiveDelete();
+
+    const result = await runGroupDisbandRecoveryBatch({
+      db: fake.db,
+      FieldValue: fake.FieldValue,
+      HttpsError: class extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      bucket: fake.bucket as any,
+      legacyStorage: fake.legacyStorage,
+    });
+
+    expect(result).toMatchObject({ scanned: 0, resumed: 1, failed: 0 });
+    expect(fake.jobs.get("group-1")?.stage).toBe("complete");
+    expect(fake.recursiveDeleteCalls).toBe(1);
   });
 
   it("scheduled recovery resumes a durable cleanup after the founder leaves", async () => {
