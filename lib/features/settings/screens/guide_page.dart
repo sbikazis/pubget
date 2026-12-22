@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 
@@ -23,6 +24,7 @@ class _GuidePageState extends State<GuidePage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final needle = _query.text.trim().toLowerCase();
     final topics = GuideTopic.all
         .where((topic) {
@@ -35,14 +37,14 @@ class _GuidePageState extends State<GuidePage> {
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Guide'),
+        title: Text(copy.guide),
       ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: <Widget>[
           PubgetSearchField(
             controller: _query,
-            hint: 'Search the guide',
+            hint: copy.guideSearchHint,
             onChanged: (_) => setState(() {}),
             onClear: () {
               _query.clear();
@@ -52,15 +54,15 @@ class _GuidePageState extends State<GuidePage> {
           const SizedBox(height: AppSpacing.lg),
           if (topics.isEmpty)
             PubgetEmptyState(
-              title: 'No matching topics',
-              message: 'Try a different word, like groups or Respect.',
+              title: copy.noMatchingTopics,
+              message: copy.guideSearchHintMessage,
               action: PubgetTextButton(
                 onPressed: () {
                   _query.clear();
                   setState(() {});
                 },
-                semanticLabel: 'Clear guide search',
-                child: const Text('Clear search'),
+                semanticLabel: copy.clearGuideSearch,
+                child: Text(copy.clearSearch),
               ),
             )
           else

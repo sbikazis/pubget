@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../models/chat_models.dart';
@@ -76,6 +77,7 @@ class _VoiceRecorderSheetState extends State<VoiceRecorderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final clip = _clip;
     final tooLarge = clip?.exceedsLimits == true;
     return SafeArea(
@@ -86,24 +88,29 @@ class _VoiceRecorderSheetState extends State<VoiceRecorderSheet> {
           children: <Widget>[
             Text(
               _recording
-                  ? 'Recording $_seconds / $kChatAudioMaxDurationSeconds s'
+                  ? copy.voiceRecordingStatus(
+                      _seconds,
+                      kChatAudioMaxDurationSeconds,
+                    )
                   : clip == null
-                  ? 'Voice message (max $kChatAudioMaxDurationSeconds s, 10 MB)'
-                  : 'Preview ${_clip!.duration.inSeconds}s',
+                  ? copy.voiceMessageLimit(kChatAudioMaxDurationSeconds)
+                  : copy.voicePreviewStatus(_clip!.duration.inSeconds),
               key: const Key('voice-status'),
             ),
             const SizedBox(height: AppSpacing.md),
             PubgetPrimaryButton(
               key: const Key('voice-toggle'),
               onPressed: _toggle,
-              semanticLabel: _recording ? 'Stop recording' : 'Start recording',
-              child: Text(_recording ? 'Stop' : 'Record'),
+              semanticLabel: _recording
+                  ? copy.stopRecording
+                  : copy.startRecording,
+              child: Text(_recording ? copy.stop : copy.record),
             ),
             if (clip != null) ...[
               const SizedBox(height: AppSpacing.sm),
               if (tooLarge)
-                const PubgetEmptyState(
-                  title: 'Voice note is too long or too large',
+                PubgetEmptyState(
+                  title: copy.voiceNoteTooLong,
                   compact: true,
                 )
               else ...[
@@ -112,15 +119,15 @@ class _VoiceRecorderSheetState extends State<VoiceRecorderSheet> {
                   onPressed: widget.onPreview == null
                       ? null
                       : () => widget.onPreview!(clip),
-                  semanticLabel: 'Preview voice message',
-                  child: const Text('Preview'),
+                  semanticLabel: copy.previewVoiceMessage,
+                  child: Text(copy.preview),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 PubgetPrimaryButton(
                   key: const Key('voice-send'),
                   onPressed: () => Navigator.pop(context, clip),
-                  semanticLabel: 'Send voice message',
-                  child: const Text('Send voice message'),
+                  semanticLabel: copy.sendVoiceMessage,
+                  child: Text(copy.sendVoiceMessage),
                 ),
               ],
             ],

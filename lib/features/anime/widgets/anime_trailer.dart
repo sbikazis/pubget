@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/l10n/app_strings.dart';
+
 /// A compact, accessible trailer link for anime detail pages.
 class AnimeTrailerTile extends StatelessWidget {
   const AnimeTrailerTile({required this.trailerUrl, super.key});
@@ -15,20 +17,21 @@ class AnimeTrailerTile extends StatelessWidget {
         !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The trailer link is unavailable.')),
+        SnackBar(content: Text(AppStrings.of(context).trailerLinkUnavailable)),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     return Card(
       child: ListTile(
         leading: const CircleAvatar(
           child: Icon(Icons.play_arrow_rounded),
         ),
-        title: const Text('Watch trailer'),
-        subtitle: const Text('Opens the official trailer outside Pubget'),
+        title: Text(copy.watchTrailer),
+        subtitle: Text(copy.opensOfficialTrailer),
         trailing: const Icon(Icons.open_in_new_rounded),
         onTap: () => _open(context),
       ),

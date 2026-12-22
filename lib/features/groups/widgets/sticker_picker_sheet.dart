@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../data/sticker_catalog.dart';
@@ -65,6 +66,7 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     return SafeArea(
       child: SizedBox(
         height: 420,
@@ -98,8 +100,8 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
               child: _visible.isEmpty
                   ? PubgetEmptyState(
                       title: _category == 'Recent'
-                          ? 'No recent stickers'
-                          : 'No favorite stickers',
+                          ? copy.noRecentStickers
+                          : copy.noFavoriteStickers,
                       compact: true,
                     )
                   : GridView.builder(
@@ -148,9 +150,9 @@ class _StickerPickerSheetState extends State<StickerPickerSheet> {
                       },
                     ),
             ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text('Hold a sticker to favorite it'),
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(copy.holdStickerToFavorite),
             ),
           ],
         ),

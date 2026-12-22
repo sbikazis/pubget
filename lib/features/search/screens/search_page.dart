@@ -39,7 +39,7 @@ class _SearchPageState extends State<SearchPage> {
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Search')),
+        title: Text(AppStrings.of(context).search)),
       body: Column(
         children: <Widget>[
           Padding(
@@ -90,10 +90,10 @@ class _SearchBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!search.isRunnable) {
+      final copy = AppStrings.of(context);
       return PubgetEmptyState(
-        title: 'Search Pubget',
-        message:
-            'Type at least ${SearchQuery.minLength} characters to find groups, people, events, anime, and Fan Works.',
+        title: copy.searchPubget,
+        message: copy.searchPubgetHint(SearchQuery.minLength),
         icon: Icons.search,
       );
     }

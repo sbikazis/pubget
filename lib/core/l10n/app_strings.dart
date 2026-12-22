@@ -2327,12 +2327,24 @@ String get feedTrending => pick('Trending', 'رائج');
       pick('$count players · $status', '$count لاعبين · $status');
   String get holdStickerToFavorite =>
       pick('Hold a sticker to favorite it', 'اضغط مطولاً على ملصق لإضافته للمفضلة');
+  String get noRecentStickers =>
+      pick('No recent stickers', 'لا ملصقات حديثة');
+  String get noFavoriteStickers =>
+      pick('No favorite stickers', 'لا ملصقات مفضلة');
   String get previewVoiceMessage =>
       pick('Preview voice message', 'معاينة الرسالة الصوتية');
   String get sendVoiceMessage =>
       pick('Send voice message', 'إرسال رسالة صوتية');
   String get voiceNoteTooLong =>
       pick('Voice note is too long or too large', 'الرسالة الصوتية طويلة أو كبيرة جداً');
+  String voiceRecordingStatus(int seconds, int max) =>
+      pick('Recording $seconds / $max s', 'جارٍ التسجيل $seconds / $max ث');
+  String voiceMessageLimit(int max) => pick(
+    'Voice message (max $max s, 10 MB)',
+    'رسالة صوتية (بحد أقصى $max ث، 10 ميغابايت)',
+  );
+  String voicePreviewStatus(int seconds) =>
+      pick('Preview ${seconds}s', 'معاينة $seconds ث');
   String get startRecording => pick('Start recording', 'بدء التسجيل');
   String get stopRecording => pick('Stop recording', 'إيقاف التسجيل');
   String get stop => pick('Stop', 'إيقاف');
@@ -2359,6 +2371,12 @@ String get feedTrending => pick('Trending', 'رائج');
       pick('Clear guide search', 'مسح بحث الدليل');
   String get clearSearch => pick('Clear search', 'مسح البحث');
   String get kirariVideos => pick('Kirari videos', 'فيديوهات كيراري');
+  String get kirariVideo => pick('Kirari video', 'فيديو كيراري');
+  String get searchPubget => pick('Search Pubget', 'ابحث في Pubget');
+  String searchPubgetHint(int minLength) => pick(
+    'Type at least $minLength characters to find groups, people, events, anime, and Fan Works.',
+    'اكتب $minLength أحرف على الأقل للعثور على المجموعات والأشخاص والفعاليات والأنمي وأعمال المعجبين.',
+  );
   String get watchTrailer => pick('Watch trailer', 'مشاهدة الإعلان');
   String get trailerLinkUnavailable =>
       pick('The trailer link is unavailable.', 'رابط الإعلان غير متاح.');

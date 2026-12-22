@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_router.dart';
 import '../../../app/app_shell_scope.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -54,6 +55,7 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final list = context.watch<PrivateChatListProvider>();
     final uid = context.watch<AuthProvider>().currentUser?.id ?? '';
     return Scaffold(
@@ -61,7 +63,7 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
         leading: const AppShellMenuButton(),
         title: UnreadBadge(
           count: context.watch<UnreadEngine>().privateChats,
-          child: const Text('Private'),
+          child: Text(copy.private),
         ),
       ),
       body: PubgetLoadingStateView(
@@ -71,18 +73,17 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
           context.read<PrivateChatListProvider>().open(uid);
         },
         empty: PubgetEmptyState(
-          title: 'No private chats yet',
-          message:
-              'Start a conversation from a Friend or Fan profile.',
+          title: copy.privateChatsEmpty,
+          message: copy.privateChatsEmptyMessage,
           icon: Icons.chat_bubble_outline,
           action: PubgetSecondaryButton(
             onPressed: () => AppNavigation.go(context, '/search'),
-            semanticLabel: 'Find people',
-            child: const Text('Find people'),
+            semanticLabel: copy.findPeople,
+            child: Text(copy.findPeople),
           ),
         ),
         error: PubgetErrorState(
-          message: 'Private chats could not load.',
+          message: copy.privateChatsLoadError,
           failure: list.failure,
           onRetry: () {
             if (uid.isEmpty) return;
@@ -104,7 +105,7 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
             if (index >= list.chats.length) {
               return TextButton(
                 onPressed: list.loadMore,
-                child: const Text('Load older chats'),
+                child: Text(copy.loadOlderChats),
               );
             }
             return _ChatTile(chat: list.chats[index], currentUserId: uid);
@@ -142,7 +143,9 @@ class _ChatTile extends StatelessWidget {
         ),
         title: Text(chat.otherDisplayName(currentUserId)),
         subtitle: Text(
-          chat.lastMessageText.isEmpty ? 'No messages yet' : chat.lastMessageText,
+          chat.lastMessageText.isEmpty
+              ? AppStrings.of(context).noMessagesYet
+              : chat.lastMessageText,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
