@@ -233,17 +233,22 @@ final class FirebaseGroupRepository
   @override
   Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) =>
       _guard(() async {
-        final snapshot = await _firestore
-            .collection('groups')
-            .doc(groupId)
-            .collection('characters')
-            .get();
-        return snapshot.docs
+        final data = await _workerClient.post(
+          '/callables/reservedGroupCharacters',
+          <String, dynamic>{'groupId': groupId},
+        );
+        final keys = (data['reservedKeys'] as List<Object?>? ?? const <Object?>[])
+            .whereType<String>()
+            .where((key) => key.isNotEmpty)
+            .toSet();
+        return keys
             .map(
-              (doc) => RoleplayCharacter.fromMap(
-                doc.data(),
-                key: doc.id,
-              ).asReserved(),
+              (key) => RoleplayCharacter(
+                key: key,
+                name: '',
+                avatarUrl: '',
+                reserved: true,
+              ),
             )
             .toList(growable: false);
       });
