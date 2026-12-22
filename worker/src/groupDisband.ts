@@ -92,6 +92,15 @@ export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue:
     await db.recursiveDelete(game.ref.path);
   }
 
+  // Group creation idempotency locks live under users/{uid}, outside the
+  // group tree. Remove locks that point to this group so a later create retry
+  // cannot resolve to a deleted group id.
+  const creationLocks = await db.collectionGroup("groupCreateKeys")
+    .where("groupId", "==", groupId).get();
+  for (const lock of creationLocks.docs) {
+    await db.recursiveDelete(lock.ref.path);
+  }
+
   // Notifications created by notificationBuilder use targetId (not
   // groupId) for their group reference. Legacy notifications may still carry
   // groupId, so sweep both shapes and deduplicate by document path.
