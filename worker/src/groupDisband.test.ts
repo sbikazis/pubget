@@ -230,7 +230,7 @@ describe("group disband cleanup recovery", () => {
     await expect(fake.service.disbandGroup(request)).rejects.toThrow(
       "Group cleanup did not complete. Please retry.",
     );
-    expect(fake.jobs.get("group-1")?.stage).toBe("legacy_storage_deleted");
+    expect(fake.jobs.get("group-1")?.stage).toBe("linked_records_cleaned");
     expect(fake.notifications).toHaveLength(1);
 
     fake.notifications[0].isRead = true;
