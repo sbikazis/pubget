@@ -147,9 +147,9 @@ test("permits group image changes only to the Firestore owner", async (t) => {
 });
 
 test("Storage group authorization shares the Firestore deletion barrier", () => {
-  assert.match(rules, /function groupMediaActive\\(groupId\\)[\\s\\S]*?deletionPending != true/);
-  assert.match(rules, /function isGroupOwner\\(groupId\\)[\\s\\S]*?groupMediaActive\\(groupId\\)/);
-  assert.match(rules, /function isGroupMember\\(groupId\\)[\\s\\S]*?groupMediaActive\\(groupId\\)/);
+  assert.match(rules, /function groupMediaActive\(groupId\)[\s\\S]*?deletionPending != true/);
+  assert.match(rules, /function isGroupOwner\(groupId\)[\s\\S]*?groupMediaActive\(groupId\)/);
+  assert.match(rules, /function isGroupMember\(groupId\)[\s\\S]*?groupMediaActive\(groupId\)/);
 });
 
 test("group media uploads are denied once deletionPending is set", async (t) => {
