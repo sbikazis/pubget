@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
 import '../../../core/errors/result.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -47,13 +48,14 @@ class _ProfileGroupsPageState extends State<ProfileGroupsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final currentUserId = context.read<AuthProvider>().currentUser?.id;
     final isOwner = currentUserId != null && currentUserId == widget.userId;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Groups'),
+        title: Text(copy.groups),
       ),
       body: SafeArea(
         child: FutureBuilder<Result<List<Group>>>(
@@ -64,7 +66,7 @@ class _ProfileGroupsPageState extends State<ProfileGroupsPage> {
             }
             if (snapshot.hasError || snapshot.data is FailureResult) {
               return PubgetErrorState(
-                message: 'Could not load groups.',
+                message: copy.couldNotLoadGroups,
                 onRetry: () => setState(() => _future = _load()),
               );
             }
@@ -72,10 +74,10 @@ class _ProfileGroupsPageState extends State<ProfileGroupsPage> {
             if (groups.isEmpty) {
               return PubgetEmptyState(
                 icon: Icons.groups_outlined,
-                title: isOwner ? 'No groups yet' : 'No groups to show',
+                title: isOwner ? copy.noGroupsYet : copy.noGroupsToShow,
                 message: isOwner
-                    ? 'Join a community or create your own.'
-                    : 'Groups stay private or empty for now.',
+                    ? copy.discoverGroupsHint
+                    : copy.groupsStayPrivateOrEmpty,
               );
             }
             return ListView.separated(
@@ -112,7 +114,7 @@ class _ProfileGroupsPageState extends State<ProfileGroupsPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${group.membersCount} members',
+                                copy.membersCount(group.membersCount),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],

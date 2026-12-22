@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../providers/group_members_provider.dart';
@@ -25,17 +26,18 @@ class _JoinRequestsPageState extends State<JoinRequestsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final provider = context.watch<GroupMembersProvider>();
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Join requests')),
+        title: Text(copy.joinRequests)),
       body: PubgetLoadingStateView(
         state: provider.state,
         onRetry: () => provider.loadRequests(widget.groupId),
-        empty: const PubgetEmptyState(title: 'No pending requests'),
+        empty: PubgetEmptyState(title: copy.noPendingRequests),
         error: PubgetErrorState(
-          message: 'Requests could not load.',
+          message: copy.requestsCouldNotLoad,
           failure: provider.failure,
           onRetry: () => provider.loadRequests(widget.groupId),
         ),
@@ -54,13 +56,13 @@ class _JoinRequestsPageState extends State<JoinRequestsPage> {
                   Expanded(child: Text(request.uid)),
                   PubgetIconButton(
                     icon: Icons.check,
-                    tooltip: 'Accept request',
+                    tooltip: copy.acceptRequest,
                     onPressed: () =>
                         provider.decideRequest(request.uid, accept: true),
                   ),
                   PubgetIconButton(
                     icon: Icons.close,
-                    tooltip: 'Reject request',
+                    tooltip: copy.rejectRequest,
                     onPressed: () =>
                         provider.decideRequest(request.uid, accept: false),
                   ),

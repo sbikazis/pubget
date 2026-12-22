@@ -2297,6 +2297,73 @@ String get feedTrending => pick('Trending', 'رائج');
   );
   String get requestsCouldNotLoad =>
       pick('Requests could not load.', 'تعذّر تحميل الطلبات.');
+
+  // ---- §1.4 group, private-chat, search and guide surfaces ----
+  String get groupInvitation => pick('Group invitation', 'دعوة لمجموعة');
+  String get groupInvitationMessage =>
+      pick('You received a private group invitation.', 'لقد تلقيت دعوة خاصة للانضمام إلى مجموعة.');
+  String get acceptGroupInvitation =>
+      pick('Accept group invitation', 'قبول دعوة المجموعة');
+  String get acceptInvitation => pick('Accept invitation', 'قبول الدعوة');
+  String get noPendingRequests =>
+      pick('No pending requests', 'لا طلبات معلّقة');
+  String get couldNotLoadGroups =>
+      pick('Could not load groups.', 'تعذّر تحميل المجموعات.');
+  String get eventCenterSubtitle => pick(
+    'Games stay isolated from chat state. Create here, play in a private room, and results land back as chat events.',
+    'الألعاب معزولة عن حالة الدردشة. أنشئ هنا، العب في غرفة خاصة، وتعود النتائج كبطاقات في الدردشة.',
+  );
+  String get featured => pick('Featured', 'مميّزة');
+  String get waitingRooms => pick('Waiting rooms', 'غرف الانتظار');
+  String get activeNow => pick('Active now', 'نشطة الآن');
+  String get browse => pick('Browse', 'تصفّح');
+  String get allGroupGames => pick('All group games', 'كل ألعاب المجموعة');
+  String get openAllGroupGames =>
+      pick('Open all group games', 'فتح كل ألعاب المجموعة');
+  String get openGroupEvents => pick('Open group events', 'فتح فعاليات المجموعة');
+  String isolatedRoomPlayers(int min, int max) =>
+      pick('$min–$max players · isolated room', '$min–$max لاعبين · غرفة معزولة');
+  String playersAndStatus(int count, String status) =>
+      pick('$count players · $status', '$count لاعبين · $status');
+  String get holdStickerToFavorite =>
+      pick('Hold a sticker to favorite it', 'اضغط مطولاً على ملصق لإضافته للمفضلة');
+  String get previewVoiceMessage =>
+      pick('Preview voice message', 'معاينة الرسالة الصوتية');
+  String get sendVoiceMessage =>
+      pick('Send voice message', 'إرسال رسالة صوتية');
+  String get voiceNoteTooLong =>
+      pick('Voice note is too long or too large', 'الرسالة الصوتية طويلة أو كبيرة جداً');
+  String get startRecording => pick('Start recording', 'بدء التسجيل');
+  String get stopRecording => pick('Stop recording', 'إيقاف التسجيل');
+  String get stop => pick('Stop', 'إيقاف');
+  String get record => pick('Record', 'تسجيل');
+  String get privateChatsEmpty =>
+      pick('No private chats yet', 'لا محادثات خاصة بعد');
+  String get privateChatsEmptyMessage => pick(
+    'Start a conversation from a Friend or Fan profile.',
+    'ابدأ محادثة من ملف صديق أو معجب.',
+  );
+  String get findPeople => pick('Find people', 'ابحث عن أشخاص');
+  String get privateChatsLoadError =>
+      pick('Private chats could not load.', 'تعذّر تحميل المحادثات الخاصة.');
+  String get loadOlderChats => pick('Load older chats', 'تحميل محادثات أقدم');
+  String get noMessagesYet => pick('No messages yet', 'لا رسائل بعد');
+  String get guideSearchHint => pick('Search the guide', 'ابحث في الدليل');
+  String get noMatchingTopics =>
+      pick('No matching topics', 'لا مواضيع مطابقة');
+  String get guideSearchHintMessage => pick(
+    'Try a different word, like groups or Respect.',
+    'جرّب كلمة أخرى، مثل المجموعات أو الاحترام.',
+  );
+  String get clearGuideSearch =>
+      pick('Clear guide search', 'مسح بحث الدليل');
+  String get clearSearch => pick('Clear search', 'مسح البحث');
+  String get kirariVideos => pick('Kirari videos', 'فيديوهات كيراري');
+  String get watchTrailer => pick('Watch trailer', 'مشاهدة الإعلان');
+  String get trailerLinkUnavailable =>
+      pick('The trailer link is unavailable.', 'رابط الإعلان غير متاح.');
+  String get opensOfficialTrailer =>
+      pick('Opens the official trailer outside Pubget', 'يفتح الإعلان الرسمي خارج Pubget');
 }
 
 /// Stable English labels used by older event-widget tests and integrations.

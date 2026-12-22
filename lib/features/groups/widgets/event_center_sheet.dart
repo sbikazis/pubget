@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_router.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -26,6 +27,7 @@ class EventCenterSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final height = MediaQuery.sizeOf(context).height * 0.86;
     List<PubgetGame> active = const <PubgetGame>[];
     List<PubgetGame> waiting = const <PubgetGame>[];
@@ -56,7 +58,7 @@ class EventCenterSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
             Text(
-              'Event Center',
+              copy.eventCenter,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: AppColors.royalPurpleDark,
@@ -64,13 +66,13 @@ class EventCenterSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Games stay isolated from chat state. Create here, play in a private room, and results land back as chat events.',
+              copy.eventCenterSubtitle,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: AppColors.lightTextMuted,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            _SectionTitle('Featured'),
+            _SectionTitle(copy.featured),
             const SizedBox(height: AppSpacing.sm),
             ...featured.map(
               (spec) => _GameTypeTile(
@@ -86,7 +88,7 @@ class EventCenterSheet extends StatelessWidget {
             ),
             if (waiting.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xl),
-              _SectionTitle('Waiting rooms'),
+              _SectionTitle(copy.waitingRooms),
               const SizedBox(height: AppSpacing.sm),
               ...waiting.map(
                 (game) => _LiveGameTile(

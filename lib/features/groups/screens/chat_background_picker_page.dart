@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../providers/chat_provider.dart';
@@ -17,7 +18,7 @@ class ChatBackgroundPickerPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Chat background'),
+        title: Text(AppStrings.of(context).chatBackground),
       ),
       body: GridView.builder(
         padding: const EdgeInsets.all(AppSpacing.lg),

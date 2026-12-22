@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -20,11 +21,12 @@ class GroupInvitePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = AppStrings.of(context);
     final provider = context.watch<GroupProvider>();
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Group invitation')),
+        title: Text(copy.groupInvitation)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
@@ -34,8 +36,8 @@ class GroupInvitePage extends StatelessWidget {
               children: <Widget>[
                 const Icon(Icons.group_add_outlined, size: 48),
                 const SizedBox(height: AppSpacing.md),
-                const Text(
-                  'You received a private group invitation.',
+                Text(
+                  copy.groupInvitationMessage,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -56,8 +58,8 @@ class GroupInvitePage extends StatelessWidget {
                       );
                     }
                   },
-                  semanticLabel: 'Accept group invitation',
-                  child: const Text('Accept invitation'),
+                  semanticLabel: copy.acceptGroupInvitation,
+                  child: Text(copy.acceptInvitation),
                 ),
               ],
             ),

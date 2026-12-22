@@ -51,7 +51,7 @@ class _FriendRequestsPageState extends State<FriendRequestsPage> {
         child: social.incomingRequests.isEmpty
             ? PubgetEmptyState(
                 title: copy.noFriendRequests,
-                message: copy.noFriendRequestsMessage,
+                message: copy.newRequestsAppearHere,
                 icon: Icons.person_add_disabled_outlined,
               )
             : ListView.separated(
