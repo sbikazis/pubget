@@ -429,6 +429,7 @@ function createHomeSections({ db, HttpsError: Errors, clock }) {
       readCollection("fanWorks", [
         ["status", "==", "published"],
         ["moderationStatus", "==", "approved"],
+        ["visibility", "==", "public"],
       ], POOL),
       readCollection("groups", [["isSearchable", "==", true]], POOL),
       // Home's cross-community discovery surface is global-only. Group and
