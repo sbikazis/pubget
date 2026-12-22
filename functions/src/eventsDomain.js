@@ -1104,7 +1104,7 @@ function createEventsDomain({
     const scopeValid = scope === "global"
       ? !groupId && groupIds.length === 0
       : scope === "multiGroup"
-        ? !groupId && groupIds.length >= 2 && groupIds.length <= 20
+        ? !groupId && groupIds.length >= 2 && groupIds.length <= 10
         : scope === "group" && Boolean(groupId) && groupIds.length === 0;
     if (!type || !validString(input.title, TITLE_MAX)) {
       throw new HttpsError("invalid-argument", "A valid type and title are required.");
@@ -2239,6 +2239,12 @@ function createEventsDomain({
         .map((value) => value.trim())
       : [];
     const requested = [...new Set(rawGroupIds)];
+    if (requested.length > 10) {
+      throw new HttpsError(
+        "invalid-argument",
+        "An Event can target at most ten groups.",
+      );
+    }
     const makeGlobal = request.data && request.data.toGlobal === true;
     if (!makeGlobal && requested.length === 0) {
       throw new HttpsError(
@@ -2303,6 +2309,12 @@ function createEventsDomain({
       const alreadyTargeted = new Set(nextGroupIds);
       const added = requested.filter((id) => !alreadyTargeted.has(id));
       nextGroupIds = [...new Set([...nextGroupIds, ...added])];
+      if (nextScope !== "global" && nextGroupIds.length > 10) {
+        throw new HttpsError(
+          "failed-precondition",
+          "An Event can target at most ten groups.",
+        );
+      }
       if (makeGlobal) {
         if (scope !== "global") {
           nextScope = "global";
