@@ -900,8 +900,15 @@ async function loadScopePermissions(
   for (const id of ids) {
     permissions.push(await loadPermissions(transaction, db, id, uid));
   }
+  const allMembers = permissions.every((item) => item.member);
   return {
-    member: permissions.every((item) => item.member),
+    // A multi-group Event is visible and actionable to a member of ANY
+    // targeted group. The creator's create/publish gate separately requires
+    // allMembers so the event is anchored in every selected community.
+    member: scope === "multiGroup"
+      ? permissions.some((item) => item.member)
+      : allMembers,
+    allMembers,
     manageEvents: permissions.some((item) => item.manageEvents),
     missingGroup: permissions.some((item) => item.missingGroup),
     groups: permissions,
@@ -1131,7 +1138,7 @@ function createEventsDomain({
       if (access.missingGroup) {
         throw new HttpsError("not-found", "Group not found.");
       }
-      if (scope !== "global" && !access.member) {
+      if (scope !== "global" && !access.allMembers) {
         throw new HttpsError(
           "permission-denied",
           "You must belong to every selected group to create this Event.",
