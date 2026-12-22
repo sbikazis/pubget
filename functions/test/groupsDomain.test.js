@@ -130,7 +130,7 @@ test("roleplay reservation rejects incomplete character payloads", async () => {
       auth: { uid: "alice" },
       data: {
         groupId: "g1",
-        characterKey: "hero",
+        characterKey: "",
         character: { name: "" },
       },
     }),
