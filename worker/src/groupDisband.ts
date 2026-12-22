@@ -284,13 +284,15 @@ export function createGroupDisband({
           ? data.farewellMessage.trim()
           : "";
         const body = (farewell || `تم تفكيك مجموعة "${groupName}".`).slice(0, 1000);
-        const batch = db.batch();
         for (const memberId of memberIds) {
           if (memberId === founderId) continue;
-          batch.create(
-            db.collection("users").doc(memberId).collection("notifications")
-              .doc(`group_disbanded_${groupId}`),
-            {
+          // Create each stable notification independently. This also repairs
+          // partial notification sets left by the older bulk-writer path:
+          // existing recipients are preserved while missing ones are added.
+          const notificationRef = db.collection("users").doc(memberId)
+            .collection("notifications").doc(`group_disbanded_${groupId}`);
+          try {
+            await notificationRef.create({
               title: "تم تفكيك المجموعة",
               body,
               type: "group_disbanded",
@@ -299,20 +301,14 @@ export function createGroupDisband({
               commentId: null,
               createdAt: FieldValue.serverTimestamp(),
               isRead: false,
-            },
-          );
-        }
-        try {
-          await batch.commit();
-        } catch (error) {
-          // The batch may have committed while its response was lost. Stable
-          // notification IDs plus create-only writes make replay safe without
-          // resetting a recipient's read state.
-          const code = (error as { code?: unknown })?.code;
-          const message = error instanceof Error ? error.message : String(error);
-          if (code !== 6 && code !== "already-exists" &&
-              !/ALREADY_EXISTS|already exists/i.test(message)) {
-            throw error;
+            });
+          } catch (error) {
+            const code = (error as { code?: unknown })?.code;
+            const message = error instanceof Error ? error.message : String(error);
+            if (code !== 6 && code !== "already-exists" &&
+                !/ALREADY_EXISTS|already exists/i.test(message)) {
+              throw error;
+            }
           }
         }
         await saveStage("notifications_written");
