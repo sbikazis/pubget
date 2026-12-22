@@ -37,7 +37,7 @@ function createdAtMillis(value: unknown): number {
 }
 
 async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
-  if (!bucket) return;
+  if (!bucket) throw new Error("R2 group media cleanup is not configured.");
   let cursor: string | undefined;
   do {
     const page = await bucket.list({ prefix, cursor, limit: 1000 });
@@ -99,9 +99,19 @@ export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue:
     db.collectionGroup("notifications").where("groupId", "==", groupId).get(),
     db.collectionGroup("notifications").where("targetId", "==", groupId).get(),
   ]);
+  const groupTargetTypes = new Set([
+    "group_message",
+    "join_request",
+    "request_accepted",
+  ]);
   const staleNotifications = new Map<string, any>();
-  for (const notification of [...byGroupId.docs, ...byTargetId.docs]) {
+  for (const notification of byGroupId.docs) {
     if ((notification.data() || {}).type === "group_disbanded") continue;
+    staleNotifications.set(notification.ref.path, notification);
+  }
+  for (const notification of byTargetId.docs) {
+    const type = (notification.data() || {}).type;
+    if (!groupTargetTypes.has(type)) continue;
     staleNotifications.set(notification.ref.path, notification);
   }
   for (const notification of staleNotifications.values()) {
