@@ -405,7 +405,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         title: Text(copy.title),
         actions: [
           IconButton(
-            tooltip: 'Saved videos',
+            tooltip: copy.savedVideos,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const KirariSavedPage(),
@@ -503,7 +503,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: const Text('Give Respect'),
+          title: Text(KirariCopy.of(context).giveRespect),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -515,8 +515,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: const Text('Give')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(KirariCopy.of(context).cancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: Text(KirariCopy.of(context).give)),
           ],
         ),
       ),
@@ -640,7 +640,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                     ),
                   ),
                   Text(
-                    reel.viewerSaved ? 'Saved' : copy.save,
+                    reel.viewerSaved ? copy.saved : copy.save,
                     style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 16),
@@ -660,7 +660,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                   Text('${reel.commentsCount}', style: const TextStyle(color: Colors.white)),
                   IconButton(
                     color: Colors.white,
-                    tooltip: 'Respect',
+                    tooltip: KirariCopy.of(context).giveRespect,
                     onPressed: () => _giveRespect(reel.creatorId),
                     icon: const Icon(Icons.volunteer_activism_outlined, size: 26),
                   ),
@@ -765,7 +765,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() { _loading = false; _error = 'Could not load comments.'; });
+      if (mounted) setState(() { _loading = false; _error = KirariCopy.of(context).commentsLoadError; });
     }
   }
 
@@ -785,7 +785,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not load more comments. Please retry.');
+      if (mounted) setState(() => _error = KirariCopy.of(context).commentsLoadMoreError);
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -801,7 +801,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
       if (mounted) setState(() { _replyToId = null; _replyToAuthor = null; });
       await _load();
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not send comment. Please retry.');
+      if (mounted) setState(() => _error = KirariCopy.of(context).commentSendError);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -824,7 +824,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
       if (mounted) setState(() { _replyToId = null; _replyToAuthor = null; });
       await _load();
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not send comment. Please retry.');
+      if (mounted) setState(() => _error = KirariCopy.of(context).commentSendError);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -851,7 +851,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                 child: _loading
                     ? const PubgetPageLoading()
                     : _comments.isEmpty
-                        ? const Center(child: Text('No comments yet.'))
+                        ? Center(child: Text(copy.noCommentsYet))
                         : ListView.builder(
                             itemCount: _comments.length + (_hasMore ? 1 : 0),
                             itemBuilder: (context, index) {
@@ -865,7 +865,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             child: CircularProgressIndicator(strokeWidth: 2),
                                           )
                                         : const Icon(Icons.expand_more),
-                                    label: Text(_loadingMore ? 'Loading…' : 'Load more comments'),
+                                    label: Text(_loadingMore ? copy.uploading : copy.loadMoreComments),
                                   ),
                                 );
                               }
@@ -902,7 +902,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                     if (item['creatorComment'] == true)
                                       const Chip(
                                         visualDensity: VisualDensity.compact,
-                                        label: Text('Creator'),
+                                        label: Text(copy.creatorBadge),
                                       ),
                                   ],
                                 ),
@@ -916,8 +916,8 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                   children: [
                                     IconButton(
                                       tooltip: item['viewerLiked'] == true
-                                          ? 'Unlike comment'
-                                          : 'Like comment',
+                                          ? copy.unlikeComment
+                                          : copy.likeComment,
                                       color: item['viewerLiked'] == true
                                           ? Colors.redAccent
                                           : null,
@@ -939,14 +939,14 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                           await _load();
                                         } catch (_) {
                                           if (mounted) {
-                                            setState(() => _error = 'Could not update comment like. Please retry.');
+                                            setState(() => _error = copy.commentLikeError);
                                           }
                                         }
                                       },
                                     ),
                                     Text((item['likesCount'] ?? 0).toString()),
                                     IconButton(
-                                      tooltip: 'Reply',
+                                      tooltip: copy.reply,
                                       icon: const Icon(Icons.reply, size: 19),
                                       onPressed: () => setState(() { _replyToId = commentId; _replyToAuthor = authorId; }),
                                     ),
@@ -956,7 +956,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                           await widget.repository.commentAction(widget.reel.id, commentId, kind);
                                           await _load();
                                         } catch (_) {
-                                          if (mounted) setState(() => _error = 'Could not update comment. Please retry.');
+                                          if (mounted) setState(() => _error = copy.commentUpdateError);
                                         }
                                       },
                                       itemBuilder: (_) => [
@@ -965,7 +965,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             value: item['pinned'] == true ? 'unpin' : 'pin',
                                             child: Text(item['pinned'] == true ? copy.unpinComment : copy.pinComment),
                                           ),
-                                        const PopupMenuItem(value: 'report', child: Text('Report comment')),
+                                        PopupMenuItem(value: 'report', child: Text(copy.reportComment)),
                                       ],
                                     ),
                                   ],

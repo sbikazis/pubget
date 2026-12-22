@@ -9,6 +9,7 @@ import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../data/kirari_repository.dart';
+import '../l10n/kirari_copy.dart';
 
 class KirariSavedPage extends StatefulWidget {
   const KirariSavedPage({super.key});
@@ -57,7 +58,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load your saved videos.';
+        _error = KirariCopy.of(context).savedVideosLoadError;
       });
     }
   }
@@ -83,7 +84,9 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not load more saved videos. Try again.')),
+        SnackBar(
+          content: Text(KirariCopy.of(context).savedVideosLoadMoreError),
+        ),
       );
     } finally {
       if (mounted) setState(() => _loadingMore = false);
@@ -100,7 +103,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not remove this saved video.')),
+        SnackBar(content: Text(KirariCopy.of(context).savedVideosRemoveError)),
       );
     } finally {
       if (mounted) setState(() => _removing.remove(reel.id));
@@ -109,13 +112,14 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = KirariCopy.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Saved videos'),
+        title: Text(copy.savedVideos),
         actions: [
           IconButton(
-            tooltip: 'Refresh saved videos',
+            tooltip: copy.savedVideosRefresh,
             onPressed: _loading || _loadingMore ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
@@ -124,18 +128,17 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
       body: _loading
           ? const PubgetPageLoading()
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!),
-                      const SizedBox(height: 12),
-                      FilledButton(onPressed: _load, child: const Text('Retry')),
-                    ],
-                  ),
+              ? PubgetErrorState(
+                  message: _error!,
+                  onRetry: _load,
+                  retryLabel: copy.retry,
                 )
               : _items.isEmpty
-                  ? const Center(child: Text('Videos you save will appear here.'))
+                  ? PubgetEmptyState(
+                      icon: Icons.bookmark_border,
+                      title: copy.savedVideos,
+                      message: copy.savedVideosEmpty,
+                    )
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
@@ -155,7 +158,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                                     : OutlinedButton.icon(
                                         onPressed: _loadMore,
                                         icon: const Icon(Icons.expand_more),
-                                        label: const Text('Load more'),
+                                        label: Text(copy.loadMore),
                                       ),
                               ),
                             );
@@ -181,7 +184,9 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                               ),
                             ),
                             title: Text(
-                              reel.caption.isEmpty ? 'Kirari video' : reel.caption,
+                              reel.caption.isEmpty
+                                  ? copy.reelFallbackTitle
+                                  : reel.caption,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -193,7 +198,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                               PubgetLinks.reelPath(reel.id),
                             ),
                             trailing: IconButton(
-                              tooltip: 'Remove from saved videos',
+                              tooltip: copy.removeFromSaved,
                               onPressed: _removing.contains(reel.id)
                                   ? null
                                   : () => _remove(reel),

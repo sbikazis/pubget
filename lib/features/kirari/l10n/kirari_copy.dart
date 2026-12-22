@@ -121,6 +121,7 @@ final class KirariCopy {
   );
   String get like => _strings.pick('Like', 'إعجاب');
   String get save => _strings.pick('Save', 'حفظ');
+  String get saved => _strings.pick('Saved', 'محفوظ');
   String get notInterested => _strings.pick('Not interested', 'لست مهتمًا');
   String get cancelUpload => _strings.pick('Cancel upload and edit', 'إلغاء الرفع والتعديل');
   String get uploadCanceled => _strings.pick('Upload canceled. Your local draft is ready to edit.', 'تم إلغاء الرفع. مسودتك المحلية جاهزة للتعديل.');
@@ -185,4 +186,63 @@ final class KirariCopy {
   };
   String get appealLoadError => _strings.pick('Could not load the appeal state. Please retry.', 'تعذّر تحميل حالة الطعن. حاول مجددًا.');
   String get appealSubmitError => _strings.pick('Could not submit the appeal. Please retry.', 'تعذّر إرسال الطعن. حاول مجددًا.');
+
+  // ---- §1.4 saved videos, comments, moderation & upload surfaces ----
+  String get savedVideos => _strings.pick('Saved videos', 'الفيديوهات المحفوظة');
+  String get loadMore => _strings.pick('Load more', 'تحميل المزيد');
+  String get savedVideosLoadError => _strings.pick('Could not load your saved videos.', 'تعذّر تحميل فيديوهاتك المحفوظة.');
+  String get savedVideosLoadMoreError => _strings.pick('Could not load more saved videos. Try again.', 'تعذّر تحميل المزيد من الفيديوهات المحفوظة. حاول مجددًا.');
+  String get savedVideosRemoveError => _strings.pick('Could not remove this saved video.', 'تعذّر إزالة هذا الفيديو من المحفوظات.');
+  String get savedVideosRefresh => _strings.pick('Refresh saved videos', 'تحديث الفيديوهات المحفوظة');
+  String get savedVideosEmpty => _strings.pick('Videos you save will appear here.', 'ستظهر هنا الفيديوهات التي تحفظها.');
+  String get removeFromSaved => _strings.pick('Remove from saved videos', 'إزالة من المحفوظات');
+  String get reelFallbackTitle => _strings.pick('Kirari video', 'فيديو كيراري');
+  String get giveRespect => _strings.pick('Give Respect', 'منح الاحترام');
+  String get give => _strings.pick('Give', 'منح');
+  String get noCommentsYet => _strings.pick('No comments yet.', 'لا توجد تعليقات بعد.');
+  String get loadMoreComments => _strings.pick('Load more comments', 'تحميل المزيد من التعليقات');
+  String get creatorBadge => _strings.pick('Creator', 'الصانع');
+  String get reportComment => _strings.pick('Report comment', 'الإبلاغ عن التعليق');
+  String get commentsLoadError => _strings.pick('Could not load comments.', 'تعذّر تحميل التعليقات.');
+  String get commentsLoadMoreError => _strings.pick('Could not load more comments. Please retry.', 'تعذّر تحميل المزيد من التعليقات. حاول مجددًا.');
+  String get commentSendError => _strings.pick('Could not send comment. Please retry.', 'تعذّر إرسال التعليق. حاول مجددًا.');
+  String get commentLikeError => _strings.pick('Could not update comment like. Please retry.', 'تعذّر تحديث الإعجاب بالتعليق. حاول مجددًا.');
+  String get commentUpdateError => _strings.pick('Could not update comment. Please retry.', 'تعذّر تحديث التعليق. حاول مجددًا.');
+  String get likeComment => _strings.pick('Like comment', 'إعجاب بالتعليق');
+  String get unlikeComment => _strings.pick('Unlike comment', 'إلغاء الإعجاب بالتعليق');
+  String get reply => _strings.pick('Reply', 'رد');
+  String get moderationTitle => _strings.pick('Kirari moderation', 'إعتدال كيراري');
+  String get moderationAccessDenied => _strings.pick('Administrator access is required to view this queue.', 'يتطلب عرض هذه القائمة صلاحية مسؤول.');
+  String get moderationEmpty => _strings.pick('The moderation queue is empty.', 'قائمة المراجعة فارغة.');
+  String get moderationReviewFailed => _strings.pick('Review failed. Check administrator access and retry.', 'فشلت المراجعة. تحقق من صلاحية المسؤول وحاول مجددًا.');
+  String get moderationApproved => _strings.pick('Content approved.', 'تمت الموافقة على المحتوى.');
+  String get moderationRejected => _strings.pick('Content rejected.', 'تم رفض المحتوى.');
+  String get moderationPreviewUnavailable => _strings.pick('Preview unavailable', 'المعاينة غير متاحة');
+  String get reportedComment => _strings.pick('Reported comment', 'تعليق مُبلَّغ عنه');
+  String get reportedVideo => _strings.pick('Reported video', 'فيديو مُبلَّغ عنه');
+  String get communityReport => _strings.pick('Community report', 'بلاغ من المجتمع');
+  String get reasonLabel => _strings.pick('Reason', 'السبب');
+  String get creatorLabel => _strings.pick('Creator', 'الصانع');
+  String get unknown => _strings.pick('unknown', 'غير معروف');
+  String get reject => _strings.pick('Reject', 'رفض');
+  String get approve => _strings.pick('Approve', 'موافقة');
+  String get likeUpdateError => _strings.pick('Could not update your like. Try again.', 'تعذّر تحديث إعجابك. حاول مجددًا.');
+  String get saveUpdateError => _strings.pick('Could not update your saved videos. Try again.', 'تعذّر تحديث فيديوهاتك المحفوظة. حاول مجددًا.');
+  String get savedDrafts => _strings.pick('Saved drafts', 'المسودات المحفوظة');
+  String get chooseSavedDraft => _strings.pick('Choose a draft to continue editing', 'اختر مسودة للمتابعة');
+  String get noReusableAudio => _strings.pick('No approved reusable audio is available yet.', 'لا توجد أصوات معتمدة لإعادة الاستخدام بعد.');
+  String get untitledDraft => _strings.pick('Untitled video draft', 'مسودة فيديو بلا عنوان');
+  String get savedOnDevice => _strings.pick('Saved on this device', 'محفوظة على هذا الجهاز');
+  String get previewAudio => _strings.pick('Preview audio', 'معاينة الصوت');
+  String get licenseLabel => _strings.pick('License', 'الترخيص');
+  String get creditLabel => _strings.pick('Credit', 'النسبة');
+  String get hashtagsHelper => _strings.pick('Separate tags with spaces or commas.', 'افصل الوسوم بمسافات أو فواصل.');
+  String filterLabel(String value) => switch (value) {
+    'none' => _strings.pick('Original', 'الأصلي'),
+    'warm' => _strings.pick('Warm', 'دافئ'),
+    'cool' => _strings.pick('Cool', 'بارد'),
+    'mono' => _strings.pick('Mono', 'أحادي'),
+    'vivid' => _strings.pick('Vivid', 'حيوي'),
+    _ => value,
+  };
 }

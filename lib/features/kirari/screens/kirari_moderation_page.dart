@@ -6,6 +6,7 @@ import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../core/widgets/app_image_loader.dart';
 import '../data/kirari_repository.dart';
+import '../l10n/kirari_copy.dart';
 
 class KirariModerationPage extends StatefulWidget {
   const KirariModerationPage({super.key});
@@ -39,14 +40,15 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
         decision: decision,
       );
       if (!mounted) return;
+      final copy = KirariCopy.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(decision == 'approved' ? 'Content approved.' : 'Content rejected.')),
+        SnackBar(content: Text(decision == 'approved' ? copy.moderationApproved : copy.moderationRejected)),
       );
       _reload();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Review failed. Check administrator access and retry.')),
+          SnackBar(content: Text(KirariCopy.of(context).moderationReviewFailed)),
         );
       }
     } finally {
@@ -56,10 +58,11 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = KirariCopy.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Kirari moderation'),
+        title: Text(copy.moderationTitle),
         actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
@@ -69,16 +72,19 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
             return const PubgetPageLoading();
           }
           if (snapshot.hasError) {
-            return Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Administrator access is required to view this queue.'),
-                TextButton(onPressed: _reload, child: const Text('Retry')),
-              ]),
+            return PubgetErrorState(
+              message: copy.moderationAccessDenied,
+              onRetry: _reload,
+              retryLabel: copy.retry,
             );
           }
           final items = snapshot.data ?? const <Map<String, dynamic>>[];
           if (items.isEmpty) {
-            return const Center(child: Text('The moderation queue is empty.'));
+            return PubgetEmptyState(
+              icon: Icons.gavel_outlined,
+              title: copy.moderationTitle,
+              message: copy.moderationEmpty,
+            );
           }
           return RefreshIndicator(
             onRefresh: () async => _reload(),
@@ -97,10 +103,10 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(isComment ? 'Reported comment' : 'Reported video',
+                        Text(isComment ? copy.reportedComment : copy.reportedVideo,
                           style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 6),
-                        Text('Reason: ${item['reason'] as String? ?? 'Community report'}'),
+                        Text('${copy.reasonLabel}: ${item['reason'] as String? ?? copy.communityReport}'),
                         if (isComment) ...[
                           const SizedBox(height: 10),
                           Text(item['content'] as String? ?? ''),
@@ -112,14 +118,14 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                               fit: BoxFit.cover, errorWidget: const SizedBox.shrink()),
                           const SizedBox(height: 10),
                           Text(item['content'] as String? ?? ''),
-                          Text('Creator: ${item['creatorId'] as String? ?? 'unknown'}'),
+                          Text('${copy.creatorLabel}: ${item['creatorId'] as String? ?? copy.unknown}'),
                         ],
                         const SizedBox(height: 14),
                         Row(children: [
                           Expanded(
                             child: OutlinedButton(
                               onPressed: _busyId == id ? null : () => _review(item, 'rejected'),
-                              child: const Text('Reject'),
+                              child: Text(copy.reject),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -129,7 +135,7 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                               child: _busyId == id
                                   ? const SizedBox(width: 18, height: 18,
                                       child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Text('Approve'),
+                                  : Text(copy.approve),
                             ),
                           ),
                         ]),
@@ -177,7 +183,9 @@ class _ModerationVideoPreviewState extends State<_ModerationVideoPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const Center(child: Text('Preview unavailable'));
+    if (_failed) {
+      return Center(child: Text(KirariCopy.of(context).moderationPreviewUnavailable));
+    }
     if (!_controller.value.isInitialized) {
       return const AspectRatio(
         aspectRatio: 9 / 16,

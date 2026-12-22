@@ -2278,6 +2278,7 @@ String get feedTrending => pick('Trending', 'رائج');
   );
   String get thisCreatorHasNotSharedWorks =>
       pick('This creator has not shared works yet.', 'لم يشارك هذا الصانع أعمالاً بعد.');
+  String get groups => pick('Groups', 'المجموعات');
   String get noGroupsYet => pick('No groups yet', 'لا مجموعات بعد');
   String get noGroupsToShow => pick('No groups to show', 'لا مجموعات لعرضها');
   String get groupsStayPrivateOrEmpty => pick(

@@ -56,7 +56,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your like. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).likeUpdateError)),
       );
     } finally {
       if (mounted) setState(() => _likeBusy = false);
@@ -80,7 +80,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your saved videos. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).saveUpdateError)),
       );
     } finally {
       if (mounted) setState(() => _saveBusy = false);

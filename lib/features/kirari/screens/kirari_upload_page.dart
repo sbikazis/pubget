@@ -201,14 +201,17 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('Saved drafts'), subtitle: Text('Choose a draft to continue editing')),
+            ListTile(
+              title: Text(KirariCopy.of(context).savedDrafts),
+              subtitle: Text(KirariCopy.of(context).chooseSavedDraft),
+            ),
             for (final draft in drafts.reversed)
               ListTile(
                 leading: const Icon(Icons.video_file_outlined),
                 title: Text((draft['caption'] as String?)?.trim().isNotEmpty == true
                     ? (draft['caption'] as String).trim()
-                    : 'Untitled video draft'),
-                subtitle: Text((draft['savedAt'] as String?) ?? 'Saved on this device'),
+                    : KirariCopy.of(context).untitledDraft),
+                subtitle: Text((draft['savedAt'] as String?) ?? KirariCopy.of(context).savedOnDevice),
                 onTap: () => Navigator.pop(sheetContext, draft),
               ),
           ],
@@ -787,14 +790,15 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                   subtitle: Text(
                     [
                       if (track.artist.isNotEmpty) track.artist,
-                      'License: ${track.license}',
-                      if (track.attribution.isNotEmpty) 'Credit: ${track.attribution}',
+                      '${KirariCopy.of(context).licenseLabel}: ${track.license}',
+                      if (track.attribution.isNotEmpty)
+                        '${KirariCopy.of(context).creditLabel}: ${track.attribution}',
                     ].join(' · '),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: IconButton(
-                    tooltip: 'Preview audio',
+                    tooltip: KirariCopy.of(context).previewAudio,
                     icon: Icon(_previewingAudioId == track.id ? Icons.stop : Icons.play_arrow),
                     onPressed: () async {
                       if (_previewingAudioId == track.id) {
@@ -813,7 +817,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                   },
                 ),
               if (_audioTracks.isEmpty)
-                const ListTile(title: Text('No approved reusable audio is available yet.')),
+                ListTile(title: Text(copy.noReusableAudio)),
             ],
           ),
         ),
@@ -1048,12 +1052,12 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             Text(copy.filter, style: Theme.of(context).textTheme.titleMedium),
             DropdownButtonFormField<String>(
               value: _filter,
-              items: const [
-                DropdownMenuItem(value: 'none', child: Text('Original')),
-                DropdownMenuItem(value: 'warm', child: Text('Warm')),
-                DropdownMenuItem(value: 'cool', child: Text('Cool')),
-                DropdownMenuItem(value: 'mono', child: Text('Mono')),
-                DropdownMenuItem(value: 'vivid', child: Text('Vivid')),
+              items: [
+                DropdownMenuItem(value: 'none', child: Text(copy.filterLabel('none'))),
+                DropdownMenuItem(value: 'warm', child: Text(copy.filterLabel('warm'))),
+                DropdownMenuItem(value: 'cool', child: Text(copy.filterLabel('cool'))),
+                DropdownMenuItem(value: 'mono', child: Text(copy.filterLabel('mono'))),
+                DropdownMenuItem(value: 'vivid', child: Text(copy.filterLabel('vivid'))),
               ],
               onChanged: _busy || _session != null ? null : (value) {
                 if (value != null) setState(() => _filter = value);
@@ -1171,7 +1175,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             decoration: InputDecoration(
               labelText: copy.hashtags,
               hintText: 'anime, one_piece, edits',
-              helperText: 'Separate tags with spaces or commas.',
+              helperText: copy.hashtagsHelper,
               border: const OutlineInputBorder(),
             ),
             onChanged: (_) => _savePendingUpload(),
