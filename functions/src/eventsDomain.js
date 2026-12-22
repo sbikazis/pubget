@@ -1918,6 +1918,53 @@ function createEventsDomain({
     return { ok: true };
   }
 
+  // Group-scoped event discovery is served by the trusted backend. A
+  // client-side OR query cannot prove membership in each candidate document
+  // under Firestore rules, and must not fall back to a broad public query.
+  async function getGroupEvents(request) {
+    const uid = requireAuth(request, HttpsError);
+    const groupId = request.data && request.data.groupId;
+    if (!validString(groupId, 128)) {
+      throw new HttpsError("invalid-argument", "groupId is required.");
+    }
+    const normalizedGroupId = groupId.trim();
+    const group = await groupRef(db, normalizedGroupId).get();
+    if (!group.exists || (group.data() || {}).deletionPending === true) {
+      throw new HttpsError("not-found", "Group not found.");
+    }
+    const member = await memberRef(db, normalizedGroupId, uid).get();
+    if (!member.exists) {
+      throw new HttpsError("permission-denied", "Only current group members can view its Events.");
+    }
+    const rawLimit = Number(request.data && request.data.limit);
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 50)) : 20;
+    const [singleGroup, multiGroup] = await Promise.all([
+      db.collection("events")
+        .where("groupId", "==", normalizedGroupId)
+        .where("status", "in", ["ACTIVE", "ENDED"])
+        .limit(limit)
+        .get(),
+      db.collection("events")
+        .where("groupIds", "array-contains", normalizedGroupId)
+        .where("status", "in", ["ACTIVE", "ENDED"])
+        .limit(limit)
+        .get(),
+    ]);
+    const byId = new Map();
+    for (const doc of [...singleGroup.docs, ...multiGroup.docs]) {
+      const data = doc.data() || {};
+      if (normalizeEventStatus(data.status) !== "ACTIVE" &&
+          normalizeEventStatus(data.status) !== "ENDED") continue;
+      byId.set(doc.id, { id: doc.id, ...data });
+    }
+    const events = [...byId.values()].sort((left, right) => {
+      const leftAt = dateOf(left.startAt || left.publishedAt || left.createdAt)?.getTime() || 0;
+      const rightAt = dateOf(right.startAt || right.publishedAt || right.createdAt)?.getTime() || 0;
+      return rightAt - leftAt;
+    }).slice(0, limit);
+    return { ok: true, events };
+  }
+
   async function getEventAnalytics(request) {
     const uid = requireAuth(request, HttpsError);
     const eventId = request.data && request.data.eventId;
@@ -2516,6 +2563,7 @@ function createEventsDomain({
     resolveEvent,
     processEventLifecycle,
     getEventAnalytics,
+    getGroupEvents,
     addEventComment,
     reactToEvent,
     crosspostEvent,
