@@ -196,11 +196,21 @@ describe("group disband linked records", () => {
     };
     const disbandNotification = {
       ref: { path: "users/bob/notifications/group-disbanded" },
-      data: () => ({ type: "group_disbanded" }),
+      data: () => ({ type: "group_disbanded", targetId: "group-1" }),
+    };
+    const targetIdNotification = {
+      ref: { path: "users/alice/notifications/group-message" },
+      data: () => ({ type: "group_message", targetId: "group-1" }),
     };
     const db: any = {
       collectionGroup: () => ({
-        where: () => ({ get: async () => ({ docs: [staleNotification, disbandNotification] }) }),
+        where: (field: string) => ({
+          get: async () => ({
+            docs: field === "targetId"
+              ? [targetIdNotification, disbandNotification]
+              : [staleNotification, disbandNotification],
+          }),
+        }),
       }),
       collection: (name: string) => ({
         where: (field: string, operator: string, value: unknown) => ({
@@ -227,6 +237,7 @@ describe("group disband linked records", () => {
       "events/final",
       "games/game",
       "users/bob/notifications/group-invite",
+      "users/alice/notifications/group-message",
     ]);
     expect(updates).toEqual([{
       path: "events/multi",
