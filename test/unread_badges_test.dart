@@ -82,7 +82,7 @@ void main() {
 
   test('shared UnreadEngine keeps drawer and tab counts identical', () {
     final unread = UnreadEngine()
-      ..sync(notifications: 4, groups: 2, privateChats: 3);
+      ..sync(notifications: 4, myGroups: 2, joinedGroups: 3, privateChats: 3);
     expect(unread.notifications, 4);
     expect(unread.groups, 2);
     expect(unread.privateChats, 3);
@@ -90,7 +90,7 @@ void main() {
     expect(AppShellDrawer.unreadCountFor('groups', unread), 2);
     expect(AppShellDrawer.unreadCountFor('joined', unread), 2);
     expect(AppShellDrawer.unreadCountFor('private', unread), 3);
-    unread.sync(notifications: 0, groups: 0, privateChats: 0);
+    unread.sync(notifications: 0, myGroups: 0, joinedGroups: 0, privateChats: 0);
     expect(unread.notifications, 0);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 0);
   });
@@ -173,7 +173,7 @@ void main() {
 
   testWidgets('shell tabs and drawer read the same UnreadEngine', (tester) async {
     final unread = UnreadEngine()
-      ..sync(notifications: 5, groups: 2, privateChats: 3);
+      ..sync(notifications: 5, myGroups: 2, joinedGroups: 2, privateChats: 3);
     await tester.pumpWidget(
       ChangeNotifierProvider<UnreadEngine>.value(
         value: unread,
