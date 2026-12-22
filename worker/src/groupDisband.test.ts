@@ -179,9 +179,17 @@ describe("group disband linked records", () => {
       data: () => ({ groupIds: ["group-1"] }),
     };
     const game = { id: "game", ref: { path: "games/game" } };
+    const staleNotification = {
+      ref: { path: "users/bob/notifications/group-invite" },
+      data: () => ({ type: "group_invite" }),
+    };
+    const disbandNotification = {
+      ref: { path: "users/bob/notifications/group-disbanded" },
+      data: () => ({ type: "group_disbanded" }),
+    };
     const db: any = {
       collectionGroup: () => ({
-        where: () => ({ get: async () => ({ docs: [] }) }),
+        where: () => ({ get: async () => ({ docs: [staleNotification, disbandNotification] }) }),
       }),
       collection: (name: string) => ({
         where: (field: string, operator: string, value: unknown) => ({
@@ -203,7 +211,12 @@ describe("group disband linked records", () => {
       serverTimestamp: () => "server-time",
     });
 
-    expect(deleted).toEqual(["events/single", "events/final", "games/game"]);
+    expect(deleted).toEqual([
+      "events/single",
+      "events/final",
+      "games/game",
+      "users/bob/notifications/group-invite",
+    ]);
     expect(updates).toEqual([{
       path: "events/multi",
       data: {
