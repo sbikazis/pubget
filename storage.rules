@@ -59,20 +59,26 @@ service firebase.storage {
             /databases/(default)/documents/kirari/$(reelId)).data.moderationStatus == 'approved';
     }
 
+    // Group media authorization must close at the same deletionPending barrier
+    // as Firestore rules and callable mutations. Otherwise a member can upload
+    // new bytes after the disband worker has started its storage cleanup.
+    function groupMediaActive(groupId) {
+      return firestore.exists(/databases/(default)/documents/groups/$(groupId)) &&
+          (!('deletionPending' in groupDocument(groupId).data) ||
+           groupDocument(groupId).data.deletionPending != true);
+    }
+
     // founderId is the field written by the Flutter app. ownerId is retained
     // only for existing groups created by older server/client code.
     function isGroupOwner(groupId) {
-      return signedIn() &&
-          firestore.exists(/databases/(default)/documents/groups/$(groupId)) &&
+      return signedIn() && groupMediaActive(groupId) &&
           (groupDocument(groupId).data.founderId == request.auth.uid ||
            ('ownerId' in groupDocument(groupId).data &&
             groupDocument(groupId).data.ownerId == request.auth.uid));
     }
 
     function isGroupMember(groupId) {
-      return signedIn() &&
-          firestore.exists(
-            /databases/(default)/documents/groups/$(groupId)) &&
+      return signedIn() && groupMediaActive(groupId) &&
           firestore.exists(
             /databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
           !firestore.exists(
