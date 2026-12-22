@@ -203,7 +203,7 @@ export function createGroupDisband({
         if (savedJob && (savedJob.founderId !== uid || savedJob.mode !== mode)) {
           throw new HttpsError("failed-precondition", "A different cleanup job already owns this group.");
         }
-        if (!savedJob && mode === "rollback") {
+        if (!savedJob && mode === "rollback" && current.deletionPending !== true) {
           const ageMs = Date.now() - createdAtMillis(current.createdAt);
           if (!Number.isInteger(current.membersCount) || current.membersCount > 1 ||
               !Number.isFinite(ageMs) || ageMs < 0 || ageMs > ROLLBACK_MAX_AGE_MS) {
