@@ -38,6 +38,8 @@ final class RoleplayProvider extends ChangeNotifier {
   Failure? _failure;
   int _loadEpoch = 0;
   String? _groupId;
+  RoleplayGroupContext? _context;
+  String _query = '';
   bool _disposed = false;
 
   List<RoleplayCharacter> get characters => _characters;
@@ -45,6 +47,10 @@ final class RoleplayProvider extends ChangeNotifier {
   Failure? get failure => _failure;
 
   Future<void> load(String groupId) async {
+    if (_groupId != groupId) {
+      _query = '';
+      _context = null;
+    }
     _groupId = groupId;
     final epoch = ++_loadEpoch;
     _characters = const <RoleplayCharacter>[];
@@ -55,7 +61,8 @@ final class RoleplayProvider extends ChangeNotifier {
       final context = await _repository.roleplayContext(groupId);
       if (_disposed || epoch != _loadEpoch) return;
       if (context.isSuccess) {
-        await _loadCatalog(context.valueOrNull!, epoch);
+        _context = context.valueOrNull!;
+        await _loadCatalog(_context!, epoch);
       } else {
         _setFailure(context.failureOrNull!);
       }
@@ -69,13 +76,27 @@ final class RoleplayProvider extends ChangeNotifier {
     }
   }
 
+  /// Search within the current group's canonical character catalog. The query
+  /// stays scoped to the linked anime for anime-roleplay groups.
+  Future<void> searchCharacters(String query) async {
+    final context = _context;
+    final groupId = _groupId;
+    if (_disposed || context == null || groupId == null) return;
+    _query = query.trim();
+    final epoch = ++_loadEpoch;
+    _state = LoadingState.loading;
+    _failure = null;
+    _safeNotify();
+    await _loadCatalog(context, epoch);
+  }
+
   Future<void> _loadCatalog(
     RoleplayGroupContext context,
     int epoch,
   ) async {
     try {
       final reserved = context.reservedKeys;
-      final catalog = await _roster(context, reserved);
+      final catalog = await _roster(context, reserved, _query);
       if (_disposed || epoch != _loadEpoch) return;
       catalog.fold(
         onSuccess: (characters) {
@@ -103,6 +124,7 @@ final class RoleplayProvider extends ChangeNotifier {
   Future<Result<List<RoleplayCharacter>>> _roster(
     RoleplayGroupContext context,
     Set<String> reserved,
+    String query,
   ) async {
     final type = context.type;
     if (type == null || type == GroupType.public) {
@@ -117,8 +139,8 @@ final class RoleplayProvider extends ChangeNotifier {
     var hasNextPage = true;
     for (var page = 1; page <= maxPages && hasNextPage; page += 1) {
       final request = bound
-          ? GroupCharacterRequest.forAnime(animeId)
-          : const GroupCharacterRequest.open();
+          ? GroupCharacterRequest.forAnime(animeId, query: query)
+          : GroupCharacterRequest.open(query: query);
       final result = await _catalog.browseCharacters(request, page: page);
       if (result case FailureResult<GroupCharacterPage> failure) {
         // Never publish a partial roster as complete. Doing so can hide
