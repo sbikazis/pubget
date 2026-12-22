@@ -20,6 +20,8 @@ class RoleplayCharacterPage extends StatefulWidget {
 }
 
 class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
+  final TextEditingController _searchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -27,6 +29,12 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
     Future<void>.microtask(() {
       if (mounted) provider.load(widget.groupId);
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -80,7 +88,33 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
             ),
         ],
       ),
-      body: PubgetLoadingStateView(
+      body: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              0,
+            ),
+            child: TextField(
+              key: const Key('group-roleplay-character-search'),
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: provider.searchCharacters,
+              decoration: InputDecoration(
+                hintText: copy.searchCharacters,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: copy.searchCharacters,
+                  onPressed: () => provider.searchCharacters(_searchController.text),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: PubgetLoadingStateView(
         state: provider.state,
         onRetry: () => provider.load(widget.groupId),
         empty: PubgetEmptyState(
@@ -151,6 +185,8 @@ class _RoleplayCharacterPageState extends State<RoleplayCharacterPage> {
             );
           },
         ),
+          ),
+        ],
       ),
     );
   }
