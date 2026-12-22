@@ -1,14 +1,15 @@
 /**
  * Group disband/rollback callable migrated from Firebase Functions.
  *
- * The founder marker is committed in a transaction, then R2 objects and the
- * Firestore document tree are removed. A retry by the same founder and mode
- * resumes an interrupted cleanup; legacy Firebase Storage objects are outside
- * this billing-free Worker's reach because that API requires an Admin SDK.
+ * A durable top-level job record survives partial recursive deletion. Every
+ * stage is idempotent, so a founder retry can resume even if the group root or
+ * some member documents were already removed. Legacy Firebase Storage objects
+ * remain outside this Worker's reach and are intentionally not deleted here.
  */
 
 const MAX_FAREWELL_LENGTH = 500;
 const ROLLBACK_MAX_AGE_MS = 30 * 60 * 1000;
+const CLEANUP_COLLECTION = "groupDisbandJobs";
 
 type HttpsErrorLike = new (code: string, message: string) => Error;
 
@@ -87,12 +88,26 @@ export function createGroupDisband({
     const mode = data.mode;
     const uid = request.auth.uid;
     const groupRef = db.collection("groups").doc(groupId);
+    const jobRef = db.collection(CLEANUP_COLLECTION).doc(groupId);
     let groupData: Record<string, unknown>;
+    let jobData: Record<string, unknown> | null;
 
     try {
       const result = await db.runTransaction(async (transaction: any) => {
-        const groupSnap = await transaction.get(groupRef);
-        if (!groupSnap.exists) return null; // Idempotent success after deletion.
+        const [groupSnap, jobSnap] = await Promise.all([
+          transaction.get(groupRef),
+          transaction.get(jobRef),
+        ]);
+        const savedJob = jobSnap.exists ? jobSnap.data() || {} : null;
+
+        if (!groupSnap.exists) {
+          if (!savedJob) return null;
+          if (savedJob.founderId !== uid || savedJob.mode !== mode) {
+            throw new HttpsError("permission-denied", "Only the original founder may resume this cleanup.");
+          }
+          return { group: (savedJob.groupData || {}) as Record<string, unknown>, job: savedJob };
+        }
+
         const current = groupSnap.data() || {};
         const founderId = current.founderId || current.ownerId;
         if (founderId !== uid) {
@@ -102,7 +117,10 @@ export function createGroupDisband({
             (current.deletionRequestedBy !== uid || current.deletionMode !== mode)) {
           throw new HttpsError("failed-precondition", "Group deletion is already in progress.");
         }
-        if (mode === "rollback") {
+        if (savedJob && (savedJob.founderId !== uid || savedJob.mode !== mode)) {
+          throw new HttpsError("failed-precondition", "A different cleanup job already owns this group.");
+        }
+        if (!savedJob && mode === "rollback") {
           const ageMs = Date.now() - createdAtMillis(current.createdAt);
           if (!Number.isInteger(current.membersCount) || current.membersCount > 1 ||
               !Number.isFinite(ageMs) || ageMs < 0 || ageMs > ROLLBACK_MAX_AGE_MS) {
@@ -121,25 +139,67 @@ export function createGroupDisband({
             deletionMarkedAt: FieldValue.serverTimestamp(),
           });
         }
-        return current;
+        return { group: current, job: savedJob };
       });
       if (result === null) return { ok: true, alreadyDeleted: true };
-      groupData = result;
+      groupData = result.group;
+      jobData = result.job;
     } catch (error) {
       if (error instanceof HttpsError) throw error;
+      console.error("group_disband stage=mark_failed", { groupId, mode, uid, error });
       throw new HttpsError("internal", "Group cleanup could not be marked. Please retry.");
     }
 
+    const founderId = (groupData.founderId || groupData.ownerId || uid) as string;
+    const resumed = jobData !== null;
     try {
-      const membersSnap = await groupRef.collection("members").get();
-      const memberIds = membersSnap.docs
-        .map((member: { id: string }) => member.id)
-        .filter(validId);
-      const founderId = groupData.founderId || groupData.ownerId;
+      if (!jobData) {
+        const membersSnap = await groupRef.collection("members").get();
+        const memberIds = membersSnap.docs
+          .map((member: { id: string }) => member.id)
+          .filter(validId);
+        jobData = {
+          groupId,
+          founderId,
+          mode,
+          groupData: {
+            founderId,
+            ownerId: groupData.ownerId || null,
+            name: displayText(groupData.name, "مجموعة"),
+          },
+          memberIds,
+          stage: "snapshotted",
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          attempts: 0,
+        };
+        await jobRef.set(jobData);
+        console.info("group_disband stage=snapshotted", { groupId, mode, memberCount: memberIds.length });
+      }
 
-      await deleteR2Prefix(bucket, `groups/${groupId}/`);
+      const memberIds = Array.isArray(jobData.memberIds)
+        ? jobData.memberIds.filter(validId)
+        : [];
+      const stages = ["snapshotted", "r2_deleted", "notifications_written", "complete"];
+      let stageIndex = stages.indexOf(String(jobData.stage || "snapshotted"));
+      if (stageIndex < 0) stageIndex = 0;
 
-      if (mode === "disband") {
+      const saveStage = async (stage: string) => {
+        await jobRef.set({
+          stage,
+          updatedAt: FieldValue.serverTimestamp(),
+          lastError: FieldValue.delete ? FieldValue.delete() : null,
+        }, { merge: true });
+        console.info("group_disband stage=" + stage, { groupId, mode });
+      };
+
+      if (stageIndex < 1) {
+        await deleteR2Prefix(bucket, `groups/${groupId}/`);
+        await saveStage("r2_deleted");
+        stageIndex = 1;
+      }
+
+      if (mode === "disband" && stageIndex < 2) {
         const groupName = displayText(groupData.name, "مجموعة");
         const farewell = typeof data.farewellMessage === "string"
           ? data.farewellMessage.trim()
@@ -148,9 +208,7 @@ export function createGroupDisband({
         const batch = db.batch();
         for (const memberId of memberIds) {
           if (memberId === founderId) continue;
-          // A stable ID keeps retries safe if notification writing succeeded
-          // before a later recursive delete failure.
-          batch.set(
+          batch.create(
             db.collection("users").doc(memberId).collection("notifications")
               .doc(`group_disbanded_${groupId}`),
             {
@@ -165,17 +223,94 @@ export function createGroupDisband({
             },
           );
         }
-        await batch.commit();
+        try {
+          await batch.commit();
+        } catch (error) {
+          // The batch may have committed while its response was lost. Stable
+          // notification IDs plus create-only writes make replay safe without
+          // resetting a recipient's read state.
+          const code = (error as { code?: unknown })?.code;
+          const message = error instanceof Error ? error.message : String(error);
+          if (code !== 6 && code !== "already-exists" &&
+              !/ALREADY_EXISTS|already exists/i.test(message)) {
+            throw error;
+          }
+        }
+        await saveStage("notifications_written");
+        stageIndex = 2;
+      } else if (mode === "rollback" && stageIndex < 2) {
+        await saveStage("notifications_written");
+        stageIndex = 2;
       }
 
-      await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
-        .recursiveDelete(groupRef);
-      return { ok: true, alreadyDeleted: false };
+      if (stageIndex < 3) {
+        await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
+          .recursiveDelete(groupRef.path);
+        await saveStage("complete");
+      }
+      return { ok: true, alreadyDeleted: false, resumed };
     } catch (error) {
+      console.error("group_disband cleanup_failed", { groupId, mode, uid, error });
+      if (jobData) {
+        try {
+          await jobRef.set({
+            attempts: FieldValue.increment ? FieldValue.increment(1) : 1,
+            lastError: String(error).slice(0, 500),
+            updatedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        } catch (jobError) {
+          console.error("group_disband job_record_update_failed", { groupId, jobError });
+        }
+      }
       if (error instanceof HttpsError) throw error;
       throw new HttpsError("internal", "Group cleanup did not complete. Please retry.");
     }
   }
 
   return { disbandGroup };
+}
+
+export async function runGroupDisbandRecoveryBatch({
+  db,
+  FieldValue,
+  HttpsError,
+  bucket,
+  batchSize = 10,
+}: {
+  db: any;
+  FieldValue: any;
+  HttpsError: HttpsErrorLike;
+  bucket?: R2Bucket;
+  batchSize?: number;
+}) {
+  const pending = await db.collection(CLEANUP_COLLECTION)
+    .where("stage", "!=", "complete")
+    .limit(Math.max(1, Math.min(25, batchSize)))
+    .get();
+  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket });
+  let resumed = 0;
+  let failed = 0;
+  for (const job of pending.docs) {
+    const data = job.data() || {};
+    if (!validId(job.id) || !validId(data.founderId) ||
+        (data.mode !== "disband" && data.mode !== "rollback")) {
+      failed += 1;
+      console.error("group_disband recovery_invalid_job", { jobId: job.id });
+      continue;
+    }
+    try {
+      await service.disbandGroup({
+        auth: { uid: data.founderId },
+        data: { groupId: job.id, mode: data.mode },
+      });
+      resumed += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("group_disband recovery_attempt_failed", {
+        groupId: job.id,
+        error,
+      });
+    }
+  }
+  return { scanned: pending.docs.length, resumed, failed };
 }
