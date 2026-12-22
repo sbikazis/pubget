@@ -317,7 +317,7 @@ function fakeDb(store) {
   };
 }
 
-test("membership mutations fail closed once group cleanup is pending", async () => {
+test("membership and character mutations fail closed once group cleanup is pending", async () => {
   const store = {
     "groups/g1": {
       founderId: "founder",
@@ -336,6 +336,11 @@ test("membership mutations fail closed once group cleanup is pending", async () 
       uid: "bob",
       role: "ronin",
       rankV2: "ronin",
+      roleplayCharacter: { key: "hero", name: "Hero" },
+    },
+    "groups/g1/characters/hero": {
+      reservedByUid: "bob",
+      name: "Hero",
     },
   };
   const domain = createGroupsDomain({
@@ -357,8 +362,29 @@ test("membership mutations fail closed once group cleanup is pending", async () 
     (error) => error.code === "failed-precondition",
   );
 
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      auth: { uid: "bob" },
+      data: {
+        groupId: "g1",
+        characterKey: "rival",
+        character: { key: "rival", name: "Rival", avatarUrl: "" },
+      },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    domain.releaseRoleplayCharacter({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", characterKey: "hero" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+
   assert.equal(store["groups/g1"].membersCount, 2);
   assert.equal(store["groups/g1/members/bob"] !== undefined, true);
+  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/characters/rival"], undefined);
   assert.equal(store["groups/g1/members/carol"], undefined);
   assert.equal(store["groups/g1/requests/carol"], undefined);
 });
