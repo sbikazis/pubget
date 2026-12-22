@@ -320,10 +320,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const inviteId = request.data && request.data.inviteId;
     const preflightGroup = await groupPath(db, groupId).get();
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
+    const preflightData = preflightGroup.data() || {};
     const preflightMember = await memberPath(db, groupId, uid).get();
     let canonicalCharacter = null;
     if (!preflightMember.exists) {
-      const preflightData = preflightGroup.data() || {};
       const parsedCharacter = parseCharacter(request.data || {}, HttpsError);
       if (ROLEPLAY_GROUP_TYPES.has(preflightData.type)) {
         if (!parsedCharacter) {
@@ -349,6 +349,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       const data = group.data() || {};
       if (data.deletionPending === true) {
         throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
+      if (data.type !== preflightData.type || data.animeId !== preflightData.animeId) {
+        throw new HttpsError("aborted", "The roleplay group changed. Refresh and try again.");
       }
       if (ban.exists) throw new HttpsError("permission-denied", "You are banned from this group.");
       if (member.exists) return;
