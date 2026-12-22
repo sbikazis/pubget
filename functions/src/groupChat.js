@@ -107,6 +107,10 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
   const group = await transaction.get(groupRef(db, groupId));
   const member = await transaction.get(memberRef(db, groupId, uid));
   if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+  const groupData = group.data() || {};
+  if (groupData.deletionPending === true) {
+    throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+  }
   if (!member.exists) {
     throw new HttpsError("permission-denied", "You are not a group member.");
   }
@@ -115,7 +119,7 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
     groupRef(db, groupId).collection("roles").doc(memberData.role || "ronin"),
   );
   return {
-    group: group.data() || {},
+    group: groupData,
     member: memberData,
     role: role.exists ? role.data() : null,
   };
