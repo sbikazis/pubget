@@ -139,7 +139,26 @@ export function createGroupDisband({
             deletionMarkedAt: FieldValue.serverTimestamp(),
           });
         }
-        return { group: current, job: savedJob };
+        // The cleanup job and deletion lock are committed atomically. A crash
+        // after the lock must never strand a group without a scheduler-visible
+        // recovery record.
+        const durableJob = savedJob || {
+          groupId,
+          founderId,
+          mode,
+          groupData: {
+            founderId,
+            ownerId: current.ownerId || null,
+            name: displayText(current.name, "مجموعة"),
+          },
+          memberIds: [],
+          stage: "marked",
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          attempts: 0,
+        };
+        if (!savedJob) transaction.create(jobRef, durableJob);
+        return { group: current, job: durableJob };
       });
       if (result === null) return { ok: true, alreadyDeleted: true };
       groupData = result.group;
@@ -153,35 +172,8 @@ export function createGroupDisband({
     const founderId = (groupData.founderId || groupData.ownerId || uid) as string;
     const resumed = jobData !== null;
     try {
-      if (!jobData) {
-        const membersSnap = await groupRef.collection("members").get();
-        const memberIds = membersSnap.docs
-          .map((member: { id: string }) => member.id)
-          .filter(validId);
-        jobData = {
-          groupId,
-          founderId,
-          mode,
-          groupData: {
-            founderId,
-            ownerId: groupData.ownerId || null,
-            name: displayText(groupData.name, "مجموعة"),
-          },
-          memberIds,
-          stage: "snapshotted",
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-          attempts: 0,
-        };
-        await jobRef.set(jobData);
-        console.info("group_disband stage=snapshotted", { groupId, mode, memberCount: memberIds.length });
-      }
-
-      const memberIds = Array.isArray(jobData.memberIds)
-        ? jobData.memberIds.filter(validId)
-        : [];
-      const stages = ["snapshotted", "r2_deleted", "notifications_written", "complete"];
-      let stageIndex = stages.indexOf(String(jobData.stage || "snapshotted"));
+      const stages = ["marked", "snapshotted", "r2_deleted", "notifications_written", "complete"];
+      let stageIndex = stages.indexOf(String(jobData.stage || "marked"));
       if (stageIndex < 0) stageIndex = 0;
 
       const saveStage = async (stage: string) => {
@@ -194,12 +186,33 @@ export function createGroupDisband({
       };
 
       if (stageIndex < 1) {
-        await deleteR2Prefix(bucket, `groups/${groupId}/`);
-        await saveStage("r2_deleted");
+        // Snapshot recipients only after the durable job exists. If this read
+        // fails, the minute scheduler can resume from "marked" and retry it.
+        const membersSnap = await groupRef.collection("members").get();
+        const memberIds = membersSnap.docs
+          .map((member: { id: string }) => member.id)
+          .filter(validId);
+        await jobRef.set({
+          memberIds,
+          stage: "snapshotted",
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+        jobData = { ...jobData, memberIds, stage: "snapshotted" };
         stageIndex = 1;
+        console.info("group_disband stage=snapshotted", { groupId, mode, memberCount: memberIds.length });
       }
 
-      if (mode === "disband" && stageIndex < 2) {
+      const memberIds = Array.isArray(jobData.memberIds)
+        ? jobData.memberIds.filter(validId)
+        : [];
+
+      if (stageIndex < 2) {
+        await deleteR2Prefix(bucket, `groups/${groupId}/`);
+        await saveStage("r2_deleted");
+        stageIndex = 2;
+      }
+
+      if (mode === "disband" && stageIndex < 3) {
         const groupName = displayText(groupData.name, "مجموعة");
         const farewell = typeof data.farewellMessage === "string"
           ? data.farewellMessage.trim()
@@ -238,12 +251,12 @@ export function createGroupDisband({
         }
         await saveStage("notifications_written");
         stageIndex = 2;
-      } else if (mode === "rollback" && stageIndex < 2) {
+      } else if (mode === "rollback" && stageIndex < 3) {
         await saveStage("notifications_written");
-        stageIndex = 2;
+        stageIndex = 3;
       }
 
-      if (stageIndex < 3) {
+      if (stageIndex < 4) {
         await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
           .recursiveDelete(groupRef.path);
         await saveStage("complete");
