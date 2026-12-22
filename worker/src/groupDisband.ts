@@ -47,6 +47,52 @@ async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
   } while (cursor);
 }
 
+async function cleanupLinkedRecords(db: any, groupId: string, FieldValue: any) {
+  // Single-group events belong to the deleted group and their full event tree
+  // (participants, responses, comments, reactions and reports) is removed.
+  const singleGroupEvents = await db.collection("events")
+    .where("groupId", "==", groupId).get();
+  for (const event of singleGroupEvents.docs) {
+    await db.recursiveDelete(event.ref.path);
+  }
+
+  // Multi-group events survive for their remaining target groups. If the
+  // deleted group was the final target, remove the event tree instead of
+  // leaving an event whose only audience no longer exists.
+  const multiGroupEvents = await db.collection("events")
+    .where("groupIds", "array-contains", groupId).get();
+  for (const event of multiGroupEvents.docs) {
+    const data = event.data() || {};
+    const remaining = Array.isArray(data.groupIds)
+      ? data.groupIds.filter((id: unknown) => id !== groupId)
+      : [];
+    if (remaining.length === 0) {
+      await db.recursiveDelete(event.ref.path);
+    } else if (remaining.length === 1) {
+      await event.ref.update({
+        scope: "group",
+        groupId: remaining[0],
+        groupIds: [],
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      await event.ref.update({
+        scope: "multiGroup",
+        groupId: null,
+        groupIds: remaining,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  // Live and completed game documents are group-scoped runtime state. The
+  // separate game_history collection is intentionally retained as history.
+  const games = await db.collection("games").where("groupId", "==", groupId).get();
+  for (const game of games.docs) {
+    await db.recursiveDelete(game.ref.path);
+  }
+}
+
 export function createGroupDisband({
   db,
   FieldValue,
@@ -186,6 +232,7 @@ export function createGroupDisband({
         "snapshotted",
         "r2_deleted",
         "legacy_storage_deleted",
+        "linked_records_cleaned",
         "notifications_written",
         "complete",
       ];
@@ -216,7 +263,13 @@ export function createGroupDisband({
         stageIndex = 2;
       }
 
-      if (mode === "disband" && stageIndex < 3) {
+      if (stageIndex < 3) {
+        await cleanupLinkedRecords(db, groupId, FieldValue);
+        await saveStage("linked_records_cleaned");
+        stageIndex = 3;
+      }
+
+      if (mode === "disband" && stageIndex < 4) {
         const groupName = displayText(groupData.name, "مجموعة");
         const farewell = typeof data.farewellMessage === "string"
           ? data.farewellMessage.trim()
@@ -255,12 +308,12 @@ export function createGroupDisband({
         }
         await saveStage("notifications_written");
         stageIndex = 2;
-      } else if (mode === "rollback" && stageIndex < 3) {
+      } else if (mode === "rollback" && stageIndex < 4) {
         await saveStage("notifications_written");
-        stageIndex = 3;
+        stageIndex = 4;
       }
 
-      if (stageIndex < 4) {
+      if (stageIndex < 5) {
         await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
           .recursiveDelete(groupRef.path);
         await saveStage("complete");
