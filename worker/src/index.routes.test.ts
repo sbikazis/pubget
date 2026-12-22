@@ -210,6 +210,52 @@ describe("shared R2 media route lifecycle", () => {
     expect(bucket.puts).toEqual([signed.key]);
   });
 
+  it("removes a group upload if deletion begins while the bytes are streaming", async () => {
+    let groupReads = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.endsWith("/documents/groups/group-1")) {
+        groupReads += 1;
+        return new Response(JSON.stringify({ fields: {
+          deletionPending: { booleanValue: groupReads >= 3 },
+        } }), { status: 200 });
+      }
+      if (url.endsWith("/documents/groups/group-1/members/test-user")) {
+        return new Response(JSON.stringify({ fields: { role: { stringValue: "ronin" } } }), { status: 200 });
+      }
+      if (url.endsWith("/documents/groups/group-1/bans/test-user")) {
+        return new Response("missing", { status: 404 });
+      }
+      throw new Error(`Unexpected group upload request: ${url}`);
+    });
+
+    const presign = await worker.fetch(
+      request(
+        "/presign?kind=image&contentType=image/png&ext=png&sizeBytes=8&scopeType=groups&scopeId=group-1",
+        {},
+        token,
+      ),
+      env,
+    );
+    expect(presign.status).toBe(200);
+    const signed = await presign.json() as { uploadUrl: string; key: string };
+    const signedPath = new URL(signed.uploadUrl).pathname + new URL(signed.uploadUrl).search;
+    const uploaded = await worker.fetch(request(signedPath, {
+      method: "PUT",
+      body: PNG,
+      headers: { "content-type": "image/png", "content-length": "8" },
+    }, token), env);
+
+    expect(groupReads).toBe(3);
+    expect(uploaded.status).toBe(409);
+    expect(bucket.puts).toEqual([signed.key]);
+    expect(bucket.deletes).toEqual([signed.key]);
+    expect(await bucket.bucket.head(signed.key)).toBeNull();
+  });
+
   it("does not resolve chat media unless its Firestore registration is ready", async () => {
     const key = "privateChats/chat-1/test-user/attachment.png";
     bucket.objects.set(key, {
