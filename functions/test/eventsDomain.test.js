@@ -112,6 +112,9 @@ function createFakeDb(seed = {}) {
           for (const filter of filters) {
             const val = data[filter.field];
             if (filter.op === "==" && val !== filter.value) ok = false;
+            if (filter.op === "in" && !filter.value.includes(val)) ok = false;
+            if (filter.op === "array-contains" &&
+                (!Array.isArray(val) || !val.includes(filter.value))) ok = false;
             if (filter.op === "<=") {
               const left = val instanceof Date ? val.getTime() : new Date(val).getTime();
               const right = filter.value instanceof Date
@@ -450,6 +453,45 @@ test("founder can draft, publish, and members can submit once", async () => {
   const stored = db.store.get(`events/${draft.eventId}`);
   assert.equal(stored.responsesCount, 1);
   assert.equal(stored.tally.votes["opt-1"], 1);
+});
+
+test("group event discovery is membership-gated and includes multi-group events", async () => {
+  const db = createFakeDb({
+    ...seedGroup(),
+    "groups/g2": { founderId: "alice", name: "G2" },
+    "groups/g2/members/alice": { role: "founder", userId: "alice" },
+    "groups/g2/members/charlie": { role: "member", userId: "charlie" },
+    "events/single-g1": {
+      scope: "group", groupId: "g1", status: "ACTIVE",
+      title: "G1 event", startAt: new Date("2026-12-20T10:00:00Z"),
+    },
+    "events/multi-g1-g2": {
+      scope: "multiGroup", groupIds: ["g1", "g2"], status: "ENDED",
+      title: "Shared event", startAt: new Date("2026-12-19T10:00:00Z"),
+    },
+    "events/private-g3": {
+      scope: "group", groupId: "g3", status: "ACTIVE", title: "Private",
+    },
+    "events/global": {
+      scope: "global", status: "ACTIVE", title: "Global",
+    },
+  });
+  const events = handlers(db);
+  const result = await events.getGroupEvents({
+    auth: { uid: "bob" },
+    data: { groupId: "g1", limit: 20 },
+  });
+  assert.deepEqual(
+    result.events.map((event) => event.id).sort(),
+    ["multi-g1-g2", "single-g1"],
+  );
+  await assert.rejects(
+    events.getGroupEvents({
+      auth: { uid: "charlie" },
+      data: { groupId: "g1" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
 });
 
 test("multi-group event is accessible to a member of any one targeted group", async () => {
