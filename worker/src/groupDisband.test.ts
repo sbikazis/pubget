@@ -11,6 +11,10 @@ function harness() {
   const jobs = new Map<string, Record<string, unknown>>();
   const notifications: Record<string, unknown>[] = [];
   const r2Deletes: string[] = [];
+  const legacyDeletes: string[] = [];
+  const legacyStorage = {
+    deletePrefix: vi.fn(async (prefix: string) => { legacyDeletes.push(prefix); }),
+  };
   let recursiveDeleteCalls = 0;
   let failRecursiveDelete = true;
   let failNotificationCheckpoint = false;
@@ -125,6 +129,8 @@ function harness() {
     notifications,
     markDeletionPending() { groupData.deletionPending = true; },
     r2Deletes,
+    legacyDeletes,
+    legacyStorage,
     failNotificationCheckpoint() { failNotificationCheckpoint = true; },
     get recursiveDeleteCalls() { return recursiveDeleteCalls; },
     service: createGroupDisband({
@@ -134,6 +140,7 @@ function harness() {
         constructor(public code: string, message: string) { super(message); }
       },
       bucket: bucket as any,
+      legacyStorage,
     }),
   };
 }
@@ -153,6 +160,7 @@ describe("group disband cleanup recovery", () => {
         constructor(public code: string, message: string) { super(message); }
       },
       bucket: fake.bucket as any,
+      legacyStorage: fake.legacyStorage,
     });
     expect(first).toMatchObject({ scanned: 1, resumed: 0, failed: 1 });
     expect(fake.jobs.get("group-1")?.stage).toBe("notifications_written");
@@ -214,7 +222,7 @@ describe("group disband cleanup recovery", () => {
     await expect(fake.service.disbandGroup(request)).rejects.toThrow(
       "Group cleanup did not complete. Please retry.",
     );
-    expect(fake.jobs.get("group-1")?.stage).toBe("r2_deleted");
+    expect(fake.jobs.get("group-1")?.stage).toBe("legacy_storage_deleted");
     expect(fake.notifications).toHaveLength(1);
 
     fake.notifications[0].isRead = true;
@@ -238,11 +246,13 @@ describe("group disband cleanup recovery", () => {
     expect(fake.jobs.get("group-1")?.stage).toBe("notifications_written");
     expect(fake.jobs.get("group-1")?.attempts).toBe(1);
     expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
+    expect(fake.legacyDeletes).toEqual(["groups/group-1/"]);
     expect(fake.notifications).toHaveLength(1);
 
     const resumed = await fake.service.disbandGroup(request);
     expect(resumed).toMatchObject({ ok: true, alreadyDeleted: false, resumed: true });
     expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
+    expect(fake.legacyDeletes).toEqual(["groups/group-1/"]);
     expect(fake.notifications).toHaveLength(1);
     expect(fake.recursiveDeleteCalls).toBe(2);
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
