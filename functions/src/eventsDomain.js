@@ -1270,7 +1270,7 @@ function createEventsDomain({
         { scope, groupId: current.groupId || null, groupIds },
         uid,
       );
-      if (scope !== "global" && !access.member) {
+      if (scope !== "global" && !access.allMembers) {
         throw new HttpsError("permission-denied", "Join every selected group to publish.");
       }
       if (current.creatorId !== uid && !access.manageEvents) {
