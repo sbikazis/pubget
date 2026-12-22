@@ -1334,7 +1334,17 @@ function createEditsDomain({
       // index per scope, so the gate is applied here, before ranking, for every
       // feed type. Only `approved` is eligible; `flagged`, `needs_review`, and
       // `removed` all drop out.
-      .filter((item) => (item.data.moderationStatus || "") === "approved");
+      .filter((item) => (item.data.moderationStatus || "") === "approved")
+      // Visibility is a server-side access boundary, not a client presentation
+      // hint. Legacy rows without a visibility field remain public; private
+      // rows are owner-only and followers rows require an active respect edge.
+      .filter((item) => {
+        const visibility = item.data.visibility || "public";
+        if (item.data.creatorId === viewerId) return true;
+        if (visibility === "public") return true;
+        if (visibility === "followers") return creatorIds.has(item.data.creatorId);
+        return false;
+      });
     // A creator you blocked or muted must not appear in any feed scope. This is
     // applied after ranking scope so it cannot be bypassed by choosing a scope.
     const visible = applyVisibility(candidates, hiddenCreatorIds, viewerId);
