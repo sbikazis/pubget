@@ -323,6 +323,33 @@ void main() {
     );
   });
 
+  test('outbox is durable before the first network send begins', () async {
+    final repository = _FakeChatRepository();
+    final outbox = PendingChatOutbox();
+    final provider = ChatProvider(repository: repository, outbox: outbox);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final operation = provider.sendText(
+      groupId: 'g1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      senderRole: 'member',
+      text: 'persist before send',
+    );
+    await pumpEventQueue();
+
+    expect(repository.sendCalls, 1);
+    final persisted = await outbox.load('g1');
+    expect(persisted, hasLength(1));
+    expect(persisted.single.text, 'persist before send');
+
+    repository.completeNext(Success(_serverMessage(persisted.single.id)));
+    await operation;
+    expect(await outbox.load('g1'), isEmpty);
+  });
+
   test('outbox restores pending message after provider reopen', () async {
     final repository = _FakeChatRepository();
     final outbox = PendingChatOutbox();
