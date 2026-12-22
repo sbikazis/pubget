@@ -431,25 +431,21 @@ test("roleplay catalog and reserved keys require current group membership", asyn
     }),
     (error) => error.code === "permission-denied",
   );
-  await assert.rejects(
-    domain.reservedCharacterKeys({
-      ...auth("mallory"),
-      data: { groupId },
-    }),
-    (error) => error.code === "permission-denied",
-  );
   await domain.joinGroup({
     ...auth("bob"),
     data: { groupId, characterKey: "hero", character: { name: "The Hero" } },
   });
-  const page = await domain.browseRoleplayCharacters({
-    ...auth("bob"),
-    data: { groupId, query: "hero" },
-  });
-  assert.ok(Array.isArray(page.items));
+  await assert.rejects(
+    domain.browseRoleplayCharacters({
+      ...auth("mallory"),
+      data: { groupId, query: "hero" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
   const reserved = await domain.reservedCharacterKeys({
-    ...auth("bob"),
+    ...auth("mallory"),
     data: { groupId },
   });
-  assert.ok(reserved.reservedKeys.includes("hero"));
+  assert.deepEqual(reserved.reservedKeys, ["mentor", "hero"]);
+  assert.equal(Object.hasOwn(reserved, "owners"), false);
 });
