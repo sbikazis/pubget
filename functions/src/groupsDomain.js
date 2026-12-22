@@ -1435,11 +1435,28 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     }
     const input = request.data || {};
     const groupId = typeof input.groupId === "string" ? input.groupId.trim() : "";
-    if (groupId) await requireRoleplayGroupMember(groupId, uid);
+    if (groupId && !validString(groupId, 128)) {
+      throw new HttpsError("invalid-argument", "groupId is invalid.");
+    }
     const page = Math.min(20, Math.max(1, Number(input.page) || 1));
     const limit = Math.min(25, Math.max(1, Number(input.limit) || 25));
     const query = typeof input.query === "string" ? input.query.trim() : "";
     const animeId = typeof input.animeId === "string" ? input.animeId.trim() : "";
+    if (groupId) {
+      const groupData = await requireRoleplayGroupMember(groupId, uid);
+      if (groupData.type === "animeRoleplay" && animeId !== groupData.animeId) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Character search must stay within the group's linked anime.",
+        );
+      }
+      if (groupData.type === "openRoleplay" && animeId) {
+        throw new HttpsError(
+          "failed-precondition",
+          "Open roleplay groups use the open character catalog.",
+        );
+      }
+    }
     if (animeId) {
       return catalog.familyCharacters(animeId, { page, limit, query });
     }
