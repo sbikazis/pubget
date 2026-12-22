@@ -78,6 +78,7 @@ const CORS: Record<string, string> = {
 
 export interface CallableEnv {
   FIREBASE_PROJECT_ID: string;
+  FIREBASE_STORAGE_BUCKET?: string;
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
   MEDIA_BUCKET?: R2Bucket;
@@ -456,6 +457,52 @@ function codeForFirestoreStatus(status: number): string {
 }
 
 /** GCS-shaped adapter: the domain only needs `file(key).copy(...)`. */
+function createLegacyGroupStorage(env: CallableEnv) {
+  const bucket = env.FIREBASE_STORAGE_BUCKET ||
+    `${env.FIREBASE_PROJECT_ID}.firebasestorage.app`;
+  return {
+    async deletePrefix(prefix: string) {
+      const token = await getGoogleAccessToken(
+        env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
+        env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        ["https://www.googleapis.com/auth/devstorage.full_control"],
+      );
+      let pageToken: string | undefined;
+      do {
+        const url = new URL(
+          `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o`,
+        );
+        url.searchParams.set("prefix", prefix);
+        url.searchParams.set("maxResults", "1000");
+        if (pageToken) url.searchParams.set("pageToken", pageToken);
+        const response = await fetch(url.toString(), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          throw new Error(`Legacy group media listing failed (${response.status}).`);
+        }
+        const result = await response.json() as {
+          items?: Array<{ name?: string }>;
+          nextPageToken?: string;
+        };
+        for (const item of result.items ?? []) {
+          if (!item.name || !item.name.startsWith(prefix)) continue;
+          const objectUrl =
+            `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(item.name)}`;
+          const deleted = await fetch(objectUrl, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!deleted.ok && deleted.status !== 404) {
+            throw new Error(`Legacy group media deletion failed (${deleted.status}).`);
+          }
+        }
+        pageToken = result.nextPageToken;
+      } while (pageToken);
+    },
+  };
+}
+
 function createGcsLikeBucket(r2: R2Bucket | undefined) {
   if (!r2) return undefined;
   return {
@@ -733,8 +780,13 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
   const mafiaLeave = createMafiaLeaveGame({
     db, FieldValue, HttpsError: CallableError, checkWinCondition,
   });
+  const legacyGroupStorage = createLegacyGroupStorage(env);
   const groupDisband = createGroupDisband({
-    db, FieldValue, HttpsError: CallableError, bucket: env.MEDIA_BUCKET,
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    bucket: env.MEDIA_BUCKET,
+    legacyStorage: legacyGroupStorage,
   });
   const homeSections = createHomeSections({ db, HttpsError: CallableError });
   return {
@@ -785,6 +837,7 @@ export async function runGameSchedulers(env: CallableEnv) {
       FieldValue,
       HttpsError: CallableError,
       bucket: env.MEDIA_BUCKET,
+      legacyStorage: createLegacyGroupStorage(env),
       batchSize: 10,
     });
   } catch (error) {
