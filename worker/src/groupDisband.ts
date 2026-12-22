@@ -208,7 +208,7 @@ export function createGroupDisband({
         const batch = db.batch();
         for (const memberId of memberIds) {
           if (memberId === founderId) continue;
-          batch.set(
+          batch.create(
             db.collection("users").doc(memberId).collection("notifications")
               .doc(`group_disbanded_${groupId}`),
             {
