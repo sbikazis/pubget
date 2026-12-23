@@ -26,10 +26,16 @@ import '../providers/private_chat_list_provider.dart';
 import '../providers/private_chat_provider.dart';
 
 class PrivateChatScreen extends StatefulWidget {
-  const PrivateChatScreen({required this.chatId, this.otherUserId, super.key});
+  const PrivateChatScreen({
+    required this.chatId,
+    this.otherUserId,
+    this.realtimeState,
+    super.key,
+  });
 
   final String chatId;
   final String? otherUserId;
+  final ConversationRealtimeState? realtimeState;
 
   @override
   State<PrivateChatScreen> createState() => _PrivateChatScreenState();
@@ -39,7 +45,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
     with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
-  final _realtime = ConversationRealtimeState();
+  ConversationRealtimeState? get _realtime => widget.realtimeState;
   Timer? _typingDebounce;
   Timer? _typingExpiry;
   Timer? _presenceHeartbeat;
@@ -75,8 +81,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
 
   void _writePresence(bool online) {
     final uid = _typingUserId;
-    if (uid == null) return;
-    unawaited(_realtime.setPresence(
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    unawaited(realtime.setPresence(
       scopeType: 'privateChats', scopeId: widget.chatId,
       userId: uid, online: online,
     ).catchError((_) {}));
@@ -117,8 +124,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     final uid = _typingUserId;
-    if (uid != null) {
-      unawaited(_realtime.setTyping(
+    final realtime = _realtime;
+    if (uid != null && realtime != null) {
+      unawaited(realtime.setTyping(
         scopeType: 'privateChats', scopeId: widget.chatId,
         userId: uid, typing: false,
       ).catchError((_) {}));
@@ -304,9 +312,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
                     message: chat.replyTarget!,
                     onClear: chat.clearReplyTarget,
                   ),
-                if (_typingUserId != null)
+                if (_typingUserId != null && _realtime != null)
                   StreamBuilder<Set<String>>(
-                    stream: _realtime.watchTyping(
+                    stream: _realtime!.watchTyping(
                       scopeType: 'privateChats',
                       scopeId: widget.chatId,
                       currentUserId: _typingUserId!,
@@ -445,23 +453,24 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
 
   void _onTypingChanged(String value) {
     final uid = _typingUserId;
-    if (uid == null) return;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     if (value.trim().isEmpty) {
-      unawaited(_realtime.setTyping(
+      unawaited(realtime.setTyping(
         scopeType: 'privateChats', scopeId: widget.chatId,
         userId: uid, typing: false,
       ).catchError((_) {}));
       return;
     }
     _typingDebounce = Timer(const Duration(milliseconds: 350), () {
-      unawaited(_realtime.setTyping(
+      unawaited(realtime.setTyping(
         scopeType: 'privateChats', scopeId: widget.chatId,
         userId: uid, typing: true,
       ).catchError((_) {}));
       _typingExpiry = Timer(const Duration(seconds: 5), () {
-        unawaited(_realtime.setTyping(
+        unawaited(realtime.setTyping(
           scopeType: 'privateChats', scopeId: widget.chatId,
           userId: uid, typing: false,
         ).catchError((_) {}));
