@@ -74,6 +74,21 @@ void main() {
     },
   );
 
+  test('late edit response cannot insert an old group message into a new session', () async {
+    final repository = _DelayedEditRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'group-a', currentUserId: 'alice');
+
+    final edit = provider.editMessage(messageId: 'old-message', text: 'edited');
+    await provider.open(groupId: 'group-b', currentUserId: 'alice');
+    repository.editCompleter.complete(Success(_serverMessage('old-message', text: 'edited')));
+    await edit;
+
+    expect(provider.groupId, 'group-b');
+    expect(provider.messages, isEmpty);
+  });
+
   test('stale leave completion cannot detach a newly opened group', () async {
     final repository = _FakeChatRepository(
       cancelDelay: const Duration(milliseconds: 20),
@@ -808,4 +823,15 @@ final class _TestNetworkService extends NetworkService {
   bool get isOnline => true;
 
   void pulse() => notifyListeners();
+}
+
+final class _DelayedEditRepository extends _FakeChatRepository {
+  final editCompleter = Completer<Result<ChatMessage>>();
+
+  @override
+  Future<Result<ChatMessage>> editMessage({
+    required String groupId,
+    required String messageId,
+    required String text,
+  }) => editCompleter.future;
 }
