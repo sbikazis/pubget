@@ -46,7 +46,7 @@ bool isR2MediaKey(String reference) {
   final imageExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp|gif)$');
   final videoExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(mp4|webm|mov)$');
   final audioExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(mp3|aac|ogg|m4a)$');
-  final documentExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(pdf|txt));
+  final documentExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(pdf|txt)$');
   final uid = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   if (parts.length == 3) {
     if (!uid.hasMatch(parts[1])) return false;
