@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/branding/pubget_logo.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_colors.dart';
+import '../core/theme/app_radius.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/widgets/pubget_design_system.dart';
 import '../features/authentication/providers/auth_provider.dart';
@@ -151,7 +152,7 @@ class AppShellDrawer extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                     gradient: LinearGradient(
                       begin: AlignmentDirectional.topStart,
                       end: AlignmentDirectional.bottomEnd,

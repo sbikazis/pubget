@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../models/event_models.dart';
 import 'event_widgets.dart';
+import '../../../core/theme/app_radius.dart';
 
 class HomeEventCard extends StatelessWidget {
   const HomeEventCard({required this.event, super.key});
@@ -117,7 +118,7 @@ class _TypeBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -279,7 +280,7 @@ class _Bar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Stack(
         children: <Widget>[
           LinearProgressIndicator(
@@ -401,7 +402,7 @@ class _VersusBody extends StatelessWidget {
       children: <Widget>[
         Expanded(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
             child: option.imageUrl.isEmpty
                 ? ColoredBox(
                     color: Theme.of(
@@ -465,7 +466,7 @@ class _PredictionBody extends StatelessWidget {
         Text(question, maxLines: 2, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 8),
         ClipRRect(
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
           child: Row(
             children: <Widget>[
               Expanded(

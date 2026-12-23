@@ -19,6 +19,7 @@ import '../../edits/widgets/reel_metadata.dart';
 import '../../groups/services/storage_video_controller.dart';
 import '../../social/models/public_profile.dart';
 import '../../social/repositories/profile_repository.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Canonical `/reel/:reelId` surface.
 ///
@@ -285,7 +286,7 @@ class _ReelDetailsPageState extends State<ReelDetailsPage> {
     final name = _creatorName(edit);
     return InkWell(
       key: const Key('reel-creator'),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       onTap: edit.displayCreatorId.isEmpty
           ? null
           : () => AppNavigation.go(

@@ -9,6 +9,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../models/social_models.dart';
 import '../providers/social_provider.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Same 0–7 Respect grant used on Profile. Optimistic — closes immediately.
 /// [silentFailure] suppresses error snackbars (Edits feed edge-case).
@@ -71,7 +72,7 @@ class _GiveRespectSheetState extends State<_GiveRespectSheet> {
               height: 4,
               decoration: BoxDecoration(
                 color: Colors.white24,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
             ),
           ),

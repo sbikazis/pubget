@@ -22,6 +22,7 @@ import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_library_provider.dart';
 import '../widgets/anime_hub_widgets.dart';
 import '../widgets/anime_widgets.dart';
+import '../../../core/theme/app_radius.dart';
 
 class AnimeCharacterPage extends StatelessWidget {
   const AnimeCharacterPage({required this.characterId, super.key});
@@ -370,7 +371,7 @@ class _StatChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: AppColors.royalDusk,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -567,7 +568,7 @@ class _AppearanceList extends StatelessWidget {
               child: item.imageUrl == null
                   ? const Icon(Icons.movie_outlined)
                   : ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       child: AnimePoster(
                         images: AnimeImages(thumbnailUrl: item.imageUrl),
                         memCacheWidth: 120,

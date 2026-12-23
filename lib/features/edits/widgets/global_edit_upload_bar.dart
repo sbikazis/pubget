@@ -185,7 +185,7 @@ class _PrimaryBar extends StatelessWidget {
                   job.phase == EditUploadJobPhase.queued) ...<Widget>[
                 const SizedBox(height: AppSpacing.xs),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: LinearProgressIndicator(
                     value: job.progress <= 0 ? null : job.progress,
                     minHeight: 3,
@@ -197,7 +197,7 @@ class _PrimaryBar extends StatelessWidget {
               if (processing) ...<Widget>[
                 const SizedBox(height: AppSpacing.xs),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: LinearProgressIndicator(
                     minHeight: 3,
                     backgroundColor: fg.withValues(alpha: 0.15),

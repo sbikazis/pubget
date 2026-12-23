@@ -276,7 +276,7 @@ class _AchievementCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: rarityColor.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
                           border: Border.all(
                             color: rarityColor.withValues(alpha: 0.7),
                           ),
@@ -396,7 +396,7 @@ class _ConditionRow extends StatelessWidget {
         if (showBar) ...[
           const SizedBox(height: 6),
           ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 7,

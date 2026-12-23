@@ -9,6 +9,7 @@ import '../models/anime_rating_models.dart';
 import '../theme/anime_hub_colors.dart';
 import 'anime_hub_widgets.dart';
 import 'anime_widgets.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// The Anime Hub details hero.
 ///
@@ -157,7 +158,7 @@ class _CoverCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: Colors.black54,
@@ -169,7 +170,7 @@ class _CoverCard extends StatelessWidget {
       child: Hero(
         tag: animePosterHeroTag(anime.id),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           child: SizedBox(
             width: 128,
             child: AnimePoster(
@@ -314,7 +315,7 @@ class _RatingRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: hub.gold,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -368,7 +369,7 @@ class _MetaChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: background ?? theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

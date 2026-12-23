@@ -4,6 +4,7 @@ import '../branding/pubget_logo.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import 'pubget_tooltip.dart';
+import '../../core/theme/app_radius.dart';
 
 /// Settings control: user-supplied Japanese emblem.
 class PubgetLuxurySettingsButton extends StatelessWidget {
@@ -345,7 +346,7 @@ class PubgetKatanaCoinChip extends StatelessWidget {
         child: InkWell(
           key: const Key('home-coins'),
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
           child: Ink(
             padding: EdgeInsetsDirectional.only(
               start: compact ? 3 : 4,
@@ -354,7 +355,7 @@ class PubgetKatanaCoinChip extends StatelessWidget {
               bottom: compact ? 3 : 4,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
               gradient: const LinearGradient(
                 colors: <Color>[
                   Color(0xFF3A2460),

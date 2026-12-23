@@ -32,6 +32,7 @@ import '../widgets/edit_action_button.dart';
 import '../widgets/edit_comments_sheet.dart';
 import '../widgets/reel_metadata.dart';
 import '../../reels/reels_brand.dart';
+import '../../../core/theme/app_radius.dart';
 
 class EditFeedPage extends StatefulWidget {
   const EditFeedPage({
@@ -297,7 +298,7 @@ class _EditFeedPageState extends State<EditFeedPage>
                 }),
                 shape: WidgetStateProperty.all(
                   RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
                   ),
                 ),
               ),
@@ -841,7 +842,7 @@ class _CreatorOverlay extends StatelessWidget {
             context,
             '/profile?uid=${edit.displayCreatorId}',
           ),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           child: Row(
             children: <Widget>[
               Container(
@@ -881,7 +882,7 @@ class _CreatorOverlay extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.gold.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
                     copy.fan,
@@ -975,7 +976,7 @@ class _HashTagChip extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: AppColors.royalDusk.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
         ),
         child: Text(

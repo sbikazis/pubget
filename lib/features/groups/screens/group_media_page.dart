@@ -9,6 +9,7 @@ import '../models/chat_models.dart';
 import '../providers/chat_media_library.dart';
 import '../repositories/chat_repository.dart';
 import 'media_viewer_page.dart';
+import '../../../core/theme/app_radius.dart';
 
 enum _MediaFilter { all, images, videos, gifs, stickers, audio }
 
@@ -223,7 +224,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
                                       .colorScheme
                                       .surfaceContainerHighest
                                       .withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(AppRadius.sm),
                                 ),
                                 child: Text(copy.chatMediaLoadMore),
                               ),

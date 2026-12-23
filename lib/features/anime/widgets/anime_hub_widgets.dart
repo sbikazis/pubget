@@ -8,6 +8,7 @@ import '../../../core/widgets/pubget_skeleton.dart';
 import '../l10n/anime_copy.dart';
 import '../models/anime_rating_models.dart';
 import '../theme/anime_hub_colors.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// The hub's own backdrop, so the Anime Hub keeps its identity without
 /// changing the palette of the rest of the app.
@@ -426,7 +427,7 @@ class _PosterPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: background ?? theme.colorScheme.surface.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -528,7 +529,7 @@ class AnimeHubNetworkTile extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: hub.royalPurple.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
                   trailingLabel!,
@@ -684,7 +685,7 @@ class AnimeVoteDistribution extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: InkWell(
               onTap: tappable ? () => onScoreTapped!(index + 1) : null,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                 child: Row(
@@ -741,7 +742,7 @@ class _GradientBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: Stack(
         children: <Widget>[
           Container(
@@ -1058,7 +1059,7 @@ class AnimeHubFactTile extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: hub.royalPurple.withValues(alpha: 0.18)),
       ),
       child: Column(
@@ -1133,7 +1134,7 @@ class AnimeSensitiveContentNotice extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: hub.royalPurple.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(color: hub.gold.withValues(alpha: 0.45)),
       ),
       child: Row(

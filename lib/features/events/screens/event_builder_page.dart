@@ -21,6 +21,7 @@ import '../models/event_type_registry.dart';
 import '../providers/event_providers.dart';
 import '../widgets/event_crosspost_sheet.dart';
 import '../widgets/event_widgets.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Step-by-step event creation flow (spec 14.2):
 /// scope <- type <- content <- duration <- mandatory preview <- publish.
@@ -452,14 +453,14 @@ class _EventBuilderPageState extends State<EventBuilderPage> {
         children: <Widget>[
           InkWell(
             key: Key('create-option-image-$index'),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: form.uploading ? null : () => _pickOptionImage(form),
             child: Container(
               width: 64,
               height: 64,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
               ),
               child: form.uploading
@@ -529,7 +530,7 @@ class _EventBuilderPageState extends State<EventBuilderPage> {
       child: Row(
         children: <Widget>[
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox(
               width: 40,
               height: 56,
@@ -666,7 +667,7 @@ class _EventBuilderPageState extends State<EventBuilderPage> {
               color: quota.exhausted
                   ? Theme.of(context).colorScheme.errorContainer
                   : Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Text(
               quota.exhausted
@@ -1251,7 +1252,7 @@ class _ScopeCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
           color: selected
               ? theme.colorScheme.primary
@@ -1263,7 +1264,7 @@ class _ScopeCard extends StatelessWidget {
             : Colors.transparent,
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1319,7 +1320,7 @@ class _TypeCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
           color: selected
               ? theme.colorScheme.primary
@@ -1331,7 +1332,7 @@ class _TypeCard extends StatelessWidget {
             : Colors.transparent,
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1377,7 +1378,7 @@ class _PreviewChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         color: theme.colorScheme.surfaceContainerHighest,
       ),
       child: Row(

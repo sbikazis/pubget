@@ -851,7 +851,7 @@ class _DeletedBubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: (isMine ? contrast.outgoingBubble : contrast.incomingBubble)
                 .withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Text(
             label,
@@ -895,7 +895,7 @@ class _MessageContent extends StatelessWidget {
       return InkWell(
         key: const Key('sticker-tap-target'),
         onTap: onStickerTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: Padding(
           padding: const EdgeInsets.all(2),
           child: StickerMark(stickerKey: message.stickerKey ?? '', size: 112),
@@ -914,7 +914,7 @@ class _MessageContent extends StatelessWidget {
       return InkWell(
         key: const Key('sticker-tap-target'),
         onTap: onStickerTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: SizedBox(
           width: 140,
           height: 140,
@@ -1311,7 +1311,7 @@ class _ChatMediaTile extends StatelessWidget {
       key: ValueKey<String>('media-${message.id}'),
       onTap: onTap,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         child: SizedBox(
           width: width,
           height: height,

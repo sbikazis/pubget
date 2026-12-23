@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../models/achievement_models.dart';
 import 'achievement_badge_widget.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Full-screen unlock celebration (1–2s). Shown once per unlock id.
 ///
@@ -176,7 +177,7 @@ class _RarityChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(color: color.withValues(alpha: 0.7)),
       ),
       child: Text(

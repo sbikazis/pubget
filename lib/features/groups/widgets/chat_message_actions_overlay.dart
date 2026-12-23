@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat_models.dart';
 import 'chat_contrast_theme.dart';
 import 'chat_message_bubble.dart';
+import '../../../core/theme/app_radius.dart';
 
 enum ChatMessageAction {
   reply,
@@ -265,7 +266,7 @@ class _ReactionOverlayState extends State<ReactionOverlay>
                         ),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             boxShadow: const <BoxShadow>[
                               BoxShadow(
                                 color: Color(0x40000000),
@@ -555,7 +556,7 @@ class _OverflowActionsMenu extends StatelessWidget {
       color: const Color(0xFF233138),
       elevation: 12,
       shadowColor: const Color(0x66000000),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 180, maxWidth: 240),
         child: Padding(

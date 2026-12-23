@@ -10,6 +10,7 @@ import '../network/network_service.dart';
 import '../theme/app_spacing.dart';
 import 'pubget_buttons.dart';
 import 'pubget_skeleton.dart';
+import '../../core/theme/app_radius.dart';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Axis 02 §2.1 / §2.2 — one honest verdict for every screen.
@@ -132,7 +133,7 @@ class PubgetPageLoading extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: SizedBox(width: width, height: height),
     );

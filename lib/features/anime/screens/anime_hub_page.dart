@@ -17,6 +17,7 @@ import '../providers/anime_providers.dart';
 import '../widgets/anime_hub_drawer.dart';
 import '../widgets/anime_widgets.dart';
 import 'anime_search_page.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// The hub is organised by destination: the landing view is the newest-first
 /// catalog, and seasonal, popular, and community discovery each keep their own
@@ -348,12 +349,12 @@ Widget _recommendationsSection(BuildContext context) {
                     width: 132,
                     child: InkWell(
                       onTap: () => AnimeLinks.openDetails(context, anime.id),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             child: AnimePoster(
                               images: anime.images,
                               memCacheWidth: 264,
@@ -417,12 +418,12 @@ class _CommunityAnimeStrip extends StatelessWidget {
                   width: 132,
                   child: InkWell(
                     onTap: () => AnimeLinks.openDetails(context, item.animeId),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           child: AnimePoster(
                             images: AnimeImages(thumbnailUrl: item.imageUrl),
                             memCacheWidth: 264,
@@ -483,12 +484,12 @@ class _CommunityCharacterStrip extends StatelessWidget {
                 child: InkWell(
                   onTap: () =>
                       AnimeLinks.openCharacter(context, item.characterId),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         child: AnimePoster(
                           images: AnimeImages(thumbnailUrl: item.imageUrl),
                           memCacheWidth: 264,

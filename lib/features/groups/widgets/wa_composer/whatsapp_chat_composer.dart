@@ -18,6 +18,7 @@ import 'wa_colors.dart';
 import 'wa_emoji_panel.dart';
 import 'wa_in_app_camera.dart';
 import 'wa_media_preview.dart';
+import '../../../../core/theme/app_radius.dart';
 
 enum WaComposerMode { idle, holding, locked }
 
@@ -801,7 +802,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
       constraints: const BoxConstraints(minHeight: 46),
       decoration: BoxDecoration(
         color: WaColors.pill(context),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -922,7 +923,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: _slideCancel ? const Color(0xFF3A2025) : WaColors.darkPill,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
         child: Row(
           children: <Widget>[
@@ -1006,7 +1007,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
       padding: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(
         color: WaColors.darkPill,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
       ),
       child: Row(
         children: <Widget>[

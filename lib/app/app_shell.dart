@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_colors.dart';
+import '../core/theme/app_radius.dart';
+import '../core/theme/app_shadows.dart';
 import '../features/reels/screens/reels_feed_page.dart';
 import '../features/groups/screens/groups_home_page.dart';
 import '../features/groups/screens/joined_groups_page.dart';
@@ -88,58 +90,68 @@ class _AppShellState extends State<AppShell> {
         key: _scaffoldKey,
         drawer: const AppShellDrawer(),
         body: IndexedStack(index: tab.index, children: pages),
-        bottomNavigationBar: Material(
-          color: Theme.of(context).colorScheme.surface,
-          elevation: 8,
-          child: SafeArea(
-            child: SizedBox(
-              height: 72,
-              child: Row(
-                children: <Widget>[
-                  _TabButton(
-                    tabKey: const Key('shell-tab-discover'),
-                    selected: tab == AppShellTab.discover,
-                    icon: Icons.explore_outlined,
-                    selectedIcon: Icons.explore,
-                    label: copy.tabDiscover,
-                    onTap: () => _go(path, AppShellTab.discover),
-                  ),
-                  _TabButton(
-                    tabKey: const Key('shell-tab-groups'),
-                    selected: tab == AppShellTab.groups,
-                    icon: Icons.groups_outlined,
-                    selectedIcon: Icons.groups,
-                    label: copy.tabGroups,
-                    badge: unread.myGroups,
-                    onTap: () => _go(path, AppShellTab.groups),
-                  ),
-                  _TabButton(
-                    tabKey: const Key('shell-tab-joined'),
-                    selected: tab == AppShellTab.joined,
-                    icon: Icons.group_outlined,
-                    selectedIcon: Icons.group,
-                    label: copy.tabJoined,
-                    badge: unread.joinedGroups,
-                    onTap: () => _go(path, AppShellTab.joined),
-                  ),
-                  _TabButton(
-                    tabKey: const Key('shell-tab-private'),
-                    selected: tab == AppShellTab.private,
-                    icon: Icons.forum_outlined,
-                    selectedIcon: Icons.forum,
-                    label: copy.tabPrivate,
-                    badge: unread.privateChats,
-                    onTap: () => _go(path, AppShellTab.private),
-                  ),
-                  _TabButton(
-                    tabKey: const Key('shell-tab-edits'),
-                    selected: tab == AppShellTab.edits,
-                    icon: Icons.movie_filter_outlined,
-                    selectedIcon: Icons.movie_filter,
-                    label: copy.tabEdits,
-                    onTap: () => _go(path, AppShellTab.edits),
-                  ),
-                ],
+        bottomNavigationBar: DecoratedBox(
+          // A hairline of gold marks the bar as the shell's horizon — the same
+          // accent used by the drawer header and profile hero (§1.3, §4.2).
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(
+              top: BorderSide(color: AppColors.gold.withValues(alpha: 0.35)),
+            ),
+            boxShadow: AppShadows.elevated(Theme.of(context).brightness),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: SafeArea(
+              child: SizedBox(
+                height: 72,
+                child: Row(
+                  children: <Widget>[
+                    _TabButton(
+                      tabKey: const Key('shell-tab-discover'),
+                      selected: tab == AppShellTab.discover,
+                      icon: Icons.explore_outlined,
+                      selectedIcon: Icons.explore,
+                      label: copy.tabDiscover,
+                      onTap: () => _go(path, AppShellTab.discover),
+                    ),
+                    _TabButton(
+                      tabKey: const Key('shell-tab-groups'),
+                      selected: tab == AppShellTab.groups,
+                      icon: Icons.groups_outlined,
+                      selectedIcon: Icons.groups,
+                      label: copy.tabGroups,
+                      badge: unread.myGroups,
+                      onTap: () => _go(path, AppShellTab.groups),
+                    ),
+                    _TabButton(
+                      tabKey: const Key('shell-tab-joined'),
+                      selected: tab == AppShellTab.joined,
+                      icon: Icons.group_outlined,
+                      selectedIcon: Icons.group,
+                      label: copy.tabJoined,
+                      badge: unread.joinedGroups,
+                      onTap: () => _go(path, AppShellTab.joined),
+                    ),
+                    _TabButton(
+                      tabKey: const Key('shell-tab-private'),
+                      selected: tab == AppShellTab.private,
+                      icon: Icons.forum_outlined,
+                      selectedIcon: Icons.forum,
+                      label: copy.tabPrivate,
+                      badge: unread.privateChats,
+                      onTap: () => _go(path, AppShellTab.private),
+                    ),
+                    _TabButton(
+                      tabKey: const Key('shell-tab-edits'),
+                      selected: tab == AppShellTab.edits,
+                      icon: Icons.movie_filter_outlined,
+                      selectedIcon: Icons.movie_filter,
+                      label: copy.tabEdits,
+                      onTap: () => _go(path, AppShellTab.edits),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -182,7 +194,7 @@ class _TabButton extends StatelessWidget {
       child: InkWell(
         key: tabKey,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
@@ -196,7 +208,7 @@ class _TabButton extends StatelessWidget {
                 color: selected
                     ? AppColors.gold.withValues(alpha: 0.16)
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: UnreadBadge(
                 count: badge,

@@ -17,6 +17,7 @@ import '../models/profile_social_link.dart';
 import '../providers/profile_provider.dart';
 import '../repositories/profile_repository.dart';
 import '../widgets/profile_chrome.dart';
+import '../../../core/theme/app_radius.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -91,7 +92,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             AspectRatio(
               aspectRatio: 16 / 9,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: _coverBytes != null
                     ? Image.memory(_coverBytes!, fit: BoxFit.cover)
                     : (own?.coverUrl == null || own!.coverUrl!.isEmpty)

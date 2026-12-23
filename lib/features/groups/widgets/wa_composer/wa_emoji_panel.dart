@@ -13,6 +13,7 @@ import '../../data/sticker_store.dart';
 import '../../data/user_sticker_store.dart';
 import 'wa_colors.dart';
 import 'whatsapp_chat_composer.dart';
+import '../../../../core/theme/app_radius.dart';
 
 enum WaPanelTab { stickers, emoji }
 
@@ -311,7 +312,7 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: WaColors.segmentIdle,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: Row(
                     children: <Widget>[
@@ -385,13 +386,13 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? WaColors.segmentActive : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: IconTheme(
             data: IconThemeData(
@@ -441,10 +442,10 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
           final entry = items[index - 1];
           return InkWell(
             key: Key('user-sticker-$index'),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: _sendingSticker ? null : () => _sendStickerEntry(entry),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Image.file(
                 File(entry.path),
                 fit: BoxFit.cover,
@@ -459,7 +460,7 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
         final sticker = stickerCatalog[index - items.length - 1];
         return InkWell(
           key: Key('catalog-sticker-${sticker.key}'),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: _sendingSticker
               ? null
               : () async {
@@ -511,9 +512,9 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
     return Material(
       key: const Key('composer-create-sticker'),
       color: WaColors.createStickerBg,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: _createSticker,
         child: const Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -586,13 +587,13 @@ class _WaEmojiPanelState extends State<WaEmojiPanel> {
           return InkWell(
             key: Key('emoji-cat-${cat.id}'),
             onTap: () => setState(() => _emojiCategoryIndex = index),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected ? WaColors.segmentActive : WaColors.darkPill,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Text(
                 cat.labelAr,
@@ -644,7 +645,7 @@ class _StickerPreviewSheet extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               child: Image.memory(
                 bytes,
                 width: 160,

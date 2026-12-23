@@ -8,6 +8,7 @@ import '../../../core/widgets/app_image_loader.dart';
 import '../../../core/widgets/pubget_card.dart';
 import '../l10n/edit_copy.dart';
 import '../models/edit_models.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Small pill used for every Reel metadata token.
 class ReelChip extends StatelessWidget {
@@ -43,10 +44,10 @@ class ReelChip extends StatelessWidget {
         : theme.colorScheme.onSurface;
     return Material(
       color: background,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         child: Semantics(
           label: semanticLabel ?? label,
           button: onTap != null,
@@ -178,10 +179,10 @@ class ReelAudioAttribution extends StatelessWidget {
       color: onDark
           ? Colors.black.withValues(alpha: 0.28)
           : Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: InkWell(
         key: const Key('reel-audio-attribution'),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         onTap: () =>
             AppNavigation.go(context, PubgetLinks.audioPath(edit.audioId)),
         child: Padding(

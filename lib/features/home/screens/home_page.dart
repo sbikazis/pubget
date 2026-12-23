@@ -27,6 +27,7 @@ import '../providers/home_provider.dart';
 import '../widgets/home_luxury_tiles.dart';
 import '../widgets/home_ranked_sections.dart';
 import '../../achievements/widgets/home_achievements_strip.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// One entry per concrete Home surface. Keeping the tree as tokens lets the
 /// sliver list build only the sections that are actually near the viewport.
@@ -734,13 +735,13 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
                     return SizedBox(
                       width: 118,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
                         onTap: () => AppNavigation.go(
                           context,
                           PubgetLinks.reelPath(reel.id),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [

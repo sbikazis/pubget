@@ -11,6 +11,7 @@ import '../../../../core/widgets/pubget_bottom_sheet.dart';
 import '../../../games/models/game_type_registry.dart';
 import '../../../games/widgets/game_widgets.dart';
 import 'wa_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 
 /// Premium Telegram / iOS 18–style attachment picker.
 ///
@@ -433,7 +434,7 @@ class _WaGamesSheet extends StatelessWidget {
                 final spec = games[index];
                 return ListTile(
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   tileColor: WaColors.darkPill,
                   leading: CircleAvatar(

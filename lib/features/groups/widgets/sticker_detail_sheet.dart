@@ -12,6 +12,7 @@ import '../data/sticker_catalog.dart';
 import '../data/user_sticker_store.dart';
 import '../models/chat_models.dart';
 import 'wa_composer/wa_colors.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Single-tap sticker sheet: preview, original creator, and save action.
 class StickerDetailSheet extends StatefulWidget {
@@ -199,7 +200,7 @@ class _StickerDetailSheetState extends State<StickerDetailSheet> {
                           ),
                         )
                       : ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
                           child: AppImageLoader(
                             imageUrl:
                                 message.mediaUrl ?? message.thumbnailUrl ?? '',

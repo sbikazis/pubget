@@ -32,6 +32,7 @@ import '../widgets/anime_details_hero.dart';
 import '../widgets/anime_list_status_sheet.dart';
 import '../widgets/anime_trailer.dart';
 import '../widgets/anime_widgets.dart';
+import '../../../core/theme/app_radius.dart';
 
 class AnimeDetailsPage extends StatefulWidget {
   const AnimeDetailsPage({required this.animeId, super.key});
@@ -1407,7 +1408,7 @@ class _CharactersSection extends StatelessWidget {
                         children: <Widget>[
                           Expanded(
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.md),
                               child: AnimePoster(
                                 images: AnimeImages(
                                   thumbnailUrl: staff.imageUrl,
@@ -1535,7 +1536,7 @@ class _CharacterProfileSheetState extends State<_CharacterProfileSheet> {
           children: <Widget>[
             if (character.imageUrl != null)
               ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
                 child: ColoredBox(
                   color: AppColors.royalNight,
                   child: AspectRatio(
@@ -1900,7 +1901,7 @@ class _CharacterProfileSheetState extends State<_CharacterProfileSheet> {
           onTap: item.id.isEmpty
               ? null
               : () => AnimeLinks.openDetails(context, item.id),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           child: Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             child: Row(

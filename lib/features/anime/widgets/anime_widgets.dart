@@ -860,7 +860,7 @@ class _AnimeScorePill extends StatelessWidget {
       key: Key(isApp ? 'score-badge-app' : 'score-badge-mal'),
       decoration: BoxDecoration(
         color: AppColors.royalNight.withValues(alpha: 0.88),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         border: Border.all(
           color: isApp ? AppColors.goldSheen : const Color(0xFF2E51A2),
         ),

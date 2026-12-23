@@ -19,6 +19,7 @@ import '../../kirari/data/kirari_repository.dart';
 import '../../kirari/l10n/kirari_copy.dart';
 import '../../social/models/public_profile.dart';
 import '../../social/repositories/profile_repository.dart';
+import '../../../core/theme/app_radius.dart';
 
 /// Canonical `/audio/:audioId` surface.
 ///
@@ -151,7 +152,7 @@ class _AudioPageState extends State<AudioPage> {
                         for (final reel in _kirariReels)
                           InkWell(
                             key: ValueKey('kirari-audio-${reel.id}'),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             onTap: () => AppNavigation.go(
                               context,
                               PubgetLinks.reelPath(reel.id),
@@ -162,7 +163,7 @@ class _AudioPageState extends State<AudioPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(AppRadius.md),
                                     child: AspectRatio(
                                       aspectRatio: 9 / 16,
                                       child: reel.coverUrl.isEmpty
@@ -262,7 +263,7 @@ class _AudioPageState extends State<AudioPage> {
           const SizedBox(height: AppSpacing.md),
           InkWell(
             key: const Key('audio-source-creator'),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             onTap: () => AppNavigation.go(
               context,
               PubgetLinks.profilePath(_originalReel!.displayCreatorId),

@@ -12,6 +12,7 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 
 import '../../../../core/widgets/pubget_atmosphere.dart';
 import 'wa_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 
 final class WaCapturedMedia {
   const WaCapturedMedia({
@@ -672,7 +673,7 @@ class _CameraScreenState extends State<CameraScreen>
                             color: const Color(0xFFF2C94C),
                             width: 1.6,
                           ),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                       ),
                     ),
@@ -896,7 +897,7 @@ class _GalleryThumb extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           border: Border.all(color: Colors.white, width: 2),
           color: Colors.white.withValues(alpha: 0.12),
           image: bytes == null
@@ -1309,14 +1310,14 @@ class _CaptureReview extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppRadius.xl),
                     child: BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.42),
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.12),
                           ),
@@ -1335,7 +1336,7 @@ class _CaptureReview extends StatelessWidget {
                                     vertical: 14,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(AppRadius.lg),
                                   ),
                                 ),
                                 child: Text(
@@ -1358,7 +1359,7 @@ class _CaptureReview extends StatelessWidget {
                                     vertical: 14,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(AppRadius.lg),
                                   ),
                                 ),
                                 child: Text(

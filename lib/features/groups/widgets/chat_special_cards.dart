@@ -9,6 +9,7 @@ import '../../../core/widgets/pubget_design_system.dart';
 import '../../games/models/game_type_registry.dart';
 import '../models/chat_models.dart';
 import 'chat_contrast_theme.dart';
+import '../../../core/theme/app_radius.dart';
 
 const _gameAccent = Color(0xFF6C5CE7);
 const _waGreen = Color(0xFF00A884);
@@ -74,7 +75,7 @@ class ChatGameLobbyCard extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: dark ? const Color(0xFF202C33) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: _gameAccent, width: 1.2),
             boxShadow: const <BoxShadow>[
               BoxShadow(
@@ -325,7 +326,7 @@ class ChatNewMemberCard extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -464,7 +465,7 @@ class _InfoChip extends StatelessWidget {
         color: dark
             ? Colors.white.withValues(alpha: 0.08)
             : Colors.black.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Text(
         label,
@@ -508,11 +509,11 @@ class ChatEventCard extends StatelessWidget {
         ),
         child: Material(
           color: dark ? const Color(0xFF202C33) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           child: InkWell(
             key: ValueKey<String>('message-${message.id}'),
             onTap: onOpen,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -543,7 +544,7 @@ class ChatEventCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFF8C00).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Text(
                         when,
@@ -598,7 +599,7 @@ class _RsvpChip extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: const Color(0x148696A0),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         child: Text(
           label,
@@ -642,7 +643,7 @@ class ChatDebateCard extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
           decoration: BoxDecoration(
             color: dark ? const Color(0xFF202C33) : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: const Border(
               left: BorderSide(color: Color(0xFFD8A838), width: 4),
             ),
@@ -675,7 +676,7 @@ class ChatDebateCard extends StatelessWidget {
                   color: dark
                       ? Colors.white.withValues(alpha: 0.05)
                       : Colors.black.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Text(
                   theory,
@@ -746,7 +747,7 @@ class ChatDateDivider extends StatelessWidget {
           color: dark
               ? const Color(0x99202C33)
               : const Color(0xE6E9EDEF),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Text(
           label,
@@ -822,7 +823,7 @@ class ChatJumpHighlight extends StatelessWidget {
         return DecoratedBox(
           decoration: BoxDecoration(
             color: accent.withValues(alpha: (alpha * 0.22).clamp(0.0, 1.0)),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: child,
         );
