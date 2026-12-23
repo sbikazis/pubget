@@ -335,10 +335,17 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         metadata: { groupId, messageId },
       }).catch(() => {});
     }
+    const createdAt = timestampDate(response && response.createdAt);
     return {
       ok: true,
       messageId,
-      message: { ...response, createdAt: new Date().toISOString() },
+      message: {
+        ...response,
+        // A retry must return the original server creation time, not the
+        // retry's wall-clock time. New writes use a serverTimestamp sentinel
+        // until Firestore resolves it, so the callable supplies a fallback.
+        createdAt: createdAt ? createdAt.toISOString() : new Date().toISOString(),
+      },
     };
   }
 
