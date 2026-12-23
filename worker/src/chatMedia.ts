@@ -29,7 +29,7 @@ const ALLOWED_TYPES: Record<string, Set<string>> = {
   gif: new Set(["image/gif"]),
   video: new Set(["video/mp4", "video/webm", "video/quicktime"]),
   audio: new Set(["audio/mpeg", "audio/aac", "audio/ogg", "audio/mp4"]),
-  file: new Set(["application/pdf", "text/plain"]),
+  file: new Set(["application/pdf"]),
 };
 
 const MEDIA_KIND: Record<string, string> = {
@@ -99,7 +99,7 @@ export function createChatMediaRegistrar({
     const filename = parts[3] ?? "";
     if (parts.length !== 4 || parts[0] !== scopeType ||
         parts[1] !== scopeId || parts[2] !== uid ||
-        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/.test(filename)) {
+        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf)$/.test(filename)) {
       return fail(HttpsError, "permission-denied", "This media does not belong to this conversation.");
     }
 
@@ -262,7 +262,7 @@ export function createChatMediaDiscarder({ db, bucket, FieldValue, HttpsError }:
       const filename = parts[3] ?? "";
       if (parts.length !== 4 || parts[0] !== scopeType ||
           parts[1] !== scopeId || parts[2] !== uid ||
-          !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/.test(filename)) {
+          !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf)$/.test(filename)) {
         return fail(HttpsError, "permission-denied", "This media does not belong to you.");
       }
       const object = await bucket.head(key);
