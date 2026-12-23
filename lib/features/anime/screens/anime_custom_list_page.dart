@@ -57,43 +57,45 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           if (widget.own && list != null) _EditMenu(list: list),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: detail == null ? LoadingState.loading : LoadingState.loaded,
-        empty: PubgetEmptyState(
-          title: AnimeCopy.of(context).emptyCatalog,
-          message: AnimeCopy.of(context).libraryEmptyMessage,
-          icon: Icons.list,
-        ),
-        child: ListView.separated(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, index) {
-            final item = items[index];
-            return PubgetCard(
-              onTap: () => AnimeLinks.openDetails(context, item.animeId),
-              child: ListTile(
-                title: Text(
-                  item.title.isEmpty
-                      ? 'Anime ${item.animeId}'
-                      : item.title,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: detail == null ? LoadingState.loading : LoadingState.loaded,
+          empty: PubgetEmptyState(
+            title: AnimeCopy.of(context).emptyCatalog,
+            message: AnimeCopy.of(context).libraryEmptyMessage,
+            icon: Icons.list,
+          ),
+          child: ListView.separated(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return PubgetCard(
+                onTap: () => AnimeLinks.openDetails(context, item.animeId),
+                child: ListTile(
+                  title: Text(
+                    item.title.isEmpty
+                        ? 'Anime ${item.animeId}'
+                        : item.title,
+                  ),
+                  subtitle: Text(item.animeId),
+                  trailing: widget.own
+                      ? IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: library.saving
+                              ? null
+                              : () => library.removeFromCustomList(
+                                  listId: widget.listId,
+                                  animeId: item.animeId,
+                                ),
+                        )
+                      : null,
                 ),
-                subtitle: Text(item.animeId),
-                trailing: widget.own
-                    ? IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: library.saving
-                            ? null
-                            : () => library.removeFromCustomList(
-                                listId: widget.listId,
-                                animeId: item.animeId,
-                              ),
-                      )
-                    : null,
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
+        )
       ),
     );
   }

@@ -83,61 +83,63 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
           ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: state.state,
-        onRetry: () =>
-            context.read<GameProvider>().open(widget.gameId, userId: uid),
-        empty: PubgetEmptyState(
-          title: copy.missing,
-          message: copy.missing,
-        ),
-         error: GameErrorState(
-           failure: state.failure,
-           onRetry: () =>
-               context.read<GameProvider>().open(widget.gameId, userId: uid),
-         ),
-        offline: PubgetOfflineState(
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: state.state,
           onRetry: () =>
               context.read<GameProvider>().open(widget.gameId, userId: uid),
-        ),
-        child: game == null
-            ? const SizedBox.shrink()
-            : ListView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                children: <Widget>[
-                  GameHeader(game: game),
-                  const SizedBox(height: AppSpacing.sm),
-                  if (spec != null) ...[
-                    Text(_infoLine(context, game, spec)),
-                    const SizedBox(height: AppSpacing.xs),
-                    // The Game Center has to show each game's duration,
-                    // difficulty, win condition, and type.
-                    Text(
-                      '${copy.difficultyTitle}: '
-                      '${copy.difficulty(game.configuration.difficulty)}'
-                      ' · ${copy.winCondition}: ${copy.winConditionFor(spec.type)}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+          empty: PubgetEmptyState(
+            title: copy.missing,
+            message: copy.missing,
+          ),
+           error: GameErrorState(
+             failure: state.failure,
+             onRetry: () =>
+                 context.read<GameProvider>().open(widget.gameId, userId: uid),
+           ),
+          offline: PubgetOfflineState(
+            onRetry: () =>
+                context.read<GameProvider>().open(widget.gameId, userId: uid),
+          ),
+          child: game == null
+              ? const SizedBox.shrink()
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  children: <Widget>[
+                    GameHeader(game: game),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (spec != null) ...[
+                      Text(_infoLine(context, game, spec)),
+                      const SizedBox(height: AppSpacing.xs),
+                      // The Game Center has to show each game's duration,
+                      // difficulty, win condition, and type.
+                      Text(
+                        '${copy.difficultyTitle}: '
+                        '${copy.difficulty(game.configuration.difficulty)}'
+                        ' · ${copy.winCondition}: ${copy.winConditionFor(spec.type)}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    if (game.status == GameStatus.waiting &&
+                        game.waitingDeadlineAt != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      WaitingRoomCountdown(deadline: game.waitingDeadlineAt!),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    ParticipantList(participants: state.participants),
+                    const SizedBox(height: AppSpacing.md),
+                    if (uid != null)
+                      ..._lobbyActions(context, game, uid, canManage),
+                    if (uid != null && (game.isPlayable || game.isTerminal))
+                      GamePlayArea(game: game, userId: uid),
+                    if (state.failure != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: Text(state.failure!.message),
+                      ),
                   ],
-                  if (game.status == GameStatus.waiting &&
-                      game.waitingDeadlineAt != null) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    WaitingRoomCountdown(deadline: game.waitingDeadlineAt!),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  ParticipantList(participants: state.participants),
-                  const SizedBox(height: AppSpacing.md),
-                  if (uid != null)
-                    ..._lobbyActions(context, game, uid, canManage),
-                  if (uid != null && (game.isPlayable || game.isTerminal))
-                    GamePlayArea(game: game, userId: uid),
-                  if (state.failure != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Text(state.failure!.message),
-                    ),
-                ],
-              ),
+                ),
+        )
       ),
     );
   }

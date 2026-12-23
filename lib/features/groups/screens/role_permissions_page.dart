@@ -33,38 +33,40 @@ class _RolePermissionsPageState extends State<RolePermissionsPage> {
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.rolePermissionsTitle)),
-      body: PubgetLoadingStateView(
-        state: provider.state,
-        onRetry: () => provider.loadRoles(widget.groupId),
-        empty: PubgetEmptyState(title: copy.noRoles),
-        error: PubgetErrorState(
-          message: copy.rolesLoadFailed,
-          failure: provider.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: provider.state,
           onRetry: () => provider.loadRoles(widget.groupId),
-        ),
-        offline: PubgetOfflineState(
-          onRetry: () => provider.loadRoles(widget.groupId),
-        ),
-        child: ListView.separated(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          itemCount: provider.roles.length,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, index) {
-            final role = provider.roles[index];
-            return PubgetCard(
-              child: ListTile(
-                title: Text(groupRoleLabel(role.name)),
-                subtitle: Text(copy.permissionsCount(role.permissions.length)),
-                trailing: role.name == PubgetRank.mikado
-                    ? PubgetBadge(label: copy.immutable)
-                    : const Icon(Icons.edit_outlined),
-                onTap: role.name == PubgetRank.mikado
-                    ? null
-                    : () => _edit(context, provider, role),
-              ),
-            );
-          },
-        ),
+          empty: PubgetEmptyState(title: copy.noRoles),
+          error: PubgetErrorState(
+            message: copy.rolesLoadFailed,
+            failure: provider.failure,
+            onRetry: () => provider.loadRoles(widget.groupId),
+          ),
+          offline: PubgetOfflineState(
+            onRetry: () => provider.loadRoles(widget.groupId),
+          ),
+          child: ListView.separated(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            itemCount: provider.roles.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, index) {
+              final role = provider.roles[index];
+              return PubgetCard(
+                child: ListTile(
+                  title: Text(groupRoleLabel(role.name)),
+                  subtitle: Text(copy.permissionsCount(role.permissions.length)),
+                  trailing: role.name == PubgetRank.mikado
+                      ? PubgetBadge(label: copy.immutable)
+                      : const Icon(Icons.edit_outlined),
+                  onTap: role.name == PubgetRank.mikado
+                      ? null
+                      : () => _edit(context, provider, role),
+                ),
+              );
+            },
+          ),
+        )
       ),
     );
   }

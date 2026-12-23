@@ -40,71 +40,73 @@ class _CreateEventEntryPageState extends State<CreateEventEntryPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.createEvent),
       ),
-      body: PubgetLoadingStateView(
-        state: groups.joinedState == LoadingState.initial
-            ? LoadingState.loading
-            : groups.joinedState,
-        onRetry: () {
-          final uid = context.read<AuthProvider>().currentUser?.id;
-          if (uid != null) groups.openJoined(uid);
-        },
-        empty: PubgetEmptyState(
-          title: copy.createEvent,
-          message: copy.joinGroupToCreateEvent,
-          action: PubgetPrimaryButton(
-            onPressed: () => AppNavigation.go(context, '/groups'),
-            semanticLabel: copy.findGroups,
-            child: Text(copy.findGroups),
-          ),
-        ),
-        error: PubgetErrorState(
-          title: copy.couldNotLoad,
-          message: groups.joinedFailure?.message ?? copy.tryAgainShort,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: groups.joinedState == LoadingState.initial
+              ? LoadingState.loading
+              : groups.joinedState,
           onRetry: () {
             final uid = context.read<AuthProvider>().currentUser?.id;
             if (uid != null) groups.openJoined(uid);
           },
-        ),
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          children: <Widget>[
-            Text(
-              copy.pickHostGroup,
-              style: Theme.of(context).textTheme.titleMedium,
+          empty: PubgetEmptyState(
+            title: copy.createEvent,
+            message: copy.joinGroupToCreateEvent,
+            action: PubgetPrimaryButton(
+              onPressed: () => AppNavigation.go(context, '/groups'),
+              semanticLabel: copy.findGroups,
+              child: Text(copy.findGroups),
             ),
-            const SizedBox(height: AppSpacing.md),
-            ListTile(
-              key: const Key('create-global-event'),
-              leading: const Icon(Icons.public_outlined),
-              title: Text(copy.eventCreateGlobal),
-              subtitle: Text(copy.eventGlobalHint),
-              onTap: () {
-                final template = widget.templateId;
-                final path = template == null || template.isEmpty
-                    ? '/events/create?scope=global'
-                    : '/events/create?scope=global'
-                          '&templateId=${Uri.encodeComponent(template)}';
-                AppNavigation.go(context, path);
-              },
-            ),
-            const Divider(),
-            for (final group in groups.joinedGroups)
+          ),
+          error: PubgetErrorState(
+            title: copy.couldNotLoad,
+            message: groups.joinedFailure?.message ?? copy.tryAgainShort,
+            onRetry: () {
+              final uid = context.read<AuthProvider>().currentUser?.id;
+              if (uid != null) groups.openJoined(uid);
+            },
+          ),
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            children: <Widget>[
+              Text(
+                copy.pickHostGroup,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
               ListTile(
-                key: Key('create-event-group-${group.id}'),
-                leading: const Icon(Icons.groups_outlined),
-                title: Text(group.name),
-                subtitle: Text(copy.membersCount(group.membersCount)),
+                key: const Key('create-global-event'),
+                leading: const Icon(Icons.public_outlined),
+                title: Text(copy.eventCreateGlobal),
+                subtitle: Text(copy.eventGlobalHint),
                 onTap: () {
                   final template = widget.templateId;
                   final path = template == null || template.isEmpty
-                      ? '/events/create?groupId=${Uri.encodeComponent(group.id)}'
-                      : '/events/create?groupId=${Uri.encodeComponent(group.id)}'
+                      ? '/events/create?scope=global'
+                      : '/events/create?scope=global'
                             '&templateId=${Uri.encodeComponent(template)}';
                   AppNavigation.go(context, path);
                 },
               ),
-          ],
-        ),
+              const Divider(),
+              for (final group in groups.joinedGroups)
+                ListTile(
+                  key: Key('create-event-group-${group.id}'),
+                  leading: const Icon(Icons.groups_outlined),
+                  title: Text(group.name),
+                  subtitle: Text(copy.membersCount(group.membersCount)),
+                  onTap: () {
+                    final template = widget.templateId;
+                    final path = template == null || template.isEmpty
+                        ? '/events/create?groupId=${Uri.encodeComponent(group.id)}'
+                        : '/events/create?groupId=${Uri.encodeComponent(group.id)}'
+                              '&templateId=${Uri.encodeComponent(template)}';
+                    AppNavigation.go(context, path);
+                  },
+                ),
+            ],
+          ),
+        )
       ),
     );
   }

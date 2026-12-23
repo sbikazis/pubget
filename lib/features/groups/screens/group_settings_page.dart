@@ -73,79 +73,81 @@ class _GroupSettingsPageState extends State<GroupSettingsPage> {
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.settingsTitle)),
-      body: PubgetLoadingStateView(
-        state: provider.state,
-        onRetry: () => _reload(context),
-        empty: PubgetEmptyState(title: copy.settingsUnavailable),
-        error: PubgetErrorState(
-          message: copy.settingsLoadFailed,
-          failure: provider.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: provider.state,
           onRetry: () => _reload(context),
-        ),
-        offline: PubgetOfflineState(onRetry: () => _reload(context)),
-        child: !allowed
-            ? PubgetEmptyState(
-                title: copy.settingsNotAllowed,
-                message: copy.settingsNotAllowedMessage,
-                icon: Icons.lock_outline,
-              )
-            : ListView(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                children: <Widget>[
-                  PubgetTextField(
-                    key: const Key('group-settings-name'),
-                    controller: _name,
-                    label: copy.name,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  PubgetTextArea(
-                    key: const Key('group-settings-description'),
-                    controller: _description,
-                    label: copy.description,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  PubgetTextArea(
-                    key: const Key('group-settings-rules'),
-                    controller: _rules,
-                    label: copy.rules,
-                    minLines: 5,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  DropdownButtonFormField<JoinPolicy>(
-                    key: const Key('group-settings-join-policy'),
-                    value: _joinPolicy,
-                    items: JoinPolicy.values
-                        .map(
-                          (policy) => DropdownMenuItem(
-                            value: policy,
-                            child: Text(groupJoinPolicyLabel(policy)),
-                          ),
-                        )
-                        .toList(growable: false),
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => _joinPolicy = value);
-                    },
-                    decoration: InputDecoration(labelText: copy.joinPolicy),
-                  ),
-                  SwitchListTile(
-                    key: const Key('group-settings-searchable'),
-                    value: _isSearchable,
-                    onChanged: (value) => setState(() => _isSearchable = value),
-                    title: Text(copy.showInSearchToggle),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  PubgetPrimaryButton(
-                    key: const Key('group-settings-save'),
-                    onPressed: provider.state == LoadingState.refreshing
-                        ? null
-                        : () => _save(provider),
-                    semanticLabel: copy.saveSettingsSemantic,
-                    loading: provider.state == LoadingState.refreshing,
-                    child: Text(copy.saveSettings),
-                  ),
-                ],
-              ),
+          empty: PubgetEmptyState(title: copy.settingsUnavailable),
+          error: PubgetErrorState(
+            message: copy.settingsLoadFailed,
+            failure: provider.failure,
+            onRetry: () => _reload(context),
+          ),
+          offline: PubgetOfflineState(onRetry: () => _reload(context)),
+          child: !allowed
+              ? PubgetEmptyState(
+                  title: copy.settingsNotAllowed,
+                  message: copy.settingsNotAllowedMessage,
+                  icon: Icons.lock_outline,
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  children: <Widget>[
+                    PubgetTextField(
+                      key: const Key('group-settings-name'),
+                      controller: _name,
+                      label: copy.name,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    PubgetTextArea(
+                      key: const Key('group-settings-description'),
+                      controller: _description,
+                      label: copy.description,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    PubgetTextArea(
+                      key: const Key('group-settings-rules'),
+                      controller: _rules,
+                      label: copy.rules,
+                      minLines: 5,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    DropdownButtonFormField<JoinPolicy>(
+                      key: const Key('group-settings-join-policy'),
+                      value: _joinPolicy,
+                      items: JoinPolicy.values
+                          .map(
+                            (policy) => DropdownMenuItem(
+                              value: policy,
+                              child: Text(groupJoinPolicyLabel(policy)),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _joinPolicy = value);
+                      },
+                      decoration: InputDecoration(labelText: copy.joinPolicy),
+                    ),
+                    SwitchListTile(
+                      key: const Key('group-settings-searchable'),
+                      value: _isSearchable,
+                      onChanged: (value) => setState(() => _isSearchable = value),
+                      title: Text(copy.showInSearchToggle),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    PubgetPrimaryButton(
+                      key: const Key('group-settings-save'),
+                      onPressed: provider.state == LoadingState.refreshing
+                          ? null
+                          : () => _save(provider),
+                      semanticLabel: copy.saveSettingsSemantic,
+                      loading: provider.state == LoadingState.refreshing,
+                      child: Text(copy.saveSettings),
+                    ),
+                  ],
+                ),
+        )
       ),
     );
   }

@@ -126,44 +126,46 @@ class _GameListScreenState extends State<GameListScreen>
               label: Text(copy.createGame),
               icon: const Icon(Icons.add),
             ),
-      body: PubgetLoadingStateView(
-        // Every section owns its empty copy (Spec 12.1), so an empty list is
-        // rendered by the section itself instead of a generic wrapper. The
-        // static sections (Available, Rules) never hide behind a load state.
-        state: _tab == 0 || _tab == 5 || list.state == LoadingState.empty
-            ? LoadingState.loaded
-            : list.state,
-        onRetry: () => widget.groupId == null
-            ? list.loadHome()
-            : list.loadGroup(widget.groupId!),
-         error: GameErrorState(
-           failure: list.failure,
-           onRetry: () => widget.groupId == null
-               ? list.loadHome()
-               : list.loadGroup(widget.groupId!),
-         ),
-        offline: PubgetOfflineState(
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          // Every section owns its empty copy (Spec 12.1), so an empty list is
+          // rendered by the section itself instead of a generic wrapper. The
+          // static sections (Available, Rules) never hide behind a load state.
+          state: _tab == 0 || _tab == 5 || list.state == LoadingState.empty
+              ? LoadingState.loaded
+              : list.state,
           onRetry: () => widget.groupId == null
               ? list.loadHome()
               : list.loadGroup(widget.groupId!),
-        ),
-        child: TabBarView(
-          controller: _tabs,
-          children: <Widget>[
-            AvailableGamesSection(groupId: groupId, canCreate: canCreate),
-            _GameTiles(games: active, emptyMessage: copy.noActiveGames),
-            _GameTiles(games: waiting, emptyMessage: copy.noWaitingGames),
-            _HistoryTiles(
-              entries: list.recent,
-              emptyMessage: copy.noRecentGames,
-            ),
-            _HistoryTiles(
-              entries: list.history,
-              emptyMessage: copy.noHistoryGames,
-            ),
-            const GameRulesSection(),
-          ],
-        ),
+           error: GameErrorState(
+             failure: list.failure,
+             onRetry: () => widget.groupId == null
+                 ? list.loadHome()
+                 : list.loadGroup(widget.groupId!),
+           ),
+          offline: PubgetOfflineState(
+            onRetry: () => widget.groupId == null
+                ? list.loadHome()
+                : list.loadGroup(widget.groupId!),
+          ),
+          child: TabBarView(
+            controller: _tabs,
+            children: <Widget>[
+              AvailableGamesSection(groupId: groupId, canCreate: canCreate),
+              _GameTiles(games: active, emptyMessage: copy.noActiveGames),
+              _GameTiles(games: waiting, emptyMessage: copy.noWaitingGames),
+              _HistoryTiles(
+                entries: list.recent,
+                emptyMessage: copy.noRecentGames,
+              ),
+              _HistoryTiles(
+                entries: list.history,
+                emptyMessage: copy.noHistoryGames,
+              ),
+              const GameRulesSection(),
+            ],
+          ),
+        )
       ),
     );
   }

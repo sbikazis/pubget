@@ -78,93 +78,95 @@ class _MafiaGameScreenState extends State<MafiaGameScreen> {
             ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: state.state,
-        onRetry: uid == null
-            ? null
-            : () => context.read<MafiaProvider>().open(
-                gameId: widget.gameId,
-                userId: uid,
-              ),
-        empty: const PubgetEmptyState(
-          title: GameStrings.missing,
-          message: GameStrings.missing,
-        ),
-        error: PubgetErrorState(
-          title: 'تعذر تحميل المافيا',
-          message: 'تحقق من الاتصال وحاول مجددًا.',
-          failure: state.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: state.state,
           onRetry: uid == null
               ? null
               : () => context.read<MafiaProvider>().open(
                   gameId: widget.gameId,
                   userId: uid,
                 ),
-        ),
-        child: game == null
-            ? const SizedBox.shrink()
-            : ListView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                children: <Widget>[
-                  if (state.self?.isDisconnected == true &&
-                      state.self?.hasLeft != true)
-                    const _ReconnectBanner(),
-                  _LobbyHeader(game: game),
-                  const SizedBox(height: AppSpacing.md),
-                  _PlayerStrip(players: state.players, userId: uid),
-                  const SizedBox(height: AppSpacing.md),
-                  if (game.isLobby) _LobbyActions(game: game, userId: uid),
-                  if (!game.isLobby && !game.isFinished)
-                    _PlayActions(game: game, userId: uid),
-                  if (game.isFinished) _Result(game: game),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text('سجل اللعبة', style: Theme.of(context).textTheme.titleMedium),
-                  for (final event in state.events.take(8))
-                    ListTile(
-                      dense: true,
-                      title: Text(_eventTitle(event['type'] as String?)),
-                      subtitle: Text(
-                        event['message'] as String? ?? '',
-                        style: Theme.of(context).textTheme.bodySmall,
+          empty: const PubgetEmptyState(
+            title: GameStrings.missing,
+            message: GameStrings.missing,
+          ),
+          error: PubgetErrorState(
+            title: 'تعذر تحميل المافيا',
+            message: 'تحقق من الاتصال وحاول مجددًا.',
+            failure: state.failure,
+            onRetry: uid == null
+                ? null
+                : () => context.read<MafiaProvider>().open(
+                    gameId: widget.gameId,
+                    userId: uid,
+                  ),
+          ),
+          child: game == null
+              ? const SizedBox.shrink()
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  children: <Widget>[
+                    if (state.self?.isDisconnected == true &&
+                        state.self?.hasLeft != true)
+                      const _ReconnectBanner(),
+                    _LobbyHeader(game: game),
+                    const SizedBox(height: AppSpacing.md),
+                    _PlayerStrip(players: state.players, userId: uid),
+                    const SizedBox(height: AppSpacing.md),
+                    if (game.isLobby) _LobbyActions(game: game, userId: uid),
+                    if (!game.isLobby && !game.isFinished)
+                      _PlayActions(game: game, userId: uid),
+                    if (game.isFinished) _Result(game: game),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text('سجل اللعبة', style: Theme.of(context).textTheme.titleMedium),
+                    for (final event in state.events.take(8))
+                      ListTile(
+                        dense: true,
+                        title: Text(_eventTitle(event['type'] as String?)),
+                        subtitle: Text(
+                          event['message'] as String? ?? '',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
-                    ),
-                  if (_canChat(game, state.self)) ...[
-                    PubgetTextField(controller: _chat, label: 'النقاش'),
-                    PubgetSecondaryButton(
-                      onPressed: state.busy
-                          ? null
-                          : () {
-                              context.read<MafiaProvider>().sendChat(_chat.text);
-                              _chat.clear();
-                            },
-                      semanticLabel: 'إرسال',
-                      child: const Text('إرسال'),
-                    ),
-                    for (final line in state.chat.take(12))
-                      Text('${line['sender']}: ${line['text']}'),
+                    if (_canChat(game, state.self)) ...[
+                      PubgetTextField(controller: _chat, label: 'النقاش'),
+                      PubgetSecondaryButton(
+                        onPressed: state.busy
+                            ? null
+                            : () {
+                                context.read<MafiaProvider>().sendChat(_chat.text);
+                                _chat.clear();
+                              },
+                        semanticLabel: 'إرسال',
+                        child: const Text('إرسال'),
+                      ),
+                      for (final line in state.chat.take(12))
+                        Text('${line['sender']}: ${line['text']}'),
+                    ],
+                    if (state.privateState.assigned &&
+                        state.privateState.team == 'mafias') ...[
+                      const Divider(),
+                      const Text('القناة السرية للمافيا'),
+                      PubgetTextField(controller: _mafiaChat, label: 'رسالة سرية'),
+                      PubgetSecondaryButton(
+                        onPressed: state.busy || _mafiaChat.text.trim().isEmpty
+                            ? null
+                            : () {
+                                context.read<MafiaProvider>()
+                                    .sendMafiaMessage(_mafiaChat.text);
+                                _mafiaChat.clear();
+                              },
+                        semanticLabel: 'إرسال رسالة سرية',
+                        child: const Text('إرسال'),
+                      ),
+                      for (final line in state.mafiaChat.take(12))
+                        Text('${line['senderId']}: ${line['text']}'),
+                    ],
+                    if (state.failure != null) Text(state.failure!.message),
                   ],
-                  if (state.privateState.assigned &&
-                      state.privateState.team == 'mafias') ...[
-                    const Divider(),
-                    const Text('القناة السرية للمافيا'),
-                    PubgetTextField(controller: _mafiaChat, label: 'رسالة سرية'),
-                    PubgetSecondaryButton(
-                      onPressed: state.busy || _mafiaChat.text.trim().isEmpty
-                          ? null
-                          : () {
-                              context.read<MafiaProvider>()
-                                  .sendMafiaMessage(_mafiaChat.text);
-                              _mafiaChat.clear();
-                            },
-                      semanticLabel: 'إرسال رسالة سرية',
-                      child: const Text('إرسال'),
-                    ),
-                    for (final line in state.mafiaChat.take(12))
-                      Text('${line['senderId']}: ${line['text']}'),
-                  ],
-                  if (state.failure != null) Text(state.failure!.message),
-                ],
-              ),
+                ),
+        )
       ),
     );
   }

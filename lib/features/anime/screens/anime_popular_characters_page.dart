@@ -36,35 +36,37 @@ class _AnimePopularCharactersPageState
         title: Text(AnimeCopy.of(context).popularCharactersTitle),
       ),
       drawer: AnimeHubDrawer(current: '/anime/characters'),
-      body: PubgetLoadingStateView(
-        state: social?.popularCharactersState ?? LoadingState.empty,
-        onRetry: social?.loadPopularCharacters,
-        empty: PubgetEmptyState(
-          title: AnimeCopy.of(context).noRatingsYet,
-          icon: Icons.people_outline,
-        ),
-        error: PubgetErrorState(
-          title: AnimeCopy.of(context).unableToLoad,
-          message:
-              social?.popularCharactersFailure?.message ??
-              AnimeCopy.of(context).checkConnection,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: social?.popularCharactersState ?? LoadingState.empty,
           onRetry: social?.loadPopularCharacters,
-        ),
-        child: AnimeHubGrid(
-          itemCount: social?.popularCharacters.length ?? 0,
-          itemBuilder: (context, index) {
-            final item = social!.popularCharacters[index];
-            return AnimeRankedCharacterCard(
-              key: Key('character-rank-$index'),
-              rank: index + 1,
-              name: item.name,
-              imageUrl: item.imageUrl ?? '',
-              likes: item.favoritesCount,
-              heroTag: animeCharacterHeroTag(item.characterId),
-              onTap: () => AnimeLinks.openCharacter(context, item.characterId),
-            );
-          },
-        ),
+          empty: PubgetEmptyState(
+            title: AnimeCopy.of(context).noRatingsYet,
+            icon: Icons.people_outline,
+          ),
+          error: PubgetErrorState(
+            title: AnimeCopy.of(context).unableToLoad,
+            message:
+                social?.popularCharactersFailure?.message ??
+                AnimeCopy.of(context).checkConnection,
+            onRetry: social?.loadPopularCharacters,
+          ),
+          child: AnimeHubGrid(
+            itemCount: social?.popularCharacters.length ?? 0,
+            itemBuilder: (context, index) {
+              final item = social!.popularCharacters[index];
+              return AnimeRankedCharacterCard(
+                key: Key('character-rank-$index'),
+                rank: index + 1,
+                name: item.name,
+                imageUrl: item.imageUrl ?? '',
+                likes: item.favoritesCount,
+                heroTag: animeCharacterHeroTag(item.characterId),
+                onTap: () => AnimeLinks.openCharacter(context, item.characterId),
+              );
+            },
+          ),
+        )
       ),
     );
   }
