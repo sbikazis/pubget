@@ -163,7 +163,34 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
               size: PubgetAvatarSize.small,
             ),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(title, overflow: TextOverflow.ellipsis),
+                  if (summary.isNotEmpty)
+                    StreamBuilder<Map<String, bool>>(
+                      stream: _realtime.watchPresence(
+                        scopeType: 'privateChats',
+                        scopeId: widget.chatId,
+                      ),
+                      builder: (context, snapshot) {
+                        final presence = snapshot.data;
+                        if (presence == null) return const SizedBox.shrink();
+                        final otherId = summary.first.otherUserId(uid);
+                        if (!presence.containsKey(otherId)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Text(
+                          presence[otherId] == true ? 'Online' : 'Offline',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
         actions: <Widget>[
