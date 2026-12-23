@@ -88,7 +88,7 @@ void main() {
     expect(unread.privateChats, 3);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 4);
     expect(AppShellDrawer.unreadCountFor('groups', unread), 2);
-    expect(AppShellDrawer.unreadCountFor('joined', unread), 2);
+    expect(AppShellDrawer.unreadCountFor('joined', unread), 3);
     expect(AppShellDrawer.unreadCountFor('private', unread), 3);
     unread.sync(notifications: 0, myGroups: 0, joinedGroups: 0, privateChats: 0);
     expect(unread.notifications, 0);
@@ -195,7 +195,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(AppShellDrawer.unreadCountFor('groups', unread), unread.groups);
-    expect(AppShellDrawer.unreadCountFor('joined', unread), unread.groups);
+    expect(AppShellDrawer.unreadCountFor('joined', unread), unread.joinedGroups);
     expect(AppShellDrawer.unreadCountFor('private', unread), unread.privateChats);
     expect(
       AppShellDrawer.unreadCountFor('notifications', unread),
