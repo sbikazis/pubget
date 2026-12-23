@@ -34,6 +34,7 @@ import '../features/groups/models/group_models.dart';
 import '../features/groups/data/group_image_uploader.dart';
 import '../features/groups/providers/group_members_provider.dart';
 import '../features/groups/providers/chat_provider.dart';
+import '../features/groups/services/conversation_realtime_state.dart';
 import '../features/groups/providers/group_provider.dart';
 import '../features/groups/providers/roleplay_provider.dart';
 import '../features/groups/repositories/firebase_group_repositories.dart';
@@ -404,6 +405,7 @@ class PubgetApp extends StatelessWidget {
         >(
           create: (context) => PrivateChatListProvider(
             repository: context.read<PrivateChatRepository>(),
+            realtimeState: ConversationRealtimeState(),
           ),
           update: (_, auth, list) {
             final uid = auth.currentUser?.id;
