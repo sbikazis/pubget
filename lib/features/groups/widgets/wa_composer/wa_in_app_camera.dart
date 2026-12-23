@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
+import '../../../../core/widgets/pubget_atmosphere.dart';
 import 'wa_colors.dart';
 
 final class WaCapturedMedia {
@@ -518,109 +519,111 @@ class _CameraScreenState extends State<CameraScreen>
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          _buildPreviewLayer(),
-          if (_countdown > 0)
-            Center(
-              child: Text(
-                '$_countdown',
-                style: GoogleFonts.cairo(
-                  color: Colors.white,
-                  fontSize: 96,
-                  fontWeight: FontWeight.w700,
-                  shadows: const <Shadow>[
-                    Shadow(color: Colors.black54, blurRadius: 24),
-                  ],
-                ),
-              ),
-            ),
-          SafeArea(
-            child: Column(
-              children: <Widget>[
-                _TopBar(
-                  flash: _flash,
-                  onClose: () => Navigator.pop(context),
-                  onFlash: _cycleFlash,
-                  onFlip: _flip,
-                ),
-                if (_recording && elapsed != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: _RecordingChip(label: _format(elapsed)),
-                  ),
-                const Spacer(),
-                if (_zoom > _minZoom + 0.05)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _GlassChip(label: _zoomLabel),
-                  ),
-                _BottomBar(
-                  galleryThumb: _galleryThumb,
-                  recording: _recording,
-                  shutterScale: _shutterScale,
-                  onGallery: _openGallery,
-                  onShutterTap: _shutterPressed,
-                  onShutterLongStart: _shutterLongStart,
-                  onShutterLongEnd: _shutterLongEnd,
-                  onFlip: _flip,
-                ),
-                const SizedBox(height: 10),
-                GestureDetector(
-                  onVerticalDragEnd: (details) {
-                    if ((details.primaryVelocity ?? 0) < -200) {
-                      setState(() => _controlsOpen = true);
-                    }
-                  },
-                  child: Column(
-                    children: <Widget>[
-                      Icon(
-                        PhosphorIconsDuotone.caretUp,
-                        color: Colors.white.withValues(alpha: 0.55),
-                        size: 18,
-                      ),
-                      Text(
-                        'اسحب للأعلى للخيارات',
-                        style: GoogleFonts.cairo(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+      body: PubgetAtmosphere(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            _buildPreviewLayer(),
+            if (_countdown > 0)
+              Center(
+                child: Text(
+                  '$_countdown',
+                  style: GoogleFonts.cairo(
+                    color: Colors.white,
+                    fontSize: 96,
+                    fontWeight: FontWeight.w700,
+                    shadows: const <Shadow>[
+                      Shadow(color: Colors.black54, blurRadius: 24),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          if (_controlsOpen)
-            _ControlsSheet(
-              flash: _flash,
-              timerSecs: _timerSecs,
-              quality: _quality,
-              onClose: () => setState(() => _controlsOpen = false),
-              onFlash: (value) async {
-                setState(() => _flash = value);
-                final c = _controller;
-                if (c != null && c.value.isInitialized) await _applyFlash(c);
-              },
-              onTimer: (value) => setState(() => _timerSecs = value),
-              onQuality: _rebuildWithQuality,
-            ),
-          if (_error == 'fallback' && !_ready)
-            Align(
-              alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'اضغط الغالق لفتح الكاميرا',
-                  style: GoogleFonts.cairo(color: Colors.white70, fontSize: 15),
-                ),
+              ),
+            SafeArea(
+              child: Column(
+                children: <Widget>[
+                  _TopBar(
+                    flash: _flash,
+                    onClose: () => Navigator.pop(context),
+                    onFlash: _cycleFlash,
+                    onFlip: _flip,
+                  ),
+                  if (_recording && elapsed != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _RecordingChip(label: _format(elapsed)),
+                    ),
+                  const Spacer(),
+                  if (_zoom > _minZoom + 0.05)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _GlassChip(label: _zoomLabel),
+                    ),
+                  _BottomBar(
+                    galleryThumb: _galleryThumb,
+                    recording: _recording,
+                    shutterScale: _shutterScale,
+                    onGallery: _openGallery,
+                    onShutterTap: _shutterPressed,
+                    onShutterLongStart: _shutterLongStart,
+                    onShutterLongEnd: _shutterLongEnd,
+                    onFlip: _flip,
+                  ),
+                  const SizedBox(height: 10),
+                  GestureDetector(
+                    onVerticalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) < -200) {
+                        setState(() => _controlsOpen = true);
+                      }
+                    },
+                    child: Column(
+                      children: <Widget>[
+                        Icon(
+                          PhosphorIconsDuotone.caretUp,
+                          color: Colors.white.withValues(alpha: 0.55),
+                          size: 18,
+                        ),
+                        Text(
+                          'اسحب للأعلى للخيارات',
+                          style: GoogleFonts.cairo(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
+            if (_controlsOpen)
+              _ControlsSheet(
+                flash: _flash,
+                timerSecs: _timerSecs,
+                quality: _quality,
+                onClose: () => setState(() => _controlsOpen = false),
+                onFlash: (value) async {
+                  setState(() => _flash = value);
+                  final c = _controller;
+                  if (c != null && c.value.isInitialized) await _applyFlash(c);
+                },
+                onTimer: (value) => setState(() => _timerSecs = value),
+                onQuality: _rebuildWithQuality,
+              ),
+            if (_error == 'fallback' && !_ready)
+              Align(
+                alignment: Alignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'اضغط الغالق لفتح الكاميرا',
+                    style: GoogleFonts.cairo(color: Colors.white70, fontSize: 15),
+                  ),
+                ),
+              ),
+          ],
+        )
       ),
     );
   }
@@ -1264,117 +1267,119 @@ class _CaptureReview extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Center(
-            child: isVideo
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      PhosphorIcon(
-                        PhosphorIconsDuotone.videoCamera,
-                        size: 64,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'معاينة الفيديو جاهزة للإرسال',
-                        style: GoogleFonts.cairo(
-                          color: Colors.white70,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+      body: PubgetAtmosphere(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Center(
+              child: isVideo
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        PhosphorIcon(
+                          PhosphorIconsDuotone.videoCamera,
+                          size: 64,
+                          color: Colors.white.withValues(alpha: 0.85),
                         ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'معاينة الفيديو جاهزة للإرسال',
+                          style: GoogleFonts.cairo(
+                            color: Colors.white70,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    )
+                  : InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        gaplessPlayback: true,
                       ),
-                    ],
-                  )
-                : InteractiveViewer(
-                    minScale: 1,
-                    maxScale: 4,
-                    child: Image.memory(
-                      bytes,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      gaplessPlayback: true,
                     ),
-                  ),
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.12),
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: onRetake,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.35),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: onRetake,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.35),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: Text(
-                                'إعادة',
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: onSend,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: WaColors.cursorGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: Text(
-                                'إرسال',
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
+                                child: Text(
+                                  'إعادة',
+                                  style: GoogleFonts.cairo(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: onSend,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: WaColors.cursorGreen,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: Text(
+                                  'إرسال',
+                                  style: GoogleFonts.cairo(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        )
       ),
     );
   }

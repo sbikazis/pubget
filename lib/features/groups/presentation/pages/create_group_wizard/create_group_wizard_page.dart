@@ -517,70 +517,72 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
             ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0xFF1A0F2E),
-              Color(0xFF0B0714),
-              Color(0xFF12081F),
-            ],
+      body: PubgetAtmosphere(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                Color(0xFF1A0F2E),
+                Color(0xFF0B0714),
+                Color(0xFF12081F),
+              ],
+            ),
           ),
-        ),
-        child: Column(
-          children: [
-            // Step indicator
-            _StepIndicator(
-              currentStep: _currentStep,
-              steps: steps.map((s) => s.title).toList(),
-            ),
-            // Step content
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                physics: const NeverScrollableScrollPhysics(),
-                onPageChanged: (index) {
-                  setState(() => _currentStep = index);
-                },
-                children: steps.map((step) => step.child).toList(),
+          child: Column(
+            children: [
+              // Step indicator
+              _StepIndicator(
+                currentStep: _currentStep,
+                steps: steps.map((s) => s.title).toList(),
               ),
-            ),
-            // Navigation buttons
-            if (_currentStep < 6)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Row(
-                  children: [
-                    if (_currentStep > 0)
-                      Expanded(
-                        child: PubgetSecondaryButton(
-                          key: const Key('group-create-back'),
-                          onPressed: _previousStep,
-                          semanticLabel: copy.back,
-                          child: Text(copy.back),
-                        ),
-                      ),
-                    if (_currentStep > 0) const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: PubgetPrimaryButton(
-                        key: const Key('group-create-next'),
-                        onPressed: _canProceed ? _nextStep : null,
-                        semanticLabel: _currentStep == 5
-                            ? copy.review
-                            : copy.next,
-                        loading: _submitting && _currentStep == 6,
-                        child: Text(
-                          _currentStep == 5 ? copy.review : copy.next,
-                        ),
-                      ),
-                    ),
-                  ],
+              // Step content
+              Expanded(
+                child: PageView(
+                  controller: _pageController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  onPageChanged: (index) {
+                    setState(() => _currentStep = index);
+                  },
+                  children: steps.map((step) => step.child).toList(),
                 ),
               ),
-          ],
-        ),
+              // Navigation buttons
+              if (_currentStep < 6)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Row(
+                    children: [
+                      if (_currentStep > 0)
+                        Expanded(
+                          child: PubgetSecondaryButton(
+                            key: const Key('group-create-back'),
+                            onPressed: _previousStep,
+                            semanticLabel: copy.back,
+                            child: Text(copy.back),
+                          ),
+                        ),
+                      if (_currentStep > 0) const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: PubgetPrimaryButton(
+                          key: const Key('group-create-next'),
+                          onPressed: _canProceed ? _nextStep : null,
+                          semanticLabel: _currentStep == 5
+                              ? copy.review
+                              : copy.next,
+                          loading: _submitting && _currentStep == 6,
+                          child: Text(
+                            _currentStep == 5 ? copy.review : copy.next,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        )
       ),
     );
   }

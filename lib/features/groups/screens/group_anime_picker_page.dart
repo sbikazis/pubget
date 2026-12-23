@@ -108,32 +108,10 @@ class _GroupAnimePickerPageState extends State<GroupAnimePickerPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.selectAnime),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              0,
-            ),
-            child: PubgetSearchField(
-              key: const Key('group-anime-search'),
-              controller: _search,
-              hint: copy.searchAnime,
-              onChanged: (value) {
-                setState(() {});
-                provider.searchAnime(value);
-              },
-              onClear: () {
-                _search.clear();
-                setState(() {});
-                _open(provider, _initialRequest());
-              },
-            ),
-          ),
-          if (!hasQuery) ...<Widget>[
+      body: PubgetAtmosphere(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
@@ -141,117 +119,141 @@ class _GroupAnimePickerPageState extends State<GroupAnimePickerPage> {
                 AppSpacing.lg,
                 0,
               ),
-              child: _AxisBar(
-                selected: _request,
-                onSelected: (request) => _open(provider, request),
+              child: PubgetSearchField(
+                key: const Key('group-anime-search'),
+                controller: _search,
+                hint: copy.searchAnime,
+                onChanged: (value) {
+                  setState(() {});
+                  provider.searchAnime(value);
+                },
+                onClear: () {
+                  _search.clear();
+                  setState(() {});
+                  _open(provider, _initialRequest());
+                },
               ),
             ),
-            if (_request?.kind == GroupCatalogKind.season)
+            if (!hasQuery) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg,
-                  AppSpacing.sm,
+                  AppSpacing.md,
                   AppSpacing.lg,
                   0,
                 ),
-                child: _SeasonPicker(
-                  year: _request?.year,
-                  season: _request?.season,
-                  onChanged: (year, season) => _open(
-                    provider,
-                    GroupCatalogRequest.seasonOf(year, season),
-                  ),
+                child: _AxisBar(
+                  selected: _request,
+                  onSelected: (request) => _open(provider, request),
                 ),
               ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          Expanded(
-            child: !hasQuery && items.isEmpty
-                ? _starter(provider, copy)
-                : PubgetLoadingStateView(
-                    state: provider.animeState,
-                    onRetry: provider.retryAnime,
-                    empty: PubgetEmptyState(
-                      key: const Key('group-anime-empty'),
-                      title: copy.noAnime,
-                      message: copy.catalogSearchHint,
-                      icon: Icons.search_off_outlined,
-                    ),
-                    error: PubgetErrorState(
-                      key: const Key('group-anime-error'),
-                      message: provider.animeFailure?.message ?? copy.noAnime,
-                      onRetry: provider.retryAnime,
-                    ),
-                    offline: PubgetOfflineState(
-                      key: const Key('group-anime-offline'),
-                      message: copy.catalogUnavailable,
-                      onRetry: provider.retryAnime,
-                    ),
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.metrics.extentAfter < 320) {
-                          provider.loadMoreAnime();
-                        }
-                        return false;
-                      },
-                      child: ListView.separated(
-                        key: const Key('group-anime-list'),
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          0,
-                          AppSpacing.lg,
-                          AppSpacing.lg,
-                        ),
-                        itemCount: items.length + 1,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.sm),
-                        itemBuilder: (context, index) {
-                          if (index == items.length) {
-                            return _AnimeFooter(
-                              loading: provider.animeLoadingMore,
-                              failure: provider.animePageFailure,
-                              hasNextPage: provider.animeHasNextPage,
-                              onRetry: provider.retryAnimePage,
-                              onLoadMore: provider.loadMoreAnime,
-                            );
-                          }
-                          final anime = items[index];
-                          return PubgetCard(
-                            key: Key('group-anime-${anime.id}'),
-                            onTap: () => Navigator.pop(
-                              context,
-                              anime.toAnime(),
-                            ),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: SizedBox(
-                                width: 48,
-                                height: 64,
-                                child: anime.imageUrl.isEmpty
-                                    ? const ColoredBox(
-                                        color: Color(0x332C1654),
-                                        child: Icon(Icons.movie_outlined),
-                                      )
-                                    : AppImageLoader(
-                                        imageUrl: anime.imageUrl,
-                                        fit: BoxFit.cover,
-                                      ),
-                              ),
-                              title: Text(anime.title),
-                              subtitle: Text(
-                                anime.subtitleParts.isEmpty
-                                    ? anime.genres.take(3).join(' · ')
-                                    : anime.subtitleParts,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+              if (_request?.kind == GroupCatalogKind.season)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    0,
+                  ),
+                  child: _SeasonPicker(
+                    year: _request?.year,
+                    season: _request?.season,
+                    onChanged: (year, season) => _open(
+                      provider,
+                      GroupCatalogRequest.seasonOf(year, season),
                     ),
                   ),
-          ),
-        ],
+                ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            Expanded(
+              child: !hasQuery && items.isEmpty
+                  ? _starter(provider, copy)
+                  : PubgetLoadingStateView(
+                      state: provider.animeState,
+                      onRetry: provider.retryAnime,
+                      empty: PubgetEmptyState(
+                        key: const Key('group-anime-empty'),
+                        title: copy.noAnime,
+                        message: copy.catalogSearchHint,
+                        icon: Icons.search_off_outlined,
+                      ),
+                      error: PubgetErrorState(
+                        key: const Key('group-anime-error'),
+                        message: provider.animeFailure?.message ?? copy.noAnime,
+                        onRetry: provider.retryAnime,
+                      ),
+                      offline: PubgetOfflineState(
+                        key: const Key('group-anime-offline'),
+                        message: copy.catalogUnavailable,
+                        onRetry: provider.retryAnime,
+                      ),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.extentAfter < 320) {
+                            provider.loadMoreAnime();
+                          }
+                          return false;
+                        },
+                        child: ListView.separated(
+                          key: const Key('group-anime-list'),
+                          controller: _scroll,
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            0,
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                          ),
+                          itemCount: items.length + 1,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.sm),
+                          itemBuilder: (context, index) {
+                            if (index == items.length) {
+                              return _AnimeFooter(
+                                loading: provider.animeLoadingMore,
+                                failure: provider.animePageFailure,
+                                hasNextPage: provider.animeHasNextPage,
+                                onRetry: provider.retryAnimePage,
+                                onLoadMore: provider.loadMoreAnime,
+                              );
+                            }
+                            final anime = items[index];
+                            return PubgetCard(
+                              key: Key('group-anime-${anime.id}'),
+                              onTap: () => Navigator.pop(
+                                context,
+                                anime.toAnime(),
+                              ),
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: SizedBox(
+                                  width: 48,
+                                  height: 64,
+                                  child: anime.imageUrl.isEmpty
+                                      ? const ColoredBox(
+                                          color: Color(0x332C1654),
+                                          child: Icon(Icons.movie_outlined),
+                                        )
+                                      : AppImageLoader(
+                                          imageUrl: anime.imageUrl,
+                                          fit: BoxFit.cover,
+                                        ),
+                                ),
+                                title: Text(anime.title),
+                                subtitle: Text(
+                                  anime.subtitleParts.isEmpty
+                                      ? anime.genres.take(3).join(' · ')
+                                      : anime.subtitleParts,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        )
       ),
     );
   }

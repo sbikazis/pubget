@@ -141,7 +141,9 @@ class _FanWorkReaderPageState extends State<FanWorkReaderPage> {
                 )
               : null,
         ),
-        body: _buildBody(reader, copy),
+        body: PubgetAtmosphere(
+          child: _buildBody(reader, copy)
+        ),
       ),
     );
   }
@@ -391,32 +393,34 @@ class _LegacyMangaPagesPageState extends State<LegacyMangaPagesPage> {
           ),
         ),
       ),
-      body: PageView.builder(
-        key: const Key('fan-work-legacy-pages'),
-        itemCount: widget.pages.length,
-        onPageChanged: (index) {
-          setState(() => _page = index);
-          _reader?.recordPage(index);
-        },
-        itemBuilder: (context, index) {
-          final page = widget.pages[index];
-          return Column(
-            children: <Widget>[
-              Expanded(
-                child: AppImageLoader(
-                  imageUrl: page.path,
-                  fit: BoxFit.contain,
-                  memCacheWidth: 1200,
+      body: PubgetAtmosphere(
+        child: PageView.builder(
+          key: const Key('fan-work-legacy-pages'),
+          itemCount: widget.pages.length,
+          onPageChanged: (index) {
+            setState(() => _page = index);
+            _reader?.recordPage(index);
+          },
+          itemBuilder: (context, index) {
+            final page = widget.pages[index];
+            return Column(
+              children: <Widget>[
+                Expanded(
+                  child: AppImageLoader(
+                    imageUrl: page.path,
+                    fit: BoxFit.contain,
+                    memCacheWidth: 1200,
+                  ),
                 ),
-              ),
-              if (page.caption.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Text(page.caption),
-                ),
-            ],
-          );
-        },
+                if (page.caption.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Text(page.caption),
+                  ),
+              ],
+            );
+          },
+        )
       ),
     );
   }
@@ -457,30 +461,32 @@ class _LegacyStoryReaderPageState extends State<LegacyStoryReaderPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(widget.title.isEmpty ? copy.feedTitle : widget.title),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: <Widget>[
-          if (chapters.isNotEmpty)
-            DropdownButton<int>(
-              value: _chapter.clamp(0, chapters.length - 1),
-              items: <DropdownMenuItem<int>>[
-                for (var i = 0; i < chapters.length; i++)
-                  DropdownMenuItem<int>(
-                    value: i,
-                    child: Text(
-                      chapters[i].title.isEmpty
-                          ? copy.chapterNumber(i + 1)
-                          : chapters[i].title,
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: <Widget>[
+            if (chapters.isNotEmpty)
+              DropdownButton<int>(
+                value: _chapter.clamp(0, chapters.length - 1),
+                items: <DropdownMenuItem<int>>[
+                  for (var i = 0; i < chapters.length; i++)
+                    DropdownMenuItem<int>(
+                      value: i,
+                      child: Text(
+                        chapters[i].title.isEmpty
+                            ? copy.chapterNumber(i + 1)
+                            : chapters[i].title,
+                      ),
                     ),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _chapter = value ?? 0),
+                ],
+                onChanged: (value) => setState(() => _chapter = value ?? 0),
+              ),
+            Text(
+              text.isEmpty ? copy.storyNoContent : text,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-          Text(
-            text.isEmpty ? copy.storyNoContent : text,
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-        ],
+          ],
+        )
       ),
     );
   }

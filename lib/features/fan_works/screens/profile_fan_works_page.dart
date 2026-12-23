@@ -134,62 +134,64 @@ class _ProfileFanWorksPageState extends State<ProfileFanWorksPage>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          SafeArea(
-            child: Builder(
-              builder: (context) {
-                if (_failure != null) {
-                  return PubgetFailureStateView(
-                    failure: _failure,
-                    message: copy.couldNotLoadFanWorks,
-                    onRetry: () async {
-                      _retry();
+      body: PubgetAtmosphere(
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            SafeArea(
+              child: Builder(
+                builder: (context) {
+                  if (_failure != null) {
+                    return PubgetFailureStateView(
+                      failure: _failure,
+                      message: copy.couldNotLoadFanWorks,
+                      onRetry: () async {
+                        _retry();
+                      },
+                    );
+                  }
+                  if (!_loaded && _items.isEmpty) {
+                    return const PubgetPageLoading();
+                  }
+                  if (_loaded && _items.isEmpty) {
+                    return PubgetEmptyState(
+                      icon: Icons.brush_outlined,
+                      title: isOwner
+                          ? copy.noFanWorksOwner
+                          : copy.noFanWorksVisitor,
+                      message: isOwner
+                          ? copy.shareAWorkHint
+                          : copy.creatorNoWorksHint,
+                    );
+                  }
+                  return GridView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: AppSpacing.sm,
+                      crossAxisSpacing: AppSpacing.sm,
+                      childAspectRatio: 0.62,
+                    ),
+                    itemCount: _items.length + (_hasMore ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index >= _items.length) {
+                        return const PubgetPageLoading();
+                      }
+                      return FanWorkPreviewCard(work: _items[index]);
                     },
                   );
-                }
-                if (!_loaded && _items.isEmpty) {
-                  return const PubgetPageLoading();
-                }
-                if (_loaded && _items.isEmpty) {
-                  return PubgetEmptyState(
-                    icon: Icons.brush_outlined,
-                    title: isOwner
-                        ? copy.noFanWorksOwner
-                        : copy.noFanWorksVisitor,
-                    message: isOwner
-                        ? copy.shareAWorkHint
-                        : copy.creatorNoWorksHint,
-                  );
-                }
-                return GridView.builder(
-                  controller: _scroll,
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: AppSpacing.sm,
-                    crossAxisSpacing: AppSpacing.sm,
-                    childAspectRatio: 0.62,
-                  ),
-                  itemCount: _items.length + (_hasMore ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index >= _items.length) {
-                      return const PubgetPageLoading();
-                    }
-                    return FanWorkPreviewCard(work: _items[index]);
-                  },
-                );
-              },
+                },
+              ),
             ),
-          ),
-          if (isOwner && _analyticsProvider != null)
-            _FanWorkAnalyticsDashboard(provider: _analyticsProvider!)
-          else if (isOwner)
-            const PubgetPageLoading()
-          else
-            Center(child: Text(copy.analyticsOwnOnly)),
-        ],
+            if (isOwner && _analyticsProvider != null)
+              _FanWorkAnalyticsDashboard(provider: _analyticsProvider!)
+            else if (isOwner)
+              const PubgetPageLoading()
+            else
+              Center(child: Text(copy.analyticsOwnOnly)),
+          ],
+        )
       ),
     );
   }

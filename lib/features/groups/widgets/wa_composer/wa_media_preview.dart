@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/pubget_atmosphere.dart';
 import 'wa_colors.dart';
 
 class WaMediaPreviewPage extends StatefulWidget {
@@ -57,39 +58,41 @@ class _WaMediaPreviewPageState extends State<WaMediaPreviewPage> {
           onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
-      body: Column(
-        children: <Widget>[
-          Expanded(
-            child: Center(
-              child: widget.isVideo
-                  ? const Icon(Icons.videocam, color: Colors.white54, size: 72)
-                  : Image.memory(widget.bytes, fit: BoxFit.contain),
+      body: PubgetAtmosphere(
+        child: Column(
+          children: <Widget>[
+            Expanded(
+              child: Center(
+                child: widget.isVideo
+                    ? const Icon(Icons.videocam, color: Colors.white54, size: 72)
+                    : Image.memory(widget.bytes, fit: BoxFit.contain),
+              ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Material(
-                  color: WaColors.cursorGreen,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    key: const Key('media-preview-send'),
-                    customBorder: const CircleBorder(),
-                    onTap: () => Navigator.pop(context, true),
-                    child: const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(Icons.send_rounded, color: Colors.white),
+            SafeArea(
+              top: false,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: Material(
+                    color: WaColors.cursorGreen,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      key: const Key('media-preview-send'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.pop(context, true),
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(Icons.send_rounded, color: Colors.white),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        )
       ),
     );
   }

@@ -81,39 +81,41 @@ class _MediaViewerPageState extends State<MediaViewerPage> {
             ),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: PageView.builder(
-          controller: _pageController,
-          itemCount: total,
-          onPageChanged: (index) => setState(() => _visibleIndex = index),
-          itemBuilder: (context, index) {
-            final message = widget.messages[index];
-            if (message.type == ChatMessageType.video &&
-                message.mediaUrl != null) {
-              if (index != _visibleIndex) {
-                // Teardown happens by leaving the tree, so this is just a poster.
-                return const _VideoPlaceholder();
+      body: PubgetAtmosphere(
+        child: SafeArea(
+          top: false,
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: total,
+            onPageChanged: (index) => setState(() => _visibleIndex = index),
+            itemBuilder: (context, index) {
+              final message = widget.messages[index];
+              if (message.type == ChatMessageType.video &&
+                  message.mediaUrl != null) {
+                if (index != _visibleIndex) {
+                  // Teardown happens by leaving the tree, so this is just a poster.
+                  return const _VideoPlaceholder();
+                }
+                return _VideoViewer(url: message.mediaUrl!);
               }
-              return _VideoViewer(url: message.mediaUrl!);
-            }
-            return InteractiveViewer(
-              minScale: 0.8,
-              maxScale: 5,
-              child: Center(
-                child: AppImageLoader(
-                  imageUrl: message.mediaUrl ?? '',
-                  fit: BoxFit.contain,
-                  errorWidget: const Icon(
-                    Icons.broken_image_outlined,
-                    color: AppColors.darkTextMuted,
-                    size: 64,
+              return InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 5,
+                child: Center(
+                  child: AppImageLoader(
+                    imageUrl: message.mediaUrl ?? '',
+                    fit: BoxFit.contain,
+                    errorWidget: const Icon(
+                      Icons.broken_image_outlined,
+                      color: AppColors.darkTextMuted,
+                      size: 64,
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
+        )
       ),
     );
   }

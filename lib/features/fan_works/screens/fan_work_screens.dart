@@ -63,129 +63,131 @@ class _FanWorkFeedPageState extends State<FanWorkFeedPage> {
           label: Text(copy.create),
           icon: const Icon(Icons.add),
         ),
-        body: TabBarView(
-          children: <Widget>[
-            Column(
-              children: <Widget>[
-                SizedBox(
-                  height: 52,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    children: <Widget>[
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: AppSpacing.sm,
-                        ),
-                        child: PubgetSelectionChip(
-                          label: copy.allTypes,
-                          selected: _type == null,
-                          onSelected: (_) {
-                            setState(() => _type = null);
-                            feed.load();
-                          },
-                        ),
+        body: PubgetAtmosphere(
+          child: TabBarView(
+            children: <Widget>[
+              Column(
+                children: <Widget>[
+                  SizedBox(
+                    height: 52,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
                       ),
-                      for (final type in FanWorkType.values)
+                      children: <Widget>[
                         Padding(
                           padding: const EdgeInsetsDirectional.only(
                             end: AppSpacing.sm,
                           ),
                           child: PubgetSelectionChip(
-                            label: copy.typeLabel(type),
-                            selected: _type == type,
+                            label: copy.allTypes,
+                            selected: _type == null,
                             onSelected: (_) {
-                              setState(() => _type = type);
-                              feed.load(type: type);
+                              setState(() => _type = null);
+                              feed.load();
                             },
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                if (feed.offlineCached)
-                  Padding(
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    child: Text(copy.offlineCached),
-                  ),
-                Expanded(
-                  child: PubgetLoadingStateView(
-                    state: feed.state,
-                    onRetry: feed.load,
-                    empty: PubgetEmptyState(
-                      title: copy.emptyTitle,
-                      message: copy.emptyMessage,
-                      icon: Icons.auto_awesome_outlined,
-                    ),
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.metrics.extentAfter < 400) {
-                          feed.loadMore();
-                        }
-                        return false;
-                      },
-                      child: ListView.separated(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        itemCount: feed.items.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.sm),
-                        itemBuilder: (context, index) {
-                          final work = feed.items[index];
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: SizedBox(
-                              width: 56,
-                              height: 72,
-                              child: work.cover?.path.isEmpty ?? true
-                                  ? Icon(
-                                      Icons.auto_awesome_outlined,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                    )
-                                  : AppImageLoader(
-                                      imageUrl: work.cover!.path,
-                                      fit: BoxFit.cover,
-                                    ),
+                        for (final type in FanWorkType.values)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              end: AppSpacing.sm,
                             ),
-                            title: Text(work.title),
-                            subtitle: Text(FanWorkTypeCatalog.label(work.type)),
-                            onTap: () => FanWorkLinks.open(context, work.id),
-                          );
+                            child: PubgetSelectionChip(
+                              label: copy.typeLabel(type),
+                              selected: _type == type,
+                              onSelected: (_) {
+                                setState(() => _type = type);
+                                feed.load(type: type);
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (feed.offlineCached)
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Text(copy.offlineCached),
+                    ),
+                  Expanded(
+                    child: PubgetLoadingStateView(
+                      state: feed.state,
+                      onRetry: feed.load,
+                      empty: PubgetEmptyState(
+                        title: copy.emptyTitle,
+                        message: copy.emptyMessage,
+                        icon: Icons.auto_awesome_outlined,
+                      ),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.extentAfter < 400) {
+                            feed.loadMore();
+                          }
+                          return false;
                         },
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          itemCount: feed.items.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.sm),
+                          itemBuilder: (context, index) {
+                            final work = feed.items[index];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: SizedBox(
+                                width: 56,
+                                height: 72,
+                                child: work.cover?.path.isEmpty ?? true
+                                    ? Icon(
+                                        Icons.auto_awesome_outlined,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
+                                      )
+                                    : AppImageLoader(
+                                        imageUrl: work.cover!.path,
+                                        fit: BoxFit.cover,
+                                      ),
+                              ),
+                              title: Text(work.title),
+                              subtitle: Text(FanWorkTypeCatalog.label(work.type)),
+                              onTap: () => FanWorkLinks.open(context, work.id),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-            feed.drafts.isEmpty
-                ? PubgetEmptyState(
-                    title: copy.draftsEmpty,
-                    message: copy.draftsEmptyMessage,
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    itemCount: feed.drafts.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final work = feed.drafts[index];
-                      return ListTile(
-                        title: Text(
-                          work.title.isEmpty ? copy.untitledDraft : work.title,
-                        ),
-                        subtitle: Text(copy.typeLabel(work.type)),
-                        onTap: () => AppNavigation.go(
-                          context,
-                          '/fan-works/create?workId=${Uri.encodeComponent(work.id)}',
-                        ),
-                      );
-                    },
-                  ),
-          ],
+                ],
+              ),
+              feed.drafts.isEmpty
+                  ? PubgetEmptyState(
+                      title: copy.draftsEmpty,
+                      message: copy.draftsEmptyMessage,
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      itemCount: feed.drafts.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        final work = feed.drafts[index];
+                        return ListTile(
+                          title: Text(
+                            work.title.isEmpty ? copy.untitledDraft : work.title,
+                          ),
+                          subtitle: Text(copy.typeLabel(work.type)),
+                          onTap: () => AppNavigation.go(
+                            context,
+                            '/fan-works/create?workId=${Uri.encodeComponent(work.id)}',
+                          ),
+                        );
+                      },
+                    ),
+            ],
+          )
         ),
       ),
     );
@@ -236,20 +238,22 @@ class _FanWorkDetailsPageState extends State<FanWorkDetailsPage> {
             ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: details.state,
-        onRetry: () => details.open(workId: widget.workId, userId: uid ?? ''),
-        empty: PubgetEmptyState(title: copy.missing, message: copy.missingHint),
-        child: details.work == null
-            ? const SizedBox.shrink()
-            : _DetailsBody(
-                work: details.work!,
-                isOwner: details.work!.creatorId == uid,
-                liked: details.liked,
-                bookmarked: details.bookmarked,
-                myRating: details.myRating,
-                acting: details.acting,
-              ),
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: details.state,
+          onRetry: () => details.open(workId: widget.workId, userId: uid ?? ''),
+          empty: PubgetEmptyState(title: copy.missing, message: copy.missingHint),
+          child: details.work == null
+              ? const SizedBox.shrink()
+              : _DetailsBody(
+                  work: details.work!,
+                  isOwner: details.work!.creatorId == uid,
+                  liked: details.liked,
+                  bookmarked: details.bookmarked,
+                  myRating: details.myRating,
+                  acting: details.acting,
+                ),
+        )
       ),
     );
   }
@@ -966,173 +970,175 @@ class _FanWorkEditorPageState extends State<FanWorkEditorPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(widget.workId == null ? copy.create : copy.editDraft),
       ),
-      body: Column(
-        children: <Widget>[
-          if (editor.draftSavedLocally && editor.failure != null)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Text(
-                copy.draftStillOnDevice(editor.failure!.message),
-                style: Theme.of(context).textTheme.bodySmall,
+      body: PubgetAtmosphere(
+        child: Column(
+          children: <Widget>[
+            if (editor.draftSavedLocally && editor.failure != null)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  copy.draftStillOnDevice(editor.failure!.message),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-            ),
-          if (editor.fieldError != null)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Text(
-                copy.lifecycleError(editor.fieldError!),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (editor.fieldError != null)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  copy.lifecycleError(editor.fieldError!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
-            ),
-          if (editor.uploading || editor.uploadFailed)
-            Padding(
-              key: const Key('fan-work-upload-status'),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.sm,
-                AppSpacing.md,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Text(
-                    editor.uploadFailed
-                        ? (editor.uploadCanceled
-                              ? copy.uploadCanceled
-                              : copy.uploadFailed)
-                        : copy.progress(editor.uploadPercent),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    label: editor.uploading
-                        ? copy.uploadingMedia
-                        : copy.uploadFailed,
-                    value: '${editor.uploadPercent}%',
-                    child: LinearProgressIndicator(
-                      key: const Key('fan-work-upload-progress'),
-                      value: editor.uploadProgress,
+            if (editor.uploading || editor.uploadFailed)
+              Padding(
+                key: const Key('fan-work-upload-status'),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      editor.uploadFailed
+                          ? (editor.uploadCanceled
+                                ? copy.uploadCanceled
+                                : copy.uploadFailed)
+                          : copy.progress(editor.uploadPercent),
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                  ),
-                  if (editor.uploadCancellable || editor.canRetryUpload)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Wrap(
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      label: editor.uploading
+                          ? copy.uploadingMedia
+                          : copy.uploadFailed,
+                      value: '${editor.uploadPercent}%',
+                      child: LinearProgressIndicator(
+                        key: const Key('fan-work-upload-progress'),
+                        value: editor.uploadProgress,
+                      ),
+                    ),
+                    if (editor.uploadCancellable || editor.canRetryUpload)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Wrap(
+                          spacing: AppSpacing.sm,
+                          children: <Widget>[
+                            if (editor.uploadCancellable)
+                              PubgetTextButton(
+                                key: const Key('fan-work-upload-cancel'),
+                                onPressed: () => editor.cancelUpload(),
+                                semanticLabel: copy.cancelUpload,
+                                child: Text(copy.cancelUpload),
+                              ),
+                            if (editor.canRetryUpload)
+                              PubgetTextButton(
+                                key: const Key('fan-work-upload-retry'),
+                                onPressed: editor.retryUpload,
+                                semanticLabel: copy.retryUpload,
+                                child: Text(copy.retryUpload),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (editor.step == FanWorkEditorStep.type) ...<Widget>[
+                      Text(
+                        copy.chooseType,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
                         spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
                         children: <Widget>[
-                          if (editor.uploadCancellable)
-                            PubgetTextButton(
-                              key: const Key('fan-work-upload-cancel'),
-                              onPressed: () => editor.cancelUpload(),
-                              semanticLabel: copy.cancelUpload,
-                              child: Text(copy.cancelUpload),
-                            ),
-                          if (editor.canRetryUpload)
-                            PubgetTextButton(
-                              key: const Key('fan-work-upload-retry'),
-                              onPressed: editor.retryUpload,
-                              semanticLabel: copy.retryUpload,
-                              child: Text(copy.retryUpload),
+                          // Only the four creatable types appear. The legacy
+                          // read-only types are never selectable.
+                          for (final type in FanWorkType.creatable)
+                            PubgetSelectionChip(
+                              key: Key('fan-work-type-${type.name}'),
+                              label: copy.typeLabel(type),
+                              selected: editor.draft.type == type,
+                              onSelected: (_) => editor.selectType(type),
                             ),
                         ],
                       ),
-                    ),
-                ],
-              ),
-            ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (editor.step == FanWorkEditorStep.type) ...<Widget>[
-                    Text(
-                      copy.chooseType,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: <Widget>[
-                        // Only the four creatable types appear. The legacy
-                        // read-only types are never selectable.
-                        for (final type in FanWorkType.creatable)
-                          PubgetSelectionChip(
-                            key: Key('fan-work-type-${type.name}'),
-                            label: copy.typeLabel(type),
-                            selected: editor.draft.type == type,
-                            onSelected: (_) => editor.selectType(type),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    CommonFanWorkFields(
-                      draft: editor.draft,
-                      onChanged: editor.updateDraft,
-                    ),
-                  ] else ...<Widget>[
-                    CommonFanWorkFields(
-                      draft: editor.draft,
-                      onChanged: editor.updateDraft,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    FanWorkTypeEditor(
-                      draft: editor.draft,
-                      work: editor.loaded,
-                      onChanged: editor.updateDraft,
-                      onPickDocument: _pickDocument,
-                      onPickArtwork: () =>
-                          _pickImage(role: FanWorkMediaRole.artwork),
-                      onPickPortrait: () =>
-                          _pickImage(role: FanWorkMediaRole.portrait),
-                      onEditCharacter: _editCharacter,
-                    ),
-                    if (editor.step == FanWorkEditorStep.preview) ...<Widget>[
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        copy.preview,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      const SizedBox(height: AppSpacing.md),
+                      CommonFanWorkFields(
+                        draft: editor.draft,
+                        onChanged: editor.updateDraft,
                       ),
-                      Text(editor.draft.title),
-                      Text(editor.draft.description),
-                      if (editor.draft.origin == FanWorkOrigin.aiGenerated)
-                        Text(copy.aiAssisted),
+                    ] else ...<Widget>[
+                      CommonFanWorkFields(
+                        draft: editor.draft,
+                        onChanged: editor.updateDraft,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      FanWorkTypeEditor(
+                        draft: editor.draft,
+                        work: editor.loaded,
+                        onChanged: editor.updateDraft,
+                        onPickDocument: _pickDocument,
+                        onPickArtwork: () =>
+                            _pickImage(role: FanWorkMediaRole.artwork),
+                        onPickPortrait: () =>
+                            _pickImage(role: FanWorkMediaRole.portrait),
+                        onEditCharacter: _editCharacter,
+                      ),
+                      if (editor.step == FanWorkEditorStep.preview) ...<Widget>[
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          copy.preview,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text(editor.draft.title),
+                        Text(editor.draft.description),
+                        if (editor.draft.origin == FanWorkOrigin.aiGenerated)
+                          Text(copy.aiAssisted),
+                      ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: PubgetSecondaryButton(
-                      onPressed: editor.busy ? null : () => _saveDraft(copy),
-                      semanticLabel: copy.saveDraft,
-                      loading: editor.saving,
-                      child: Text(copy.saveDraft),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: PubgetSecondaryButton(
+                        onPressed: editor.busy ? null : () => _saveDraft(copy),
+                        semanticLabel: copy.saveDraft,
+                        loading: editor.saving,
+                        child: Text(copy.saveDraft),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: PubgetPrimaryButton(
-                      onPressed: editor.busy ? null : () => _publish(copy),
-                      semanticLabel: copy.publish,
-                      loading: editor.publishing,
-                      child: Text(copy.publish),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: PubgetPrimaryButton(
+                        onPressed: editor.busy ? null : () => _publish(copy),
+                        semanticLabel: copy.publish,
+                        loading: editor.publishing,
+                        child: Text(copy.publish),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        )
       ),
     );
   }

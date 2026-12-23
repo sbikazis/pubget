@@ -76,233 +76,235 @@ class _GameCreatePageState extends State<GameCreatePage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.createGame),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: <Widget>[
-          Text(
-            copy.gameTypeTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final item in types)
-                PubgetSelectionChip(
-                  label: item.name,
-                  selected: creator.draft.type == item.type,
-                  onSelected: (_) => creator.selectType(item.type),
-                ),
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: <Widget>[
+            Text(
+              copy.gameTypeTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final item in types)
+                  PubgetSelectionChip(
+                    label: item.name,
+                    selected: creator.draft.type == item.type,
+                    onSelected: (_) => creator.selectType(item.type),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(spec.description),
+            Text(
+              copy.playerRange(
+                spec.capabilities.minPlayers,
+                spec.capabilities.maxPlayers,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextField(
+              controller: _title,
+              label: copy.titleLabel,
+              onChanged: (value) =>
+                  creator.update(creator.draft.copyWith(title: value)),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PubgetTextArea(
+              controller: _description,
+              label: copy.descriptionLabel,
+              onChanged: (value) =>
+                  creator.update(creator.draft.copyWith(description: value)),
+            ),
+            if (quiz) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                copy.rulesTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<String>(
+                value: creator.draft.configuration.difficulty,
+                decoration: InputDecoration(labelText: copy.difficultyTitle),
+                items: [
+                  DropdownMenuItem(
+                    value: 'easy',
+                    child: Text(copy.difficulty('easy')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'normal',
+                    child: Text(copy.difficulty('normal')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'hard',
+                    child: Text(copy.difficulty('hard')),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  creator.update(
+                    creator.draft.copyWith(
+                      configuration: GameConfiguration(
+                        minPlayers: spec.capabilities.minPlayers,
+                        maxPlayers: spec.capabilities.maxPlayers,
+                        usesRounds: true,
+                        roundCount: creator.draft.configuration.roundCount,
+                        timerSeconds: creator.draft.configuration.timerSeconds,
+                        difficulty: value,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                value: creator.draft.configuration.roundCount,
+                decoration: InputDecoration(labelText: copy.roundsLabel),
+                items: [
+                  for (final rounds in const [3, 5, 7])
+                    DropdownMenuItem(
+                      value: rounds,
+                      child: Text(copy.roundsOption(rounds)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  creator.update(
+                    creator.draft.copyWith(
+                      configuration: GameConfiguration(
+                        minPlayers: spec.capabilities.minPlayers,
+                        maxPlayers: spec.capabilities.maxPlayers,
+                        usesRounds: true,
+                        roundCount: value,
+                        timerSeconds: creator.draft.configuration.timerSeconds,
+                        difficulty: creator.draft.configuration.difficulty,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                value: creator.draft.configuration.timerSeconds,
+                decoration: InputDecoration(labelText: copy.timerLabel),
+                items: [
+                  for (final seconds in const [15, 20, 30])
+                    DropdownMenuItem(
+                      value: seconds,
+                      child: Text(copy.secondsOption(seconds)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  creator.update(
+                    creator.draft.copyWith(
+                      configuration: GameConfiguration(
+                        minPlayers: spec.capabilities.minPlayers,
+                        maxPlayers: spec.capabilities.maxPlayers,
+                        usesRounds: true,
+                        roundCount: creator.draft.configuration.roundCount,
+                        timerSeconds: value,
+                        difficulty: creator.draft.configuration.difficulty,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(spec.description),
-          Text(
-            copy.playerRange(
-              spec.capabilities.minPlayers,
-              spec.capabilities.maxPlayers,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _title,
-            label: copy.titleLabel,
-            onChanged: (value) =>
-                creator.update(creator.draft.copyWith(title: value)),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PubgetTextArea(
-            controller: _description,
-            label: copy.descriptionLabel,
-            onChanged: (value) =>
-                creator.update(creator.draft.copyWith(description: value)),
-          ),
-          if (quiz) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              copy.rulesTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<String>(
-              value: creator.draft.configuration.difficulty,
-              decoration: InputDecoration(labelText: copy.difficultyTitle),
-              items: [
-                DropdownMenuItem(
-                  value: 'easy',
-                  child: Text(copy.difficulty('easy')),
-                ),
-                DropdownMenuItem(
-                  value: 'normal',
-                  child: Text(copy.difficulty('normal')),
-                ),
-                DropdownMenuItem(
-                  value: 'hard',
-                  child: Text(copy.difficulty('hard')),
-                ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                creator.update(
-                  creator.draft.copyWith(
-                    configuration: GameConfiguration(
-                      minPlayers: spec.capabilities.minPlayers,
-                      maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
-                      roundCount: creator.draft.configuration.roundCount,
-                      timerSeconds: creator.draft.configuration.timerSeconds,
-                      difficulty: value,
+            if (isMafia) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                copy.lobbyTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                value: creator.draft.configuration.minPlayers.clamp(
+                  MafiaLimits.minPlayers,
+                  MafiaLimits.maxPlayers,
+                ).toInt(),
+                decoration: InputDecoration(labelText: copy.minPlayersLabel),
+                items: [
+                  for (
+                    var n = MafiaLimits.minPlayers;
+                    n <= MafiaLimits.maxPlayers;
+                    n++
+                  )
+                    DropdownMenuItem(value: n, child: Text('$n')),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  final max = creator.draft.configuration.maxPlayers < value
+                      ? value
+                      : creator.draft.configuration.maxPlayers;
+                  creator.update(
+                    creator.draft.copyWith(
+                      configuration: GameConfiguration(
+                        minPlayers: value,
+                        maxPlayers: max.clamp(
+                          MafiaLimits.minPlayers,
+                          MafiaLimits.maxPlayers,
+                        ).toInt(),
+                        usesRounds: true,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<int>(
-              value: creator.draft.configuration.roundCount,
-              decoration: InputDecoration(labelText: copy.roundsLabel),
-              items: [
-                for (final rounds in const [3, 5, 7])
-                  DropdownMenuItem(
-                    value: rounds,
-                    child: Text(copy.roundsOption(rounds)),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                creator.update(
-                  creator.draft.copyWith(
-                    configuration: GameConfiguration(
-                      minPlayers: spec.capabilities.minPlayers,
-                      maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
-                      roundCount: value,
-                      timerSeconds: creator.draft.configuration.timerSeconds,
-                      difficulty: creator.draft.configuration.difficulty,
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                value: creator.draft.configuration.maxPlayers.clamp(
+                  MafiaLimits.minPlayers,
+                  MafiaLimits.maxPlayers,
+                ).toInt(),
+                decoration: InputDecoration(labelText: copy.maxPlayersLabel),
+                items: [
+                  for (
+                    var n = MafiaLimits.minPlayers;
+                    n <= MafiaLimits.maxPlayers;
+                    n++
+                  )
+                    DropdownMenuItem(value: n, child: Text('$n')),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  final min = creator.draft.configuration.minPlayers > value
+                      ? value
+                      : creator.draft.configuration.minPlayers;
+                  creator.update(
+                    creator.draft.copyWith(
+                      configuration: GameConfiguration(
+                        minPlayers: min.clamp(
+                          MafiaLimits.minPlayers,
+                          MafiaLimits.maxPlayers,
+                        ).toInt(),
+                        maxPlayers: value,
+                        usesRounds: true,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<int>(
-              value: creator.draft.configuration.timerSeconds,
-              decoration: InputDecoration(labelText: copy.timerLabel),
-              items: [
-                for (final seconds in const [15, 20, 30])
-                  DropdownMenuItem(
-                    value: seconds,
-                    child: Text(copy.secondsOption(seconds)),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                creator.update(
-                  creator.draft.copyWith(
-                    configuration: GameConfiguration(
-                      minPlayers: spec.capabilities.minPlayers,
-                      maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
-                      roundCount: creator.draft.configuration.roundCount,
-                      timerSeconds: value,
-                      difficulty: creator.draft.configuration.difficulty,
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
+            ],
+            if (creator.failure != null || _localError != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(creator.failure?.message ?? _localError!),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            PubgetPrimaryButton(
+              onPressed: creator.saving || _saving
+                  ? null
+                  : () => _submit(context),
+              semanticLabel: copy.createGame,
+              child: Text(
+                creator.saving || _saving ? copy.creating : copy.createGame,
+              ),
             ),
           ],
-          if (isMafia) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              copy.lobbyTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<int>(
-              value: creator.draft.configuration.minPlayers.clamp(
-                MafiaLimits.minPlayers,
-                MafiaLimits.maxPlayers,
-              ).toInt(),
-              decoration: InputDecoration(labelText: copy.minPlayersLabel),
-              items: [
-                for (
-                  var n = MafiaLimits.minPlayers;
-                  n <= MafiaLimits.maxPlayers;
-                  n++
-                )
-                  DropdownMenuItem(value: n, child: Text('$n')),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                final max = creator.draft.configuration.maxPlayers < value
-                    ? value
-                    : creator.draft.configuration.maxPlayers;
-                creator.update(
-                  creator.draft.copyWith(
-                    configuration: GameConfiguration(
-                      minPlayers: value,
-                      maxPlayers: max.clamp(
-                        MafiaLimits.minPlayers,
-                        MafiaLimits.maxPlayers,
-                      ).toInt(),
-                      usesRounds: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<int>(
-              value: creator.draft.configuration.maxPlayers.clamp(
-                MafiaLimits.minPlayers,
-                MafiaLimits.maxPlayers,
-              ).toInt(),
-              decoration: InputDecoration(labelText: copy.maxPlayersLabel),
-              items: [
-                for (
-                  var n = MafiaLimits.minPlayers;
-                  n <= MafiaLimits.maxPlayers;
-                  n++
-                )
-                  DropdownMenuItem(value: n, child: Text('$n')),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                final min = creator.draft.configuration.minPlayers > value
-                    ? value
-                    : creator.draft.configuration.minPlayers;
-                creator.update(
-                  creator.draft.copyWith(
-                    configuration: GameConfiguration(
-                      minPlayers: min.clamp(
-                        MafiaLimits.minPlayers,
-                        MafiaLimits.maxPlayers,
-                      ).toInt(),
-                      maxPlayers: value,
-                      usesRounds: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-          if (creator.failure != null || _localError != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(creator.failure?.message ?? _localError!),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          PubgetPrimaryButton(
-            onPressed: creator.saving || _saving
-                ? null
-                : () => _submit(context),
-            semanticLabel: copy.createGame,
-            child: Text(
-              creator.saving || _saving ? copy.creating : copy.createGame,
-            ),
-          ),
-        ],
+        )
       ),
     );
   }

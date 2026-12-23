@@ -64,79 +64,81 @@ class _GroupBansPageState extends State<GroupBansPage> {
         leading: AppBackButton.maybeOf(context),
         title: const Text('الأعضاء المحظورون'),
       ),
-      body: !allowed && groups.state == LoadingState.loaded
-          ? const PubgetEmptyState(
-              title: 'لا يمكن عرض المحظورين',
-              message:
-                  'تحتاج صلاحية الطرد/الحظر أو رفع الحظر لعرض هذه القائمة.',
-              icon: Icons.lock_outline,
-            )
-          : PubgetLoadingStateView(
-              state: members.state,
-              onRetry: () => members.loadBans(widget.groupId),
-              empty: const PubgetEmptyState(
-                title: 'لا يوجد أعضاء محظورون حاليًا.',
-              ),
-              error: PubgetErrorState(
-                message: 'تعذّر تحميل المحظورين.',
-                failure: members.failure,
+      body: PubgetAtmosphere(
+        child: !allowed && groups.state == LoadingState.loaded
+            ? const PubgetEmptyState(
+                title: 'لا يمكن عرض المحظورين',
+                message:
+                    'تحتاج صلاحية الطرد/الحظر أو رفع الحظر لعرض هذه القائمة.',
+                icon: Icons.lock_outline,
+              )
+            : PubgetLoadingStateView(
+                state: members.state,
                 onRetry: () => members.loadBans(widget.groupId),
-              ),
-              offline: PubgetOfflineState(
-                onRetry: () => members.loadBans(widget.groupId),
-              ),
-              child: ListView.separated(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                itemCount: members.bans.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.sm),
-                itemBuilder: (context, index) {
-                  final ban = members.bans[index];
-                  final details = <String>[
-                    if (ban.lastRole != null)
-                      'آخر رتبة: ${groupRoleLabel(ban.lastRole!)}',
-                    if (ban.bannedByUid != null)
-                      'حُظر بواسطة ${ban.bannedByUid}',
-                    if (ban.createdAt != null)
-                      _formatBanDate(ban.createdAt),
-                    if (ban.reason != null && ban.reason!.trim().isNotEmpty)
-                      ban.reason!.trim(),
-                  ];
-                  return PubgetCard(
-                    child: Row(
-                      children: <Widget>[
-                        PubgetAvatar(name: ban.uid),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                ban.uid,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                empty: const PubgetEmptyState(
+                  title: 'لا يوجد أعضاء محظورون حاليًا.',
+                ),
+                error: PubgetErrorState(
+                  message: 'تعذّر تحميل المحظورين.',
+                  failure: members.failure,
+                  onRetry: () => members.loadBans(widget.groupId),
+                ),
+                offline: PubgetOfflineState(
+                  onRetry: () => members.loadBans(widget.groupId),
+                ),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  itemCount: members.bans.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final ban = members.bans[index];
+                    final details = <String>[
+                      if (ban.lastRole != null)
+                        'آخر رتبة: ${groupRoleLabel(ban.lastRole!)}',
+                      if (ban.bannedByUid != null)
+                        'حُظر بواسطة ${ban.bannedByUid}',
+                      if (ban.createdAt != null)
+                        _formatBanDate(ban.createdAt),
+                      if (ban.reason != null && ban.reason!.trim().isNotEmpty)
+                        ban.reason!.trim(),
+                    ];
+                    return PubgetCard(
+                      child: Row(
+                        children: <Widget>[
+                          PubgetAvatar(name: ban.uid),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  ban.uid,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              if (details.isNotEmpty)
-                                Text(details.join(' · ')),
-                            ],
+                                if (details.isNotEmpty)
+                                  Text(details.join(' · ')),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (canUnban)
-                          PubgetSecondaryButton(
-                            key: Key('unban-${ban.uid}'),
-                            onPressed: members.state == LoadingState.refreshing
-                                ? null
-                                : () => _unban(context, members, ban),
-                            semanticLabel: 'إلغاء حظر ${ban.uid}',
-                            child: const Text('إلغاء الحظر'),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
+                          if (canUnban)
+                            PubgetSecondaryButton(
+                              key: Key('unban-${ban.uid}'),
+                              onPressed: members.state == LoadingState.refreshing
+                                  ? null
+                                  : () => _unban(context, members, ban),
+                              semanticLabel: 'إلغاء حظر ${ban.uid}',
+                              child: const Text('إلغاء الحظر'),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              )
+      ),
     );
   }
 

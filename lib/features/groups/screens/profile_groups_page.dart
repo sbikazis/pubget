@@ -57,78 +57,80 @@ class _ProfileGroupsPageState extends State<ProfileGroupsPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.groups),
       ),
-      body: SafeArea(
-        child: FutureBuilder<Result<List<Group>>>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const PubgetPageLoading();
-            }
-            if (snapshot.hasError || snapshot.data is FailureResult) {
-              return PubgetErrorState(
-                message: copy.couldNotLoadGroups,
-                onRetry: () => setState(() => _future = _load()),
-              );
-            }
-            final groups = snapshot.data?.valueOrNull ?? const <Group>[];
-            if (groups.isEmpty) {
-              return PubgetEmptyState(
-                icon: Icons.groups_outlined,
-                title: isOwner ? copy.noGroupsYet : copy.noGroupsToShow,
-                message: isOwner
-                    ? copy.discoverGroupsHint
-                    : copy.groupsStayPrivateOrEmpty,
-              );
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              itemCount: groups.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-              itemBuilder: (context, index) {
-                final group = groups[index];
-                return PubgetCard(
-                  key: Key('profile-group-${group.id}'),
-                  onTap: () => AppNavigation.go(
-                    context,
-                    '/group?groupId=${Uri.encodeComponent(group.id)}',
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      children: <Widget>[
-                        PubgetAvatar(
-                          imageUrl: group.imageUrl,
-                          name: group.name,
-                          size: PubgetAvatarSize.medium,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                group.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                copy.membersCount(group.membersCount),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right),
-                      ],
-                    ),
-                  ),
+      body: PubgetAtmosphere(
+        child: SafeArea(
+          child: FutureBuilder<Result<List<Group>>>(
+            future: _future,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const PubgetPageLoading();
+              }
+              if (snapshot.hasError || snapshot.data is FailureResult) {
+                return PubgetErrorState(
+                  message: copy.couldNotLoadGroups,
+                  onRetry: () => setState(() => _future = _load()),
                 );
-              },
-            );
-          },
-        ),
+              }
+              final groups = snapshot.data?.valueOrNull ?? const <Group>[];
+              if (groups.isEmpty) {
+                return PubgetEmptyState(
+                  icon: Icons.groups_outlined,
+                  title: isOwner ? copy.noGroupsYet : copy.noGroupsToShow,
+                  message: isOwner
+                      ? copy.discoverGroupsHint
+                      : copy.groupsStayPrivateOrEmpty,
+                );
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                itemCount: groups.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (context, index) {
+                  final group = groups[index];
+                  return PubgetCard(
+                    key: Key('profile-group-${group.id}'),
+                    onTap: () => AppNavigation.go(
+                      context,
+                      '/group?groupId=${Uri.encodeComponent(group.id)}',
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: <Widget>[
+                          PubgetAvatar(
+                            imageUrl: group.imageUrl,
+                            name: group.name,
+                            size: PubgetAvatarSize.medium,
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  group.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  copy.membersCount(group.membersCount),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        )
       ),
     );
   }

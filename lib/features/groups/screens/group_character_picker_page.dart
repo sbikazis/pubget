@@ -130,97 +130,99 @@ class _GroupCharacterPickerPageState extends State<GroupCharacterPickerPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.selectCharacter),
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            PubgetSearchField(
-              key: const Key('group-character-search'),
-              controller: _search,
-              hint: copy.searchCharacters,
-              onChanged: (value) {
-                setState(() {});
-                if (seeded.isEmpty) provider.searchCharacters(value);
-              },
-              onClear: () {
-                _search.clear();
-                setState(() {});
-                if (seeded.isEmpty) provider.searchCharacters('');
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              // Before a keystroke the roster scope explains nothing to a user
-              // who cannot see a roster yet, and "this group is not bound to
-              // one anime" read as a fault. The scope is kept for once there is
-              // a list or a search to explain.
-              searching || items.isNotEmpty
-                  ? (_open ? copy.wholeWorkHint : copy.freeRosterHint)
-                  : copy.startTypingToSearch,
-              key: const Key('group-character-hint'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (provider.seasons.isNotEmpty) ...<Widget>[
+      body: PubgetAtmosphere(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              PubgetSearchField(
+                key: const Key('group-character-search'),
+                controller: _search,
+                hint: copy.searchCharacters,
+                onChanged: (value) {
+                  setState(() {});
+                  if (seeded.isEmpty) provider.searchCharacters(value);
+                },
+                onClear: () {
+                  _search.clear();
+                  setState(() {});
+                  if (seeded.isEmpty) provider.searchCharacters('');
+                },
+              ),
               const SizedBox(height: AppSpacing.sm),
-              _SeasonStrip(
-                title: copy.seasonsOfWork,
-                seasons: provider.seasons,
+              Text(
+                // Before a keystroke the roster scope explains nothing to a user
+                // who cannot see a roster yet, and "this group is not bound to
+                // one anime" read as a fault. The scope is kept for once there is
+                // a list or a search to explain.
+                searching || items.isNotEmpty
+                    ? (_open ? copy.wholeWorkHint : copy.freeRosterHint)
+                    : copy.startTypingToSearch,
+                key: const Key('group-character-hint'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (provider.seasons.isNotEmpty) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                _SeasonStrip(
+                  title: copy.seasonsOfWork,
+                  seasons: provider.seasons,
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Expanded(
+                child: seeded.isNotEmpty
+                    ? _grid(items, const <Widget>[])
+                    : !searching && items.isEmpty
+                    ? _starter(provider, copy)
+                    : PubgetLoadingStateView(
+                        state: provider.charactersState,
+                        onRetry: provider.retryCharacters,
+                        empty: PubgetEmptyState(
+                          key: const Key('group-character-empty'),
+                          title: copy.noCharacters,
+                          message: copy.catalogSearchHint,
+                          icon: Icons.person_off_outlined,
+                        ),
+                        error: PubgetErrorState(
+                          key: const Key('group-character-error'),
+                          message:
+                              provider.charactersFailure?.message ??
+                              copy.roleplayCharactersLoadFailed,
+                          onRetry: provider.retryCharacters,
+                        ),
+                        offline: PubgetOfflineState(
+                          key: const Key('group-character-offline'),
+                          message: copy.catalogUnavailable,
+                          onRetry: provider.retryCharacters,
+                        ),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification.metrics.extentAfter < 320) {
+                              provider.loadMoreCharacters();
+                            }
+                            return false;
+                          },
+                          child: _grid(items, <Widget>[
+                            _CharacterFooter(
+                              loading: provider.charactersLoadingMore,
+                              failure: provider.charactersPageFailure,
+                              hasNextPage: provider.charactersHasNextPage,
+                              onRetry: provider.retryCharactersPage,
+                              onLoadMore: provider.loadMoreCharacters,
+                            ),
+                          ]),
+                        ),
+                      ),
               ),
             ],
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
-              child: seeded.isNotEmpty
-                  ? _grid(items, const <Widget>[])
-                  : !searching && items.isEmpty
-                  ? _starter(provider, copy)
-                  : PubgetLoadingStateView(
-                      state: provider.charactersState,
-                      onRetry: provider.retryCharacters,
-                      empty: PubgetEmptyState(
-                        key: const Key('group-character-empty'),
-                        title: copy.noCharacters,
-                        message: copy.catalogSearchHint,
-                        icon: Icons.person_off_outlined,
-                      ),
-                      error: PubgetErrorState(
-                        key: const Key('group-character-error'),
-                        message:
-                            provider.charactersFailure?.message ??
-                            copy.roleplayCharactersLoadFailed,
-                        onRetry: provider.retryCharacters,
-                      ),
-                      offline: PubgetOfflineState(
-                        key: const Key('group-character-offline'),
-                        message: copy.catalogUnavailable,
-                        onRetry: provider.retryCharacters,
-                      ),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: (notification) {
-                          if (notification.metrics.extentAfter < 320) {
-                            provider.loadMoreCharacters();
-                          }
-                          return false;
-                        },
-                        child: _grid(items, <Widget>[
-                          _CharacterFooter(
-                            loading: provider.charactersLoadingMore,
-                            failure: provider.charactersPageFailure,
-                            hasNextPage: provider.charactersHasNextPage,
-                            onRetry: provider.retryCharactersPage,
-                            onLoadMore: provider.loadMoreCharacters,
-                          ),
-                        ]),
-                      ),
-                    ),
-            ),
-          ],
-        ),
+          ),
+        )
       ),
     );
   }

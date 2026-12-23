@@ -55,7 +55,9 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
           leading: AppBackButton.maybeOf(context),
           title: Text(copy.groupMedia),
         ),
-        body: const PubgetPageLoading(),
+        body: PubgetAtmosphere(
+          child: const PubgetPageLoading()
+        ),
       );
     }
     return ChangeNotifierProvider<ChatMediaLibrary>.value(
@@ -65,173 +67,175 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
           leading: AppBackButton.maybeOf(context),
           title: Text(copy.groupMedia),
         ),
-        body: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.sm,
-                AppSpacing.md,
-                0,
+        body: PubgetAtmosphere(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  0,
+                ),
+                child: PubgetTextField(
+                  controller: _query,
+                  label: copy.chatMediaSearchHint,
+                  prefixIcon: const Icon(Icons.search),
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
-              child: PubgetTextField(
-                controller: _query,
-                label: copy.chatMediaSearchHint,
-                prefixIcon: const Icon(Icons.search),
-                onChanged: (_) => setState(() {}),
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: <Widget>[
-                  for (final filter in _MediaFilter.values) ...[
-                    PubgetSelectionChip(
-                      label: _filterLabel(filter, copy),
-                      selected: _filter == filter,
-                      onSelected: (_) => setState(() => _filter = filter),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  children: <Widget>[
+                    for (final filter in _MediaFilter.values) ...[
+                      PubgetSelectionChip(
+                        label: _filterLabel(filter, copy),
+                        selected: _filter == filter,
+                        onSelected: (_) => setState(() => _filter = filter),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            Expanded(
-              child: Consumer<ChatMediaLibrary>(
-                builder: (context, lib, _) {
-                  final all = lib.media;
-                  final filtered = all.where(_matches).toList(growable: false);
-                  switch (lib.state) {
-                    case ChatMediaLibraryState.loading:
-                      return const PubgetPageLoading(compact: true);
-                    case ChatMediaLibraryState.error:
-                      return PubgetFailureStateView(
-                        message: copy.chatMediaLoadFailed,
-                        onRetry: () async {
-                          lib.refresh();
-                        },
-                      );
-                    case ChatMediaLibraryState.offline:
-                      return PubgetFailureStateView(
-                        offlineHint: true,
-                        onRetry: () async {
-                          lib.refresh();
-                        },
-                      );
-                    case ChatMediaLibraryState.empty:
-                    case ChatMediaLibraryState.loaded:
-                    case ChatMediaLibraryState.initial:
-                      if (filtered.isEmpty &&
-                          lib.state == ChatMediaLibraryState.empty) {
-                        return PubgetEmptyState(
-                          title: copy.chatMediaEmptyTitle,
-                          message: copy.chatMediaEmptyMessage,
-                          icon: Icons.perm_media_outlined,
+              Expanded(
+                child: Consumer<ChatMediaLibrary>(
+                  builder: (context, lib, _) {
+                    final all = lib.media;
+                    final filtered = all.where(_matches).toList(growable: false);
+                    switch (lib.state) {
+                      case ChatMediaLibraryState.loading:
+                        return const PubgetPageLoading(compact: true);
+                      case ChatMediaLibraryState.error:
+                        return PubgetFailureStateView(
+                          message: copy.chatMediaLoadFailed,
+                          onRetry: () async {
+                            lib.refresh();
+                          },
                         );
-                      }
-                      if (filtered.isEmpty) {
-                        return PubgetEmptyState(
-                          title: copy.chatMediaEmptyTitle,
-                          message: copy.chatMediaEmptyMessage,
-                          icon: Icons.perm_media_outlined,
+                      case ChatMediaLibraryState.offline:
+                        return PubgetFailureStateView(
+                          offlineHint: true,
+                          onRetry: () async {
+                            lib.refresh();
+                          },
                         );
-                      }
-                      return GridView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.all(AppSpacing.sm),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: AppSpacing.xs,
-                          mainAxisSpacing: AppSpacing.xs,
-                        ),
-                        itemCount: filtered.length +
-                            ((lib.hasMore && !lib.loadingMore) ? 1 : 0) +
-                            (lib.loadingMore ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index < filtered.length) {
-                            final message = filtered[index];
-                            return InkWell(
-                              onTap: message.isMedia
-                                  ? () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => MediaViewerPage(
-                                            messages: filtered
-                                                .where((item) => item.isMedia)
-                                                .toList(growable: false),
-                                            initialIndex: filtered
-                                                .where((item) => item.isMedia)
-                                                .toList(growable: false)
-                                                .indexWhere(
-                                                  (item) =>
-                                                      item.id == message.id,
-                                                )
-                                                .clamp(0, 9999),
-                                          ),
-                                        ),
-                                      )
-                                  : null,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: <Widget>[
-                                  if (message.isMedia)
-                                    AppImageLoader(
-                                      imageUrl: message.thumbnailUrl ??
-                                          message.mediaUrl ??
-                                          '',
-                                    )
-                                  else
-                                    ColoredBox(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                      child: Icon(
-                                        message.type == ChatMessageType.audio
-                                            ? Icons.graphic_eq
-                                            : Icons.emoji_emotions_outlined,
-                                      ),
-                                    ),
-                                  if (message.type == ChatMessageType.video)
-                                    const Align(
-                                      child: Icon(
-                                        Icons.play_circle_fill,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            );
-                          }
-                          if (lib.loadingMore) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(8),
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            );
-                          }
-                          return InkWell(
-                            onTap: lib.loadMore,
-                            child: Container(
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(copy.chatMediaLoadMore),
-                            ),
+                      case ChatMediaLibraryState.empty:
+                      case ChatMediaLibraryState.loaded:
+                      case ChatMediaLibraryState.initial:
+                        if (filtered.isEmpty &&
+                            lib.state == ChatMediaLibraryState.empty) {
+                          return PubgetEmptyState(
+                            title: copy.chatMediaEmptyTitle,
+                            message: copy.chatMediaEmptyMessage,
+                            icon: Icons.perm_media_outlined,
                           );
-                        },
-                      );
-                  }
-                },
+                        }
+                        if (filtered.isEmpty) {
+                          return PubgetEmptyState(
+                            title: copy.chatMediaEmptyTitle,
+                            message: copy.chatMediaEmptyMessage,
+                            icon: Icons.perm_media_outlined,
+                          );
+                        }
+                        return GridView.builder(
+                          controller: _scroll,
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            crossAxisSpacing: AppSpacing.xs,
+                            mainAxisSpacing: AppSpacing.xs,
+                          ),
+                          itemCount: filtered.length +
+                              ((lib.hasMore && !lib.loadingMore) ? 1 : 0) +
+                              (lib.loadingMore ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index < filtered.length) {
+                              final message = filtered[index];
+                              return InkWell(
+                                onTap: message.isMedia
+                                    ? () => Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => MediaViewerPage(
+                                              messages: filtered
+                                                  .where((item) => item.isMedia)
+                                                  .toList(growable: false),
+                                              initialIndex: filtered
+                                                  .where((item) => item.isMedia)
+                                                  .toList(growable: false)
+                                                  .indexWhere(
+                                                    (item) =>
+                                                        item.id == message.id,
+                                                  )
+                                                  .clamp(0, 9999),
+                                            ),
+                                          ),
+                                        )
+                                    : null,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: <Widget>[
+                                    if (message.isMedia)
+                                      AppImageLoader(
+                                        imageUrl: message.thumbnailUrl ??
+                                            message.mediaUrl ??
+                                            '',
+                                      )
+                                    else
+                                      ColoredBox(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .surfaceContainerHighest,
+                                        child: Icon(
+                                          message.type == ChatMessageType.audio
+                                              ? Icons.graphic_eq
+                                              : Icons.emoji_emotions_outlined,
+                                        ),
+                                      ),
+                                    if (message.type == ChatMessageType.video)
+                                      const Align(
+                                        child: Icon(
+                                          Icons.play_circle_fill,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }
+                            if (lib.loadingMore) {
+                              return const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                              );
+                            }
+                            return InkWell(
+                              onTap: lib.loadMore,
+                              child: Container(
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest
+                                      .withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(copy.chatMediaLoadMore),
+                              ),
+                            );
+                          },
+                        );
+                    }
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          )
         ),
       ),
     );
