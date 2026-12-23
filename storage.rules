@@ -14,6 +14,16 @@ service firebase.storage {
           request.auth.token.admin == true;
     }
 
+    function accountActive() {
+      let account = firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)).data;
+      return !('moderationState' in account) ||
+          account.moderationState != 'restricted' ||
+          (('restrictedUntil' in account) &&
+           account.restrictedUntil is timestamp &&
+           account.restrictedUntil <= request.time);
+    }
+
     function isImage() {
       return request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
     }
@@ -78,7 +88,7 @@ service firebase.storage {
     }
 
     function isGroupMember(groupId) {
-      return signedIn() && groupMediaActive(groupId) &&
+      return signedIn() && accountActive() && groupMediaActive(groupId) &&
           firestore.exists(
             /databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
           !firestore.exists(
@@ -86,7 +96,7 @@ service firebase.storage {
     }
 
     function isPrivateParticipant(chatId) {
-      return signedIn() &&
+      return signedIn() && accountActive() &&
           firestore.exists(
             /databases/(default)/documents/privateChats/$(chatId)) &&
           (request.auth.uid in firestore.get(
