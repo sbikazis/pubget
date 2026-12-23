@@ -634,6 +634,7 @@ class _MessageList extends StatelessWidget {
            onLongPress: (rect) => onAction(message, rect),
           onSwipeReply: () => onSwipeReply(message),
           onMediaTap: message.isMedia ? () => onMediaTap(message) : null,
+          onRetryMedia: context.read<PrivateChatProvider>().retry,
         );
       },
     );
