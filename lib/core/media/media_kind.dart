@@ -51,8 +51,8 @@ enum MediaKind {
   /// Chat documents. The Worker independently checks the PDF/text signature.
   documents(
     folder: 'documents',
-    contentTypes: <String>{'application/pdf', 'text/plain'},
-    extensions: <String>{'pdf', 'txt'},
+    contentTypes: <String>{'application/pdf'},
+    extensions: <String>{'pdf'},
   );
 
   const MediaKind({
