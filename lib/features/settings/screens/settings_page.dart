@@ -22,6 +22,8 @@ class SettingsPage extends StatelessWidget {
     final auth = context.watch<AuthProvider>();
     final profile = context.watch<OnboardingProvider>().profile;
     final copy = AppStrings.of(context);
+    // Interior screens share the ambient gradient so the app reads as one
+    // surface; auth keeps its own richer treatment (§1.3).
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
