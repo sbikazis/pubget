@@ -386,11 +386,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       return;
     }
     final extension = file.name.split('.').last.toLowerCase();
-    final contentType = switch (extension) {
-      'pdf' => 'application/pdf',
-      'txt' => 'text/plain',
-      _ => '',
-    };
+    final contentType = extension == 'pdf' ? 'application/pdf' : '';
     if (contentType.isEmpty) return;
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
@@ -723,7 +719,7 @@ class _Composer extends StatelessWidget {
                 ),
                 PopupMenuItem(
                   value: 'file',
-                  child: Text(copy.pick('PDF or text file', 'ملف PDF أو نصي')),
+                  child: Text(copy.pick('PDF document', 'ملف PDF')),
                 ),
               ],
             ),
