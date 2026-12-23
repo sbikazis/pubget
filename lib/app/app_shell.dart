@@ -182,12 +182,26 @@ class _TabButton extends StatelessWidget {
       child: InkWell(
         key: tabKey,
         onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            UnreadBadge(
-              count: badge,
-              child: Icon(selected ? selectedIcon : icon, color: color),
+            // A soft gold capsule behind the active glyph gives the five-tab
+            // bar a clear selected state without a centre button (§4.2).
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(
+                color: selected
+                    ? AppColors.gold.withValues(alpha: 0.16)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: UnreadBadge(
+                count: badge,
+                child: Icon(selected ? selectedIcon : icon, color: color),
+              ),
             ),
             const SizedBox(height: 4),
             Text(
