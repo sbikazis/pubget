@@ -10,7 +10,7 @@ import '../providers/chat_media_library.dart';
 import '../repositories/chat_repository.dart';
 import 'media_viewer_page.dart';
 
-enum _MediaFilter { all, images, videos, gifs, stickers, audio }
+enum _MediaFilter { all, images, videos, gifs, stickers, audio, files }
 
 class GroupMediaPage extends StatefulWidget {
   const GroupMediaPage({required this.groupId, super.key});
@@ -252,6 +252,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
       _MediaFilter.gifs => message.type == ChatMessageType.gif,
       _MediaFilter.stickers => message.type == ChatMessageType.sticker,
       _MediaFilter.audio => message.type == ChatMessageType.audio,
+      _MediaFilter.files => message.type == ChatMessageType.file,
     };
   }
 
@@ -262,6 +263,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
         _MediaFilter.gifs => copy.chatMediaFilterGifs,
         _MediaFilter.stickers => copy.chatMediaFilterStickers,
         _MediaFilter.audio => copy.chatMediaFilterAudio,
+        _MediaFilter.files => copy.pick('Files', 'ملفات'),
       };
 
 }
