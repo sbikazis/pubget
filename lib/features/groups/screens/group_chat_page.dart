@@ -44,6 +44,7 @@ class GroupChatPage extends StatefulWidget {
     this.audioPlayer,
     this.stickerStore,
     this.userStickerStore,
+    this.realtimeState,
     super.key,
   });
 
@@ -52,6 +53,7 @@ class GroupChatPage extends StatefulWidget {
   final ChatAudioPlayer? audioPlayer;
   final StickerStore? stickerStore;
   final UserStickerStore? userStickerStore;
+  final ConversationRealtimeState? realtimeState;
 
   @override
   State<GroupChatPage> createState() => _GroupChatPageState();
@@ -63,7 +65,7 @@ class _GroupChatPageState extends State<GroupChatPage>
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
   final _stars = ChatStarStore();
-  final _realtime = ConversationRealtimeState();
+  ConversationRealtimeState? get _realtime => widget.realtimeState;
   Timer? _typingDebounce;
   Timer? _typingExpiry;
   Timer? _presenceHeartbeat;
@@ -110,8 +112,9 @@ class _GroupChatPageState extends State<GroupChatPage>
 
   void _writePresence(bool online) {
     final uid = _typingUserId;
-    if (uid == null) return;
-    unawaited(_realtime.setPresence(
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    unawaited(realtime.setPresence(
       scopeType: 'groups', scopeId: widget.groupId,
       userId: uid, online: online,
     ).catchError((_) {}));
@@ -160,8 +163,9 @@ class _GroupChatPageState extends State<GroupChatPage>
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     final uid = _typingUserId;
-    if (uid != null) {
-      unawaited(_realtime.setTyping(
+    final realtime = _realtime;
+    if (uid != null && realtime != null) {
+      unawaited(realtime.setTyping(
         scopeType: 'groups', scopeId: widget.groupId,
         userId: uid, typing: false,
       ).catchError((_) {}));
@@ -235,9 +239,9 @@ class _GroupChatPageState extends State<GroupChatPage>
                     _MarqueeTitle(
                       group?.name ?? AppStrings.of(context).groupChat,
                     ),
-                    if (_typingUserId != null)
+                    if (_typingUserId != null && _realtime != null)
                       StreamBuilder<Map<String, bool>>(
-                        stream: _realtime.watchPresence(
+                        stream: _realtime!.watchPresence(
                           scopeType: 'groups', scopeId: widget.groupId,
                         ),
                         builder: (context, snapshot) {
@@ -258,9 +262,9 @@ class _GroupChatPageState extends State<GroupChatPage>
           ),
         ),
         actions: <Widget>[
-          if (_typingUserId != null)
+          if (_typingUserId != null && _realtime != null)
             StreamBuilder<Set<String>>(
-              stream: _realtime.watchMutedConversationIds(
+              stream: _realtime!.watchMutedConversationIds(
                 userId: _typingUserId!, scopeType: 'groups',
               ),
               builder: (context, snapshot) {
@@ -270,7 +274,7 @@ class _GroupChatPageState extends State<GroupChatPage>
                     false;
                 return IconButton(
                   tooltip: muted ? 'Unmute group' : 'Mute group',
-                  onPressed: () => unawaited(_realtime.setMuted(
+                  onPressed: () => unawaited(_realtime!.setMuted(
                     userId: _typingUserId!,
                     scopeType: 'groups',
                     scopeId: widget.groupId,
@@ -436,9 +440,9 @@ class _GroupChatPageState extends State<GroupChatPage>
                         message: chat.replyTarget!,
                         onClear: chat.clearReplyTarget,
                       ),
-                    if (_typingUserId != null)
+                    if (_typingUserId != null && _realtime != null)
                       StreamBuilder<Set<String>>(
-                        stream: _realtime.watchTyping(
+                        stream: _realtime!.watchTyping(
                           scopeType: 'groups',
                           scopeId: widget.groupId,
                           currentUserId: _typingUserId!,
@@ -716,11 +720,12 @@ class _GroupChatPageState extends State<GroupChatPage>
 
   void _onTypingChanged(bool typing) {
     final uid = _typingUserId;
-    if (uid == null) return;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     if (!typing) {
-      unawaited(_realtime.setTyping(
+      unawaited(realtime.setTyping(
         scopeType: 'groups', scopeId: widget.groupId,
         userId: uid, typing: false,
       ).catchError((_) {}));
