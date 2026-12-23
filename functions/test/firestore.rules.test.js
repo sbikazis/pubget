@@ -176,6 +176,16 @@ test.beforeEach(async () => {
       creatorId: "alice", type: "other", title: "Rejected",
       status: "published", moderationStatus: "rejected", visibility: "public",
     });
+    await admin.doc("fanWorks/fw-private-published").set({
+      creatorId: "alice", type: "drawing", title: "Private approved work",
+      status: "published", moderationStatus: "approved", visibility: "private",
+    });
+    await admin.doc("fanWorks/fw-private-published/revisions/r1").set({
+      revision: 1, title: "Private revision",
+    });
+    await admin.doc("fanWorks/fw-private-published/comments/c1").set({
+      authorId: "alice", text: "Private comment",
+    });
     await admin.doc("fanWorks/fw-public/likes/bob").set({
       userId: "bob", createdAt: new Date(),
     });
@@ -557,8 +567,15 @@ test("events are readable by group members and never client-writable", async () 
 test("global and multi-group events honor scope-aware visibility", async () => {
   await assertSucceeds(db("mallory").doc("events/e-global").get());
   await assertSucceeds(db("charlie").doc("events/e-global").get());
+  // Membership in either target group grants visibility without requiring
+  // event participation. Access is revoked immediately when membership ends.
   await assertSucceeds(db("bob").doc("events/e-multi").get());
   await assertSucceeds(db("charlie").doc("events/e-multi").get());
+  await assertFails(db("mallory").doc("events/e-multi").get());
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("groups/g2/members/charlie").delete();
+  });
+  await assertFails(db("charlie").doc("events/e-multi").get());
   await assertFails(db("mallory").doc("events/e-global/responses/bob").get());
   await assertSucceeds(db("bob").doc("events/e-global/responses/bob").get());
   await assertSucceeds(db("charlie").doc("events/e-ended/responses/bob").get());
@@ -1264,6 +1281,11 @@ test("fan works are owner-or-public readable and never client-writable", async (
   await assertFails(db("bob").doc("fanWorks/fw-draft").get());
   await assertFails(db("bob").doc("fanWorks/fw-rejected").get());
   await assertSucceeds(db("alice").doc("fanWorks/fw-rejected").get());
+  // Published + approved is not public unless visibility explicitly says so.
+  await assertSucceeds(db("alice").doc("fanWorks/fw-private-published").get());
+  await assertFails(db("bob").doc("fanWorks/fw-private-published").get());
+  await assertFails(db("bob").doc("fanWorks/fw-private-published/revisions/r1").get());
+  await assertFails(db("bob").doc("fanWorks/fw-private-published/comments/c1").get());
   await assertFails(db("alice").doc("fanWorks/fw-public").update({
     likesCount: 99, creatorId: "bob", moderationStatus: "approved",
   }));
