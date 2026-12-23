@@ -668,7 +668,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
     final media = context
         .read<ChatProvider>()
         .messages
-        .where((item) => item.isMedia && !item.isDeleted)
+        .where((item) => item.isMedia && item.type != ChatMessageType.file && !item.isDeleted)
         .toList(growable: false);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
