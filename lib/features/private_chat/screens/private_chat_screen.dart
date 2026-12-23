@@ -35,12 +35,14 @@ class PrivateChatScreen extends StatefulWidget {
   State<PrivateChatScreen> createState() => _PrivateChatScreenState();
 }
 
-class _PrivateChatScreenState extends State<PrivateChatScreen> {
+class _PrivateChatScreenState extends State<PrivateChatScreen>
+    with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
   final _realtime = ConversationRealtimeState();
   Timer? _typingDebounce;
   Timer? _typingExpiry;
+  Timer? _presenceHeartbeat;
   String? _typingUserId;
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
   bool _initialized = false;
@@ -53,6 +55,43 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   bool _isRecordingVoice = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPresenceHeartbeat();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _presenceHeartbeat?.cancel();
+      _presenceHeartbeat = null;
+      _writePresence(false);
+    }
+  }
+
+  void _writePresence(bool online) {
+    final uid = _typingUserId;
+    if (uid == null) return;
+    unawaited(_realtime.setPresence(
+      scopeType: 'privateChats', scopeId: widget.chatId,
+      userId: uid, online: online,
+    ).catchError((_) {}));
+  }
+
+  void _startPresenceHeartbeat() {
+    _writePresence(true);
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _writePresence(true),
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
@@ -60,10 +99,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
     _typingUserId = user.id;
-    unawaited(_realtime.setPresence(
-      scopeType: 'privateChats', scopeId: widget.chatId,
-      userId: user.id, online: true,
-    ).catchError((_) {}));
+    _startPresenceHeartbeat();
     unawaited(
       context.read<PrivateChatProvider>().open(
         chatId: widget.chatId,
@@ -76,6 +112,8 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void dispose() {
     unawaited(context.read<PrivateChatProvider>().leaveChat());
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceHeartbeat?.cancel();
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     final uid = _typingUserId;
@@ -84,10 +122,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
         scopeType: 'privateChats', scopeId: widget.chatId,
         userId: uid, typing: false,
       ).catchError((_) {}));
-      unawaited(_realtime.setPresence(
-        scopeType: 'privateChats', scopeId: widget.chatId,
-        userId: uid, online: false,
-      ).catchError((_) {}));
+      _writePresence(false);
     }
     unawaited(_voiceCapture.cancel());
     _controller.dispose();
