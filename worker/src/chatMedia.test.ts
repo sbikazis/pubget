@@ -335,7 +335,14 @@ describe("safe discard of uncommitted chat media", () => {
     expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
       status: "deleting", deletionRequestedAt: "server-time",
     });
-    expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(true);
+    const cleanup = [...db.store.entries()].find(([key]) => key.startsWith("chatMediaCleanup/"))?.[1] as {
+      keys?: string[];
+    } | undefined;
+    expect(cleanup?.keys).toEqual(expect.arrayContaining([
+      "privateChats/chat-1/alice/photo.png",
+      "privateChats/chat-1/alice/photo_thumb.jpg",
+      "privateChats/chat-1/alice/photo_medium.jpg",
+    ]));
   });
 
   test("refuses to discard media once its message exists", async () => {
