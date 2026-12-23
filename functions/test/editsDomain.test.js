@@ -1723,3 +1723,38 @@ test("seen history is read per viewer, not shared", async () => {
     "Bob has never seen it, so the higher score must win for him",
   );
 });
+
+
+test("getEditFeed enforces public, followers, and private visibility for every viewer", async () => {
+  const db = createFeedDb([
+    reel("public", { creatorId: "bob", visibility: "public" }),
+    reel("followers", { creatorId: "bob", visibility: "followers" }),
+    reel("private", { creatorId: "bob", visibility: "private" }),
+    reel("own-private", { creatorId: "alice", visibility: "private" }),
+    reel("legacy-public", { creatorId: "carol" }),
+  ], {
+    "respects/r1": { fromUserId: "alice", toUserId: "bob", value: 10 },
+  });
+  const page = await feedDomain(db).getEditFeed({
+    auth: { uid: "alice" },
+    data: { feedType: "trending", limit: 12 },
+  });
+  const ids = new Set(page.items.map((item) => item.id));
+  assert.equal(ids.has("public"), true);
+  assert.equal(ids.has("followers"), true);
+  assert.equal(ids.has("private"), false);
+  assert.equal(ids.has("own-private"), true);
+  assert.equal(ids.has("legacy-public"), true);
+});
+
+test("getEditFeed does not surface followers-only Reels without a follow edge", async () => {
+  const db = createFeedDb([
+    reel("followers", { creatorId: "bob", visibility: "followers" }),
+    reel("public", { creatorId: "bob", visibility: "public" }),
+  ]);
+  const page = await feedDomain(db).getEditFeed({
+    auth: { uid: "alice" },
+    data: { feedType: "trending", limit: 12 },
+  });
+  assert.deepEqual(page.items.map((item) => item.id), ["public"]);
+});
