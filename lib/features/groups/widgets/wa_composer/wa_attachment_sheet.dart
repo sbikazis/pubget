@@ -24,6 +24,7 @@ Future<void> showPremiumAttachmentSheet(
   VoidCallback? onVideo,
   required VoidCallback onGames,
   required VoidCallback onCreateEvent,
+  VoidCallback? onFile,
 }) {
   return PubgetBottomSheet.present<void>(
     context: context,
@@ -38,6 +39,7 @@ Future<void> showPremiumAttachmentSheet(
         onVideo: onVideo,
         onGames: onGames,
         onCreateEvent: onCreateEvent,
+        onFile: onFile,
       );
     },
   );
@@ -55,6 +57,7 @@ class WaAttachmentSheet {
     VoidCallback? onVideo,
     required VoidCallback onGames,
     required VoidCallback onCreateEvent,
+    VoidCallback? onFile,
   }) {
     return showPremiumAttachmentSheet(
       context,
@@ -64,6 +67,7 @@ class WaAttachmentSheet {
       onVideo: onVideo,
       onGames: onGames,
       onCreateEvent: onCreateEvent,
+      onFile: onFile,
     );
   }
 }
@@ -76,6 +80,7 @@ class _PremiumAttachmentSheet extends StatelessWidget {
     this.onVideo,
     required this.onGames,
     required this.onCreateEvent,
+    this.onFile,
   });
 
   final String groupId;
@@ -84,6 +89,7 @@ class _PremiumAttachmentSheet extends StatelessWidget {
   final VoidCallback? onVideo;
   final VoidCallback onGames;
   final VoidCallback onCreateEvent;
+  final VoidCallback? onFile;
 
   static const _sheetBg = Color(0xFF1E222B);
 
@@ -189,6 +195,22 @@ class _PremiumAttachmentSheet extends StatelessWidget {
                         ),
                         glow: const Color(0xFF6366F1),
                         onTap: onVideo!,
+                      ),
+                    ],
+                    if (onFile != null) ...[
+                      const SizedBox(height: 18),
+                      _PremiumAttachAction(
+                        delayMs: 220,
+                        label: 'ملف',
+                        icon: Icons.picture_as_pdf_outlined,
+                        gradient: const LinearGradient(
+                          colors: <Color>[Color(0xFF0F766E), Color(0xFF14B8A6)],
+                        ),
+                        glow: const Color(0xFF14B8A6),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onFile!();
+                        },
                       ),
                     ],
                     const SizedBox(height: 24),

@@ -46,6 +46,7 @@ bool isR2MediaKey(String reference) {
   final imageExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(jpg|jpeg|png|webp|gif)$');
   final videoExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(mp4|webm|mov)$');
   final audioExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.(mp3|aac|ogg|m4a)$');
+  final documentExt = RegExp(r'^[A-Za-z0-9_-]{1,80}\.pdf$');
   final uid = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   if (parts.length == 3) {
     if (!uid.hasMatch(parts[1])) return false;
@@ -53,6 +54,7 @@ bool isR2MediaKey(String reference) {
       'images' => imageExt.hasMatch(parts[2]),
       'reels' => videoExt.hasMatch(parts[2]),
       'audio' => audioExt.hasMatch(parts[2]),
+      'documents' => documentExt.hasMatch(parts[2]),
       _ => false,
     };
   }
@@ -64,7 +66,8 @@ bool isR2MediaKey(String reference) {
   }
   return imageExt.hasMatch(parts[3]) ||
       videoExt.hasMatch(parts[3]) ||
-      audioExt.hasMatch(parts[3]);
+      audioExt.hasMatch(parts[3]) ||
+      documentExt.hasMatch(parts[3]);
 }
 
 /// Extracts a legacy Firebase Storage object path from a canonical download URL.

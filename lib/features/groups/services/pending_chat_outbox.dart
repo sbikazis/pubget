@@ -111,7 +111,8 @@ final class PendingChatOutbox {
     if (message.type == ChatMessageType.image ||
         message.type == ChatMessageType.video ||
         message.type == ChatMessageType.gif ||
-        message.type == ChatMessageType.audio) {
+        message.type == ChatMessageType.audio ||
+        message.type == ChatMessageType.file) {
       final hasMedia =
           (message.mediaUrl != null && message.mediaUrl!.isNotEmpty) ||
           (message.mediaId != null && message.mediaId!.isNotEmpty);

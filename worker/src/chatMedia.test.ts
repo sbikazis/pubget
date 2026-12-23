@@ -17,6 +17,19 @@ function fakeDb(seed: Record<string, Record<string, unknown>>) {
         collection(child: string) {
           return makeCollection(`${docPath}/${child}`);
         },
+        async get() {
+          const value = store.get(docPath);
+          return { exists: value !== undefined, data: () => value };
+        },
+        async set(value: Record<string, unknown>, options?: { merge?: boolean }) {
+          const current = store.get(docPath) ?? {};
+          store.set(docPath, options?.merge ? { ...current, ...value } : value);
+        },
+        async update(value: Record<string, unknown>) {
+          const current = store.get(docPath);
+          if (!current) throw new Error("not-found");
+          store.set(docPath, { ...current, ...value });
+        },
       };
     },
     where(field: string, operator: string, value: unknown) {
@@ -172,6 +185,52 @@ describe("server-owned chat media registration", () => {
     expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
   });
 
+  test("registers a PDF document with a bounded safe filename", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+    });
+    const bucket = {
+      head: vi.fn(async () => ({
+        size: 2048,
+        httpMetadata: { contentType: "application/pdf" },
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "privateChats",
+          scopeId: "chat-1",
+          mediaKind: "documents",
+        },
+      })),
+    };
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register({
+      auth: { uid: "alice" },
+      data: {
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+        mediaId: "document-1",
+        key: "privateChats/chat-1/alice/brief.pdf",
+        mediaType: "file",
+        fileName: "brief.pdf",
+      },
+    })).resolves.toMatchObject({ ok: true, mediaType: "file" });
+    expect(db.store.get("privateChats/chat-1/media/document-1")).toMatchObject({
+      mediaType: "file",
+      fileName: "brief.pdf",
+      originalPath: "privateChats/chat-1/alice/brief.pdf",
+      status: "ready",
+      derivativeStatus: "ready",
+      sizeBytes: 2048,
+    });
+  });
+
   test("registers group media only for an active member", async () => {
     const db = fakeDb({
       "groups/group-1": { deletionPending: false },
@@ -320,6 +379,47 @@ describe("safe discard of uncommitted chat media", () => {
     status: "ready",
   };
 
+  test("queues cleanup for an R2 upload whose registration never created metadata", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+    });
+    const bucket = {
+      head: vi.fn(async () => ({
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "privateChats",
+          scopeId: "chat-1",
+          mediaKind: "image",
+        },
+      })),
+    };
+    const discard = createChatMediaDiscarder({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "alice" },
+      data: {
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+        mediaId: "media-orphan",
+        key: "privateChats/chat-1/alice/photo.jpg",
+      },
+    })).resolves.toMatchObject({ ok: true, queued: true });
+    const cleanup = db.store.get("chatMediaCleanup/orphan_privateChats_chat-1_media-orphan") as {
+      keys?: string[];
+      status?: string;
+    };
+    expect(cleanup.status).toBe("pending");
+    expect(cleanup.keys).toEqual(expect.arrayContaining([
+      "privateChats/chat-1/alice/photo.jpg",
+      "privateChats/chat-1/alice/photo_thumb.jpg",
+      "privateChats/chat-1/alice/photo_medium.jpg",
+    ]));
+  });
+
   test("queues cleanup for sender-owned private media with no committed message", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
@@ -335,7 +435,14 @@ describe("safe discard of uncommitted chat media", () => {
     expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
       status: "deleting", deletionRequestedAt: "server-time",
     });
-    expect([...db.store.keys()].some((key) => key.startsWith("chatMediaCleanup/"))).toBe(true);
+    const cleanup = [...db.store.entries()].find(([key]) => key.startsWith("chatMediaCleanup/"))?.[1] as {
+      keys?: string[];
+    } | undefined;
+    expect(cleanup?.keys).toEqual(expect.arrayContaining([
+      "privateChats/chat-1/alice/photo.png",
+      "privateChats/chat-1/alice/photo_thumb.jpg",
+      "privateChats/chat-1/alice/photo_medium.jpg",
+    ]));
   });
 
   test("refuses to discard media once its message exists", async () => {
