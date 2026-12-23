@@ -217,16 +217,13 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     if (uid == null || bytes.isEmpty) {
       throw const PermissionError('Sign in before sending media.');
     }
-    final type = contentType.startsWith('video/')
-        ? ChatMessageType.video
-        : contentType.startsWith('audio/')
-            ? ChatMessageType.audio
-            : ChatMessageType.image;
-    final kind = type == ChatMessageType.video
-        ? MediaKind.reels
-        : type == ChatMessageType.audio
-            ? MediaKind.audio
-            : MediaKind.image;
+    final type = chatMediaTypeFor(contentType: contentType, fileName: fileName);
+    final kind = switch (type) {
+      ChatMessageType.video => MediaKind.reels,
+      ChatMessageType.audio => MediaKind.audio,
+      ChatMessageType.file => MediaKind.documents,
+      _ => MediaKind.image,
+    };
     final extension = _extension(fileName, contentType);
     final path = await _mediaStorageProvider.upload(
       ownerUid: uid,
@@ -248,6 +245,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         'mediaId': mediaId,
         'key': path,
         'mediaType': type.name,
+        'fileName': fileName,
       });
     } catch (_) {
       // Do not leave an unreferenced R2 object when the server rejects the
@@ -288,6 +286,8 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     if (contentType == 'image/png') return 'png';
     if (contentType == 'image/webp') return 'webp';
     if (contentType == 'image/gif') return 'gif';
+    if (contentType == 'application/pdf') return 'pdf';
+    if (contentType == 'text/plain') return 'txt';
     return 'jpg';
   }
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
