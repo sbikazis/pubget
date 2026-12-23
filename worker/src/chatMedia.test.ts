@@ -172,6 +172,52 @@ describe("server-owned chat media registration", () => {
     expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
   });
 
+  test("registers a PDF document with a bounded safe filename", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+    });
+    const bucket = {
+      head: vi.fn(async () => ({
+        size: 2048,
+        httpMetadata: { contentType: "application/pdf" },
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "privateChats",
+          scopeId: "chat-1",
+          mediaKind: "documents",
+        },
+      })),
+    };
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register({
+      auth: { uid: "alice" },
+      data: {
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+        mediaId: "document-1",
+        key: "privateChats/chat-1/alice/brief.pdf",
+        mediaType: "file",
+        fileName: "brief.pdf",
+      },
+    })).resolves.toMatchObject({ ok: true, mediaType: "file" });
+    expect(db.store.get("privateChats/chat-1/media/document-1")).toMatchObject({
+      mediaType: "file",
+      fileName: "brief.pdf",
+      originalPath: "privateChats/chat-1/alice/brief.pdf",
+      status: "ready",
+      derivativeStatus: "ready",
+      sizeBytes: 2048,
+    });
+  });
+
   test("registers group media only for an active member", async () => {
     const db = fakeDb({
       "groups/group-1": { deletionPending: false },
