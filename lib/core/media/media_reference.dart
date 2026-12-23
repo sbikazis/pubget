@@ -54,6 +54,7 @@ bool isR2MediaKey(String reference) {
       'images' => imageExt.hasMatch(parts[2]),
       'reels' => videoExt.hasMatch(parts[2]),
       'audio' => audioExt.hasMatch(parts[2]),
+      'documents' => documentExt.hasMatch(parts[2]),
       _ => false,
     };
   }
