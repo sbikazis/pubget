@@ -455,6 +455,8 @@ String pinnedPreviewText(ChatMessage message, AppStrings copy) {
       return copy.pick('Video', 'فيديو');
     case ChatMessageType.audio:
       return copy.voiceMessage;
+    case ChatMessageType.file:
+      return copy.pick('File', 'ملف');
     case ChatMessageType.event:
       return copy.pick('Event', 'فعالية');
     case ChatMessageType.game:
