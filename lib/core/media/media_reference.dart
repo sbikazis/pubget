@@ -64,7 +64,8 @@ bool isR2MediaKey(String reference) {
   }
   return imageExt.hasMatch(parts[3]) ||
       videoExt.hasMatch(parts[3]) ||
-      audioExt.hasMatch(parts[3]);
+      audioExt.hasMatch(parts[3]) ||
+      documentExt.hasMatch(parts[3]);
 }
 
 /// Extracts a legacy Firebase Storage object path from a canonical download URL.
