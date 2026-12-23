@@ -744,3 +744,49 @@ test("createGroup rejects another user's R2 image key", async () => {
     (error) => error.code === "invalid-argument",
   );
 });
+
+
+test("stale membership cannot bypass a group ban in callable actor context", async () => {
+  const store = {
+    "groups/g1": { founderId: "founder", membersCount: 2, deletionPending: false },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin", rankV2: "ronin" },
+    "groups/g1/bans/bob": { uid: "bob", bannedByUid: "founder" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    domain.leaveGroup({ auth: { uid: "bob" }, data: { groupId: "g1" } }),
+    (error) => error.code === "permission-denied",
+  );
+  expectNoMutation(store);
+});
+
+test("active account restrictions block group lifecycle mutations", async () => {
+  const store = {
+    "groups/g1": { founderId: "founder", membersCount: 2, deletionPending: false },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin", rankV2: "ronin" },
+    "users/bob": {
+      moderationState: "restricted",
+      restrictedUntil: new Date(Date.now() + 60_000),
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    domain.leaveGroup({ auth: { uid: "bob" }, data: { groupId: "g1" } }),
+    (error) => error.code === "permission-denied",
+  );
+  if (!store["groups/g1/members/bob"]) throw new Error("restricted member was unexpectedly removed");
+  if (store["groups/g1"].membersCount !== 2) throw new Error("restricted member changed group count");
+});
+
+function expectNoMutation(store) {
+  if (!store["groups/g1/members/bob"]) throw new Error("banned member was unexpectedly removed");
+  if (store["groups/g1"].membersCount !== 2) throw new Error("banned member changed group count");
+}
