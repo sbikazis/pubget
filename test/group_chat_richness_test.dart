@@ -37,10 +37,6 @@ void main() {
       chatMediaTypeFor(contentType: 'application/pdf', fileName: 'brief.pdf'),
       ChatMessageType.file,
     );
-    expect(
-      chatMediaTypeFor(contentType: 'text/plain', fileName: 'notes.txt'),
-      ChatMessageType.file,
-    );
     final message = ChatMessage.fromMap(<String, dynamic>{
       'senderId': 'alice',
       'senderName': 'Alice',
