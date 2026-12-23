@@ -150,7 +150,7 @@ test("Storage group authorization shares the Firestore deletion barrier", () => 
   assert.ok(rules.includes("function groupMediaActive(groupId)"));
   assert.ok(rules.includes("deletionPending != true"));
   assert.ok(rules.includes("function isGroupOwner(groupId) {\n      return signedIn() && groupMediaActive(groupId)"));
-  assert.ok(rules.includes("function isGroupMember(groupId) {\n      return signedIn() && groupMediaActive(groupId)"));
+  assert.ok(rules.includes("function isGroupMember(groupId) {\n      return signedIn() && accountActive() && groupMediaActive(groupId)"));
 });
 
 test("group media uploads are denied once deletionPending is set", async (t) => {
