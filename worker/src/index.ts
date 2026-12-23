@@ -412,11 +412,20 @@ async function getChatMediaResolveState(
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: "media" }],
+          // The original and both server-generated derivatives share one
+          // media record. Requiring originalPath alone makes the very
+          // thumbnail/medium paths written by the processor impossible to
+          // resolve, even for an authorized member.
           where: {
-            fieldFilter: {
-              field: { fieldPath: "originalPath" },
-              op: "EQUAL",
-              value: { stringValue: key },
+            compositeFilter: {
+              op: "OR",
+              filters: ["originalPath", "thumbnailPath", "mediumPath"].map((fieldPath) => ({
+                fieldFilter: {
+                  field: { fieldPath },
+                  op: "EQUAL",
+                  value: { stringValue: key },
+                },
+              })),
             },
           },
           limit: 1,
