@@ -46,6 +46,11 @@ const LIMITS = {
     max: 10 * 1024 * 1024,
     types: { mp3: "audio/mpeg", aac: "audio/aac", ogg: "audio/ogg", m4a: "audio/mp4" },
   },
+  documents: {
+    // Keep chat documents deliberately narrow: PDF and plain text only.
+    max: 25 * 1024 * 1024,
+    types: { pdf: "application/pdf", txt: "text/plain" },
+  },
 } as const;
 
 function json(data: unknown, status = 200, extra: HeadersInit = {}): Response {
@@ -131,6 +136,17 @@ export function validFileSignature(
     return false;
   }
 
+  if (kind === "documents") {
+    if (contentType === "application/pdf") {
+      return bytes.length >= 5 && asciiAt(bytes, 0, 5) === "%PDF-";
+    }
+    if (contentType === "text/plain") {
+      return bytes.length > 0 && !bytes.includes(0) &&
+        !asciiAt(bytes, 0, Math.min(bytes.length, 16)).includes("\u0000");
+    }
+    return false;
+  }
+
   if (kind === "reels") {
     if (contentType === "video/webm") {
       return bytes.length >= 4 && startsWithBytes(bytes, [0x1a, 0x45, 0xdf, 0xa3]);
@@ -202,6 +218,7 @@ export function isSafeMediaKey(key: string): boolean {
   const imageExtension = /^(jpg|jpeg|png|webp|gif)$/;
   const videoExtension = /^(mp4|webm|mov)$/;
   const audioExtension = /^(mp3|aac|ogg|m4a)$/;
+  const documentExtension = /^(pdf|txt)$/;
   const safeFileName = (name: string, allowed: RegExp): boolean => {
     const match = /^([A-Za-z0-9_-]{1,80})\.([a-z0-9]{2,5})$/.exec(name);
     return match != null && allowed.test(match[2]);
@@ -213,6 +230,7 @@ export function isSafeMediaKey(key: string): boolean {
     if (folder === "images") return safeFileName(name, imageExtension);
     if (folder === "reels") return safeFileName(name, videoExtension);
     if (folder === "audio") return safeFileName(name, audioExtension);
+    if (folder === "documents") return safeFileName(name, documentExtension);
     return false;
   }
 
@@ -221,7 +239,7 @@ export function isSafeMediaKey(key: string): boolean {
   return ["groups", "privateChats"].includes(scope) &&
     /^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) &&
     /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
-    safeFileName(name, /^(jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a)$/);
+    safeFileName(name, /^(jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/);
 }
 
 /**
