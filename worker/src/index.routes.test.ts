@@ -308,11 +308,33 @@ describe("shared R2 media route lifecycle", () => {
 
     expect((await resolve()).status).toBe(200);
     expect(queryBody.structuredQuery.from).toEqual([{ collectionId: "media" }]);
-    expect(queryBody.structuredQuery.where.fieldFilter).toMatchObject({
-      field: { fieldPath: "originalPath" },
-      op: "EQUAL",
-      value: { stringValue: key },
+    expect(queryBody.structuredQuery.where.compositeFilter).toMatchObject({
+      op: "OR",
+      filters: [
+        { fieldFilter: { field: { fieldPath: "originalPath" }, op: "EQUAL", value: { stringValue: key } } },
+        { fieldFilter: { field: { fieldPath: "thumbnailPath" }, op: "EQUAL", value: { stringValue: key } } },
+        { fieldFilter: { field: { fieldPath: "mediumPath" }, op: "EQUAL", value: { stringValue: key } } },
+      ],
     });
+
+    const derivativeKey = "privateChats/chat-1/test-user/attachment_thumb.jpg";
+    bucket.objects.set(derivativeKey, {
+      bytes: PNG,
+      contentType: "image/jpeg",
+      customMetadata: {
+        uploadedBy: "test-user",
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+      },
+    });
+    const derivativeResponse = await worker.fetch(
+      request(`/resolve?key=${encodeURIComponent(derivativeKey)}`, {}, token),
+      env,
+    );
+    expect(derivativeResponse.status).toBe(200);
+    expect(queryBody.structuredQuery.where.compositeFilter.filters.map(
+      (filter: any) => filter.fieldFilter.field.fieldPath,
+    )).toEqual(["originalPath", "thumbnailPath", "mediumPath"]);
 
     mediaStatus = "deleting";
     expect((await resolve()).status).toBe(410);
