@@ -46,6 +46,13 @@ enum MediaKind {
     // what `storage.rules` voices paths already allow.
     contentTypes: <String>{'audio/mpeg', 'audio/aac', 'audio/ogg', 'audio/mp4'},
     extensions: <String>{'mp3', 'aac', 'ogg', 'm4a'},
+  ),
+
+  /// Chat documents. The Worker independently checks the PDF/text signature.
+  documents(
+    folder: 'documents',
+    contentTypes: <String>{'application/pdf', 'text/plain'},
+    extensions: <String>{'pdf', 'txt'},
   );
 
   const MediaKind({
