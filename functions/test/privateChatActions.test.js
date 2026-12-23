@@ -634,3 +634,22 @@ test("a deleted private message cannot be forwarded", async () => {
     (error) => error.code === "failed-precondition",
   );
 });
+
+
+test("an actively restricted account cannot read or mutate a private conversation through callables", async () => {
+  const seed = seedPrivateChat();
+  seed["users/alice"] = {
+    moderationState: "restricted",
+    restrictedUntil: new Date(Date.now() + 60_000),
+  };
+  const db = createFakeDb(seed, { strictOrder: true });
+  const chat = privateHandlers(db);
+  await assert.rejects(
+    chat.markMessagesRead({
+      ...auth("alice"),
+      data: { chatId: "chat-alice-bob", messageIds: ["m1"] },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(CHAT + "/messages/m1").text, "original");
+});
