@@ -87,7 +87,7 @@ export function createChatMediaRegistrar({
         !Object.hasOwn(ALLOWED_TYPES, mediaType) ||
         (mediaType === "file" && (typeof fileName !== "string" ||
           !fileName.trim() || fileName.length > 128 || /[\\/]/.test(fileName) ||
-          !/\.(?:pdf|txt)$/i.test(fileName)))) {
+          !/\.pdf$/i.test(fileName)))) {
       return fail(HttpsError, "invalid-argument", "Chat media details are invalid.");
     }
 
