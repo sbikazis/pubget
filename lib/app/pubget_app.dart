@@ -886,7 +886,10 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
           inviteId: parameters['inviteId'] ?? '',
         ),
         '/group-chat': (parameters) =>
-            GroupChatPage(groupId: parameters['groupId'] ?? ''),
+            GroupChatPage(
+              groupId: parameters['groupId'] ?? '',
+              realtimeState: ConversationRealtimeState(),
+            ),
         '/group-media': (parameters) =>
             GroupMediaPage(groupId: parameters['groupId'] ?? ''),
         '/group-members': (parameters) =>
@@ -902,6 +905,7 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
         '/private-chat': (parameters) => PrivateChatScreen(
           chatId: parameters['chatId'] ?? '',
           otherUserId: parameters['uid'],
+          realtimeState: ConversationRealtimeState(),
         ),
         '/event': (parameters) =>
             EventDetailsScreen(eventId: parameters['eventId'] ?? ''),
