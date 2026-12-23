@@ -54,6 +54,7 @@ final class MediaLimits {
         MediaKind.image => imageMaxBytes,
         MediaKind.reels => reelsMaxBytes,
         MediaKind.audio => audioMaxBytes,
+        MediaKind.documents => 25 * 1024 * 1024,
       };
 
   /// Post-compression goal for [kind]; null when the kind has no target.
@@ -61,6 +62,7 @@ final class MediaLimits {
         MediaKind.image => imageTargetBytes,
         MediaKind.reels => reelsTargetBytes,
         MediaKind.audio => null,
+        MediaKind.documents => null,
       };
 
   /// Whether [duration] is acceptable for [kind]. Null means "unverified".
@@ -76,6 +78,8 @@ final class MediaLimits {
       case MediaKind.audio:
         if (duration == null) return allowUnverifiedAudioDuration;
         return duration <= Duration(seconds: audioMaxDurationSeconds);
+      case MediaKind.documents:
+        return true;
     }
   }
 }
