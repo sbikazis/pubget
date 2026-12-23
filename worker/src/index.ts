@@ -1305,7 +1305,9 @@ export default {
       if (fields.creatorId?.stringValue !== ownerUid ||
           fields.mediaBackend?.stringValue !== "r2" ||
           fields.status?.stringValue !== "published" ||
-          fields.moderationStatus?.stringValue !== "approved" || !allowed) {
+          fields.moderationStatus?.stringValue !== "approved" ||
+          (fields.visibility?.stringValue === "private" && fields.creatorId?.stringValue !== uid) ||
+          !allowed) {
         return json({ error: "This Edit media is not published." }, 403);
       }
       const expires = Math.floor(Date.now() / 1000) + 600;
