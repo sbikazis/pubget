@@ -255,11 +255,12 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
       throw const PermissionError('Sign in before sending media.');
     }
     final type = chatMediaTypeFor(contentType: contentType, fileName: fileName);
-    final kind = type == ChatMessageType.video
-        ? MediaKind.reels
-        : type == ChatMessageType.audio
-            ? MediaKind.audio
-            : MediaKind.image;
+    final kind = switch (type) {
+      ChatMessageType.video => MediaKind.reels,
+      ChatMessageType.audio => MediaKind.audio,
+      ChatMessageType.file => MediaKind.documents,
+      _ => MediaKind.image,
+    };
     final extension = _extension(fileName, contentType);
     final path = await _mediaStorageProvider.upload(
       ownerUid: uid,
@@ -283,6 +284,7 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
         'mediaId': mediaId,
         'key': path,
         'mediaType': type.name,
+        'fileName': fileName,
       });
     } catch (_) {
       // Do not leave an unreferenced R2 object when the server rejects the
@@ -331,6 +333,7 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
       type: switch (data['mediaType']) {
         'video' => ChatMessageType.video,
         'audio' => ChatMessageType.audio,
+        'file' => ChatMessageType.file,
         _ => ChatMessageType.image,
       },
       width: (data['width'] as num?)?.toInt(),
@@ -349,6 +352,8 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
     if (contentType == 'image/png') return 'png';
     if (contentType == 'image/webp') return 'webp';
     if (contentType == 'image/gif') return 'gif';
+    if (contentType == 'application/pdf') return 'pdf';
+    if (contentType == 'text/plain') return 'txt';
     return 'jpg';
   }
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
