@@ -71,55 +71,57 @@ class _StorePageState extends State<StorePage>
           ],
         ),
       ),
-      body: PubgetLoadingStateView(
-        state: economy.state,
-        onRetry: economy.load,
-        error: PubgetErrorState(
-          message: 'The store could not load.',
-          failure: economy.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: economy.state,
           onRetry: economy.load,
-        ),
-        offline: PubgetOfflineState(onRetry: economy.load),
-        empty: const PubgetEmptyState(
-          title: EconomyStrings.storeTitle,
-          message: EconomyStrings.emptyStore,
-        ),
-        child: TabBarView(
-          controller: _tabs,
-          children: <Widget>[
-            _ItemGrid(
-              items: (economy.snapshot?.catalog ?? const <StoreItem>[])
-                  .where((item) => item.featured && item.isActive)
-                  .toList(),
-            ),
-            _ItemGrid(
-              items: (economy.snapshot?.catalog ?? const <StoreItem>[])
-                  .where(
-                    (item) =>
-                        item.isActive &&
-                        item.section == StoreItemSection.cosmetic,
-                  )
-                  .toList(),
-            ),
-            _ItemGrid(
-              items: (economy.snapshot?.catalog ?? const <StoreItem>[])
-                  .where((item) => item.isActive && item.isExpansion)
-                  .toList(),
-            ),
-            _ItemGrid(items: economy.snapshot?.catalog ?? const <StoreItem>[]),
-            _ItemGrid(
-              items: (economy.snapshot?.catalog ?? const <StoreItem>[])
-                  .where((item) => economy.snapshot?.owns(item.id) == true)
-                  .toList(),
-              empty: EconomyStrings.emptyOwned,
-            ),
-            _ItemGrid(
-              items: (economy.snapshot?.catalog ?? const <StoreItem>[])
-                  .where((item) => item.premiumOnly)
-                  .toList(),
-            ),
-          ],
-        ),
+          error: PubgetErrorState(
+            message: 'The store could not load.',
+            failure: economy.failure,
+            onRetry: economy.load,
+          ),
+          offline: PubgetOfflineState(onRetry: economy.load),
+          empty: const PubgetEmptyState(
+            title: EconomyStrings.storeTitle,
+            message: EconomyStrings.emptyStore,
+          ),
+          child: TabBarView(
+            controller: _tabs,
+            children: <Widget>[
+              _ItemGrid(
+                items: (economy.snapshot?.catalog ?? const <StoreItem>[])
+                    .where((item) => item.featured && item.isActive)
+                    .toList(),
+              ),
+              _ItemGrid(
+                items: (economy.snapshot?.catalog ?? const <StoreItem>[])
+                    .where(
+                      (item) =>
+                          item.isActive &&
+                          item.section == StoreItemSection.cosmetic,
+                    )
+                    .toList(),
+              ),
+              _ItemGrid(
+                items: (economy.snapshot?.catalog ?? const <StoreItem>[])
+                    .where((item) => item.isActive && item.isExpansion)
+                    .toList(),
+              ),
+              _ItemGrid(items: economy.snapshot?.catalog ?? const <StoreItem>[]),
+              _ItemGrid(
+                items: (economy.snapshot?.catalog ?? const <StoreItem>[])
+                    .where((item) => economy.snapshot?.owns(item.id) == true)
+                    .toList(),
+                empty: EconomyStrings.emptyOwned,
+              ),
+              _ItemGrid(
+                items: (economy.snapshot?.catalog ?? const <StoreItem>[])
+                    .where((item) => item.premiumOnly)
+                    .toList(),
+              ),
+            ],
+          ),
+        )
       ),
     );
   }
@@ -213,25 +215,27 @@ class _StoreItemDetailsPageState extends State<StoreItemDetailsPage> {
             ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: economy.state,
-        onRetry: economy.load,
-        error: PubgetErrorState(
-          message: 'This item could not load.',
-          failure: economy.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: economy.state,
           onRetry: economy.load,
-        ),
-        offline: PubgetOfflineState(onRetry: economy.load),
-        empty: const PubgetEmptyState(
-          title: 'Item not found',
-          message: EconomyStrings.emptyStore,
-        ),
-        child: item == null
-            ? const PubgetEmptyState(
-                title: 'Item not found',
-                message: EconomyStrings.emptyStore,
-              )
-            : _ItemDetails(item: item),
+          error: PubgetErrorState(
+            message: 'This item could not load.',
+            failure: economy.failure,
+            onRetry: economy.load,
+          ),
+          offline: PubgetOfflineState(onRetry: economy.load),
+          empty: const PubgetEmptyState(
+            title: 'Item not found',
+            message: EconomyStrings.emptyStore,
+          ),
+          child: item == null
+              ? const PubgetEmptyState(
+                  title: 'Item not found',
+                  message: EconomyStrings.emptyStore,
+                )
+              : _ItemDetails(item: item),
+        )
       ),
     );
   }
@@ -352,43 +356,45 @@ class _InventoryPageState extends State<InventoryPage> {
         leading: AppBackButton.maybeOf(context),
         title: const Text(EconomyStrings.inventory),
       ),
-      body: PubgetLoadingStateView(
-        state: economy.state,
-        onRetry: economy.load,
-        error: PubgetErrorState(
-          message: 'Inventory could not load.',
-          failure: economy.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: economy.state,
           onRetry: economy.load,
-        ),
-        offline: PubgetOfflineState(onRetry: economy.load),
-        empty: const PubgetEmptyState(
-          title: EconomyStrings.inventory,
-          message: EconomyStrings.emptyOwned,
-        ),
-        child: owned.isEmpty
-            ? const PubgetEmptyState(
-                title: EconomyStrings.inventory,
-                message: EconomyStrings.emptyOwned,
-              )
-            : ListView.builder(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                itemCount: owned.length,
-                itemBuilder: (context, index) {
-                  final item = owned[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: StoreItemCard(
-                      item: item,
-                      owned: true,
-                      equipped: economy.equipped.idFor(item.type) == item.id,
-                      onTap: () => AppNavigation.go(
-                        context,
-                        '/store/item?itemId=${item.id}',
+          error: PubgetErrorState(
+            message: 'Inventory could not load.',
+            failure: economy.failure,
+            onRetry: economy.load,
+          ),
+          offline: PubgetOfflineState(onRetry: economy.load),
+          empty: const PubgetEmptyState(
+            title: EconomyStrings.inventory,
+            message: EconomyStrings.emptyOwned,
+          ),
+          child: owned.isEmpty
+              ? const PubgetEmptyState(
+                  title: EconomyStrings.inventory,
+                  message: EconomyStrings.emptyOwned,
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  itemCount: owned.length,
+                  itemBuilder: (context, index) {
+                    final item = owned[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: StoreItemCard(
+                        item: item,
+                        owned: true,
+                        equipped: economy.equipped.idFor(item.type) == item.id,
+                        onTap: () => AppNavigation.go(
+                          context,
+                          '/store/item?itemId=${item.id}',
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+        )
       ),
     );
   }
@@ -433,99 +439,101 @@ class _PremiumPageState extends State<PremiumPage> {
         leading: AppBackButton.maybeOf(context),
         title: const Text(EconomyStrings.premiumTitle),
       ),
-      body: PubgetLoadingStateView(
-        state: economy.state,
-        onRetry: economy.load,
-        error: PubgetErrorState(
-          message: 'Premium could not load.',
-          failure: economy.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: economy.state,
           onRetry: economy.load,
-        ),
-        offline: PubgetOfflineState(onRetry: economy.load),
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: <Widget>[
-            Text(
-              EconomyStrings.premiumBody,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            PubgetBadge(label: statusLabel),
-            const SizedBox(height: AppSpacing.xl),
-            PubgetSecondaryButton(
-              semanticLabel: EconomyStrings.restore,
-              onPressed: economy.restorePremium,
-              child: const Text(EconomyStrings.restore),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              EconomyStrings.restoreDeferred,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Text(
-              AppStrings.of(context).dragonStorePremiumCode,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _codeController,
-              decoration: InputDecoration(
-                hintText: AppStrings.of(context).dragonStoreCodeHint,
-                border: const OutlineInputBorder(),
+          error: PubgetErrorState(
+            message: 'Premium could not load.',
+            failure: economy.failure,
+            onRetry: economy.load,
+          ),
+          offline: PubgetOfflineState(onRetry: economy.load),
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: <Widget>[
+              Text(
+                EconomyStrings.premiumBody,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
-              textCapitalization: TextCapitalization.characters,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PubgetPrimaryButton(
-              semanticLabel: AppStrings.of(context).dragonStoreRedeemCode,
-              onPressed: _redeeming
-                  ? null
-                  : () async {
-                      final code = _codeController.text.trim();
-                      if (code.isEmpty) return;
-                      final appStr = AppStrings.of(context);
-                      final messenger = ScaffoldMessenger.of(context);
-                      final economy = context.read<EconomyProvider>();
-                      setState(() => _redeeming = true);
-                      final result = await economy.redeemPremiumCode(code);
-                      if (!mounted) return;
-                      setState(() => _redeeming = false);
-                      if (result.isSuccess) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(appStr.dragonStoreCodeRedeemed),
-                          ),
-                        );
-                        _codeController.clear();
-                      } else {
-                        // §1.4 — `Failure.message` is developer copy in
-                        // English, so it is never rendered. The user gets the
-                        // localized answer for the failure they caused, or
-                        // localized generic copy for anything else.
-                        final failure = result.failureOrNull;
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(switch (failure) {
-                              NetworkError() => appStr.discoveryOffline,
-                              ValidationError() ||
-                              NotFoundError() ||
-                              UnknownError() ||
-                              null => appStr.dragonStoreCodeInvalid,
-                              _ => appStr.tryAgainShort,
-                            }),
-                          ),
-                        );
-                      }
-                    },
-              child: Text(
-                _redeeming
-                    ? '...'
-                    : AppStrings.of(context).dragonStoreRedeemCode,
+              const SizedBox(height: AppSpacing.lg),
+              PubgetBadge(label: statusLabel),
+              const SizedBox(height: AppSpacing.xl),
+              PubgetSecondaryButton(
+                semanticLabel: EconomyStrings.restore,
+                onPressed: economy.restorePremium,
+                child: const Text(EconomyStrings.restore),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                EconomyStrings.restoreDeferred,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              Text(
+                AppStrings.of(context).dragonStorePremiumCode,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _codeController,
+                decoration: InputDecoration(
+                  hintText: AppStrings.of(context).dragonStoreCodeHint,
+                  border: const OutlineInputBorder(),
+                ),
+                textCapitalization: TextCapitalization.characters,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              PubgetPrimaryButton(
+                semanticLabel: AppStrings.of(context).dragonStoreRedeemCode,
+                onPressed: _redeeming
+                    ? null
+                    : () async {
+                        final code = _codeController.text.trim();
+                        if (code.isEmpty) return;
+                        final appStr = AppStrings.of(context);
+                        final messenger = ScaffoldMessenger.of(context);
+                        final economy = context.read<EconomyProvider>();
+                        setState(() => _redeeming = true);
+                        final result = await economy.redeemPremiumCode(code);
+                        if (!mounted) return;
+                        setState(() => _redeeming = false);
+                        if (result.isSuccess) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(appStr.dragonStoreCodeRedeemed),
+                            ),
+                          );
+                          _codeController.clear();
+                        } else {
+                          // §1.4 — `Failure.message` is developer copy in
+                          // English, so it is never rendered. The user gets the
+                          // localized answer for the failure they caused, or
+                          // localized generic copy for anything else.
+                          final failure = result.failureOrNull;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(switch (failure) {
+                                NetworkError() => appStr.discoveryOffline,
+                                ValidationError() ||
+                                NotFoundError() ||
+                                UnknownError() ||
+                                null => appStr.dragonStoreCodeInvalid,
+                                _ => appStr.tryAgainShort,
+                              }),
+                            ),
+                          );
+                        }
+                      },
+                child: Text(
+                  _redeeming
+                      ? '...'
+                      : AppStrings.of(context).dragonStoreRedeemCode,
+                ),
+              ),
+            ],
+          ),
+        )
       ),
     );
   }
@@ -564,45 +572,47 @@ class _EconomyHistoryPageState extends State<EconomyHistoryPage> {
           ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: economy.historyState,
-        onRetry: economy.loadHistory,
-        error: PubgetErrorState(
-          message: 'History could not load.',
-          failure: economy.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: economy.historyState,
           onRetry: economy.loadHistory,
-        ),
-        offline: PubgetOfflineState(onRetry: economy.loadHistory),
-        empty: const PubgetEmptyState(
-          title: EconomyStrings.history,
-          message: EconomyStrings.emptyHistory,
-        ),
-        child: ListView.builder(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          itemCount: economy.history.length,
-          itemBuilder: (context, index) {
-            final tx = economy.history[index];
-            final sign = tx.amount > 0 ? '+' : '';
-            return PubgetCard(
-              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(transactionTypeLabel(tx.type)),
-                subtitle: Text(tx.createdAt?.toLocal().toString() ?? ''),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(sign),
-                    PubgetCoinAmount(
-                      amount: tx.amount.abs(),
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ],
+          error: PubgetErrorState(
+            message: 'History could not load.',
+            failure: economy.failure,
+            onRetry: economy.loadHistory,
+          ),
+          offline: PubgetOfflineState(onRetry: economy.loadHistory),
+          empty: const PubgetEmptyState(
+            title: EconomyStrings.history,
+            message: EconomyStrings.emptyHistory,
+          ),
+          child: ListView.builder(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            itemCount: economy.history.length,
+            itemBuilder: (context, index) {
+              final tx = economy.history[index];
+              final sign = tx.amount > 0 ? '+' : '';
+              return PubgetCard(
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(transactionTypeLabel(tx.type)),
+                  subtitle: Text(tx.createdAt?.toLocal().toString() ?? ''),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(sign),
+                      PubgetCoinAmount(
+                        amount: tx.amount.abs(),
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
+        )
       ),
     );
   }

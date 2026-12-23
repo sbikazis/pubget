@@ -9,6 +9,7 @@ import '../../../core/links/pubget_links.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_image_loader.dart';
 import '../../../core/widgets/pubget_avatar.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../edits/l10n/edit_copy.dart';
 import '../../edits/models/edit_models.dart';
@@ -17,8 +18,6 @@ import '../../edits/widgets/reel_metadata.dart';
 import '../../kirari/data/kirari_repository.dart';
 import '../../kirari/l10n/kirari_copy.dart';
 import '../../social/models/public_profile.dart';
-import '../../social/repositories/profile_repository.dart';
-
 /// Canonical `/audio/:audioId` surface.
 ///
 /// Audio pages resolve approved Kirari audio documents and combine their
@@ -122,78 +121,80 @@ class _AudioPageState extends State<AudioPage> {
         title: Text(copy.audio),
         leading: AppBackButton.maybeOf(context),
       ),
-      body: _loading
-          ? const PubgetPageLoading()
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: <Widget>[
-                _header(copy),
-                const SizedBox(height: AppSpacing.lg),
-                if (_reels.isEmpty && _kirariReels.isEmpty)
-                  PubgetEmptyState(
-                    title: copy.noAudioReels,
-                    message: copy.noAudioReelsBody,
-                    icon: Icons.music_off_outlined,
-                  )
-                else ...<Widget>[
-                  Text(
-                    copy.relatedReels,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: <Widget>[
-                      for (final reel in _reels) ReelThumbnailTile(edit: reel),
-                      for (final reel in _kirariReels)
-                        InkWell(
-                          key: ValueKey('kirari-audio-${reel.id}'),
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => AppNavigation.go(
-                            context,
-                            PubgetLinks.reelPath(reel.id),
-                          ),
-                          child: SizedBox(
-                            width: 112,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: AspectRatio(
-                                    aspectRatio: 9 / 16,
-                                    child: reel.coverUrl.isEmpty
-                                        ? const ColoredBox(
-                                            color: Colors.black12,
-                                            child: Icon(Icons.movie_outlined),
-                                          )
-                                        : AppImageLoader(
-                                            imageUrl: reel.coverUrl,
-                                            fit: BoxFit.cover,
-                                            errorWidget: const ColoredBox(
+      body: PubgetAtmosphere(
+        child: _loading
+            ? const PubgetPageLoading()
+            : ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: <Widget>[
+                  _header(copy),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_reels.isEmpty && _kirariReels.isEmpty)
+                    PubgetEmptyState(
+                      title: copy.noAudioReels,
+                      message: copy.noAudioReelsBody,
+                      icon: Icons.music_off_outlined,
+                    )
+                  else ...<Widget>[
+                    Text(
+                      copy.relatedReels,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: <Widget>[
+                        for (final reel in _reels) ReelThumbnailTile(edit: reel),
+                        for (final reel in _kirariReels)
+                          InkWell(
+                            key: ValueKey('kirari-audio-${reel.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => AppNavigation.go(
+                              context,
+                              PubgetLinks.reelPath(reel.id),
+                            ),
+                            child: SizedBox(
+                              width: 112,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: AspectRatio(
+                                      aspectRatio: 9 / 16,
+                                      child: reel.coverUrl.isEmpty
+                                          ? const ColoredBox(
                                               color: Colors.black12,
                                               child: Icon(Icons.movie_outlined),
+                                            )
+                                          : AppImageLoader(
+                                              imageUrl: reel.coverUrl,
+                                              fit: BoxFit.cover,
+                                              errorWidget: const ColoredBox(
+                                                color: Colors.black12,
+                                                child: Icon(Icons.movie_outlined),
+                                              ),
                                             ),
-                                          ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  reel.caption.isEmpty ? KirariCopy.of(context).title : reel.caption,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    reel.caption.isEmpty ? KirariCopy.of(context).title : reel.caption,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              )
+      ),
     );
   }
 

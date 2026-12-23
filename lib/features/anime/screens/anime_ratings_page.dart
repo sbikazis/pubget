@@ -68,21 +68,23 @@ class _PubgetRankingBody extends StatelessWidget {
         title: Text(copy.communityRankingTitle),
       ),
       drawer: AnimeHubDrawer(current: '/anime/ratings/pubget'),
-      body: PubgetLoadingStateView(
-        state: social?.topState ?? LoadingState.empty,
-        onRetry: onRetry,
-        empty: PubgetEmptyState(
-          title: copy.noRatingsYet,
-          icon: Icons.star_outline,
-        ),
-        error: PubgetErrorState(
-          title: copy.unableToLoad,
-          message: social?.topFailure?.message ?? copy.checkConnection,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: social?.topState ?? LoadingState.empty,
           onRetry: onRetry,
-        ),
-        child: AnimeCommunityRankedList(
-          items: social?.topRated ?? const <AnimeCommunityStats>[],
-        ),
+          empty: PubgetEmptyState(
+            title: copy.noRatingsYet,
+            icon: Icons.star_outline,
+          ),
+          error: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: social?.topFailure?.message ?? copy.checkConnection,
+            onRetry: onRetry,
+          ),
+          child: AnimeCommunityRankedList(
+            items: social?.topRated ?? const <AnimeCommunityStats>[],
+          ),
+        )
       ),
     );
   }
@@ -105,30 +107,32 @@ class _MalRankingBody extends StatelessWidget {
         title: Text(copy.malRankingTitle),
       ),
       drawer: AnimeHubDrawer(current: '/anime/ratings'),
-      body: PubgetLoadingStateView(
-        state:
-            list.state == LoadingState.loadingMore ||
-                list.state == LoadingState.refreshing
-            ? LoadingState.loaded
-            : list.state,
-        onRetry: onRetry,
-        empty: PubgetEmptyState(
-          title: copy.emptyCatalog,
-          message: copy.nothingFoundMessage,
-          icon: Icons.emoji_events_outlined,
-        ),
-        error: PubgetErrorState(
-          title: copy.unableToLoad,
-          message: copy.checkConnection,
-          failure: list.failure,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state:
+              list.state == LoadingState.loadingMore ||
+                  list.state == LoadingState.refreshing
+              ? LoadingState.loaded
+              : list.state,
           onRetry: onRetry,
-          retryLabel: copy.retry,
-        ),
-        offline: PubgetOfflineState(
-          message: copy.offlineCached,
-          onRetry: onRetry,
-        ),
-        child: AnimeRankedPaginatedGrid(list: list),
+          empty: PubgetEmptyState(
+            title: copy.emptyCatalog,
+            message: copy.nothingFoundMessage,
+            icon: Icons.emoji_events_outlined,
+          ),
+          error: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: copy.checkConnection,
+            failure: list.failure,
+            onRetry: onRetry,
+            retryLabel: copy.retry,
+          ),
+          offline: PubgetOfflineState(
+            message: copy.offlineCached,
+            onRetry: onRetry,
+          ),
+          child: AnimeRankedPaginatedGrid(list: list),
+        )
       ),
     );
   }

@@ -65,13 +65,15 @@ class _AnimeMyPageState extends State<AnimeMyPage> {
             ],
           ),
         ),
-        body: TabBarView(
-          children: <Widget>[
-            _FavoriteCharactersTab(own: own),
-            _FavoriteAnimeTab(own: own, userId: target),
-            _ListsTab(own: own, userId: target),
-            _RatingsTab(),
-          ],
+        body: PubgetAtmosphere(
+          child: TabBarView(
+            children: <Widget>[
+              _FavoriteCharactersTab(own: own),
+              _FavoriteAnimeTab(own: own, userId: target),
+              _ListsTab(own: own, userId: target),
+              _RatingsTab(),
+            ],
+          )
         ),
       ),
     );

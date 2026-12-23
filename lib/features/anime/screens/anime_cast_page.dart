@@ -50,35 +50,37 @@ class _AnimeCastPageState extends State<AnimeCastPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.charactersTitle),
       ),
-      body: Column(
-        children: <Widget>[
-          if (provider != null) ...<Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: TextField(
-                key: const Key('anime-cast-search'),
-                decoration: InputDecoration(
-                  hintText: copy.searchInCharacters,
-                  prefixIcon: const Icon(Icons.search),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
+      body: PubgetAtmosphere(
+        child: Column(
+          children: <Widget>[
+            if (provider != null) ...<Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
                 ),
-                onChanged: provider.search,
+                child: TextField(
+                  key: const Key('anime-cast-search'),
+                  decoration: InputDecoration(
+                    hintText: copy.searchInCharacters,
+                    prefixIcon: const Icon(Icons.search),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: provider.search,
+                ),
               ),
-            ),
-            Expanded(
-              child: ChangeNotifierProvider<AnimeCastProvider>.value(
-                value: provider,
-                child: _CastBody(animeId: widget.animeId),
+              Expanded(
+                child: ChangeNotifierProvider<AnimeCastProvider>.value(
+                  value: provider,
+                  child: _CastBody(animeId: widget.animeId),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        )
       ),
     );
   }

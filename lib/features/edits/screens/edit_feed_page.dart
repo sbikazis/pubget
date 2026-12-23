@@ -305,7 +305,9 @@ class _EditFeedPageState extends State<EditFeedPage>
           ),
         ),
       ),
-      body: _body(copy, provider, offline, feedVisible, feedItems, feedState),
+      body: PubgetAtmosphere(
+        child: _body(copy, provider, offline, feedVisible, feedItems, feedState)
+      ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.royalPurple,
         foregroundColor: Colors.white,

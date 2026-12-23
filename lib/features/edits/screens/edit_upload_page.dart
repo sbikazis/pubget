@@ -246,114 +246,116 @@ class _EditUploadPageState extends State<EditUploadPage>
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.xxl,
-        ),
-        children: <Widget>[
-          _PreviewStage(
-            copy: copy,
-            preview: _preview,
-            hasVideo: _video != null,
-            muted: _muted,
-            phase: _phase,
-            progress: _progress,
-            syncing: _syncing,
-            onToggleMute: () async {
-              setState(() => _muted = !_muted);
-              await _preview?.setVolume(_muted ? 0 : 1);
-            },
-            onTogglePlay: () async {
-              final player = _preview;
-              if (player == null) return;
-              if (player.value.isPlaying) {
-                await player.pause();
-              } else {
-                await player.play();
-              }
-              setState(() {});
-            },
-            onPickGallery: _busy ? null : () => _choose(ImageSource.gallery),
-            onPickCamera: _busy ? null : () => _choose(ImageSource.camera),
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.xxl,
           ),
-          const SizedBox(height: AppSpacing.lg),
-          _StatusBanner(
-            copy: copy,
-            phase: _phase,
-            offline: offline,
-            error: _error,
-            progress: _progress,
-            syncing: _syncing,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            controller: _caption,
-            maxLines: 4,
-            maxLength: 1000,
-            style: const TextStyle(color: Colors.white, height: 1.35),
-            decoration: InputDecoration(
-              labelText: copy.caption,
-              hintText: copy.captionHint,
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.04),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+          children: <Widget>[
+            _PreviewStage(
+              copy: copy,
+              preview: _preview,
+              hasVideo: _video != null,
+              muted: _muted,
+              phase: _phase,
+              progress: _progress,
+              syncing: _syncing,
+              onToggleMute: () async {
+                setState(() => _muted = !_muted);
+                await _preview?.setVolume(_muted ? 0 : 1);
+              },
+              onTogglePlay: () async {
+                final player = _preview;
+                if (player == null) return;
+                if (player.value.isPlaying) {
+                  await player.pause();
+                } else {
+                  await player.play();
+                }
+                setState(() {});
+              },
+              onPickGallery: _busy ? null : () => _choose(ImageSource.gallery),
+              onPickCamera: _busy ? null : () => _choose(ImageSource.camera),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _StatusBanner(
+              copy: copy,
+              phase: _phase,
+              offline: offline,
+              error: _error,
+              progress: _progress,
+              syncing: _syncing,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            TextField(
+              controller: _caption,
+              maxLines: 4,
+              maxLength: 1000,
+              style: const TextStyle(color: Colors.white, height: 1.35),
+              decoration: InputDecoration(
+                labelText: copy.caption,
+                hintText: copy.captionHint,
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.04),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _anime,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: copy.animeTag,
-              hintText: copy.animeTagHint,
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.04),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _anime,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: copy.animeTag,
+                hintText: copy.animeTagHint,
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.04),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                prefixIcon: Icon(Icons.tag, color: scheme.secondary),
               ),
-              prefixIcon: Icon(Icons.tag, color: scheme.secondary),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _hashtags,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: copy.hashtags,
-              hintText: copy.hashtagsHint,
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.04),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _hashtags,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: copy.hashtags,
+                hintText: copy.hashtagsHint,
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.04),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                prefixIcon: Icon(Icons.label, color: scheme.secondary),
               ),
-              prefixIcon: Icon(Icons.label, color: scheme.secondary),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _characterTags,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: copy.characterTags,
-              hintText: copy.characterTagsHint,
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.04),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _characterTags,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                labelText: copy.characterTags,
+                hintText: copy.characterTagsHint,
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.04),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                prefixIcon: Icon(Icons.people, color: scheme.secondary),
               ),
-              prefixIcon: Icon(Icons.people, color: scheme.secondary),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _audioField(context, copy, scheme, offline),
-          const SizedBox(height: AppSpacing.xl),
-          ..._actions(copy, offline),
-        ],
+            const SizedBox(height: AppSpacing.md),
+            _audioField(context, copy, scheme, offline),
+            const SizedBox(height: AppSpacing.xl),
+            ..._actions(copy, offline),
+          ],
+        )
       ),
     );
   }

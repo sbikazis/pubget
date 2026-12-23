@@ -232,12 +232,14 @@ class _AnimeLibraryPageState extends State<AnimeLibraryPage>
           ),
         ),
         drawer: AnimeHubDrawer(current: '/anime/library'),
-        body: !signedIn
-            ? PubgetEmptyState(
-                title: copy.signInToSaveList,
-                icon: Icons.lock_outline,
-              )
-            : _body(context, library, myList, copy),
+        body: PubgetAtmosphere(
+          child: !signedIn
+              ? PubgetEmptyState(
+                  title: copy.signInToSaveList,
+                  icon: Icons.lock_outline,
+                )
+              : _body(context, library, myList, copy)
+        ),
       ),
     );
   }

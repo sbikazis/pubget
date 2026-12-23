@@ -128,16 +128,18 @@ class _AnimeCharacterPageContentState
             ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          await provider?.load(widget.characterId, refresh: true);
-          await social?.loadCharacterDiscussion(
-            widget.characterId,
-            refresh: true,
-          );
-          await _loadReels();
-        },
-        child: _body(context, copy, provider),
+      body: PubgetAtmosphere(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            await provider?.load(widget.characterId, refresh: true);
+            await social?.loadCharacterDiscussion(
+              widget.characterId,
+              refresh: true,
+            );
+            await _loadReels();
+          },
+          child: _body(context, copy, provider),
+        )
       ),
     );
   }

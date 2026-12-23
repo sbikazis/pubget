@@ -84,80 +84,82 @@ class _AnimeFavoriteCharactersPageState
         title: Text(copy.favoriteCharactersTitle),
       ),
       drawer: AnimeHubDrawer(current: '/anime/characters/favorites'),
-      body: AnimeHubBackdrop(
-        child: Column(
-          children: <Widget>[
-            if (all.length > 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  0,
+      body: PubgetAtmosphere(
+        child: AnimeHubBackdrop(
+          child: Column(
+            children: <Widget>[
+              if (all.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    0,
+                  ),
+                  child: PubgetSearchField(
+                    key: const Key('anime-favorite-characters-search'),
+                    controller: _search,
+                    hint: copy.searchHint,
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
                 ),
-                child: PubgetSearchField(
-                  key: const Key('anime-favorite-characters-search'),
-                  controller: _search,
-                  hint: copy.searchHint,
-                  onChanged: (value) => setState(() => _query = value),
+              Expanded(
+                child: PubgetLoadingStateView(
+                  state: social?.userState ?? LoadingState.initial,
+                  onRetry: _load,
+                  empty: PubgetEmptyState(
+                    title: copy.charactersEmpty,
+                    icon: Icons.people_outline,
+                  ),
+                  error: PubgetErrorState(
+                    title: copy.unableToLoad,
+                    message: social?.userFailure?.message ?? copy.checkConnection,
+                    onRetry: _load,
+                  ),
+                  offline: PubgetOfflineState(
+                    message: copy.offlineCached,
+                    onRetry: _load,
+                  ),
+                  child: all.isEmpty
+                      ? PubgetEmptyState(
+                          title: copy.charactersEmpty,
+                          icon: Icons.people_outline,
+                        )
+                      : items.isEmpty
+                      ? PubgetEmptyState(
+                          title: copy.nothingFoundMessage,
+                          icon: Icons.search_off,
+                        )
+                      : AnimeHubGrid(
+                          itemCount: items.length,
+                          // The same ranked character card the popular-characters
+                          // page uses, so favourites are visually identical.
+                          itemBuilder: (context, index) =>
+                              AnimeRankedCharacterCard(
+                                key: Key('character-fav-$index'),
+                                name: items[index].name,
+                                imageUrl: items[index].imageUrl ?? '',
+                                heroTag: animeCharacterHeroTag(
+                                  items[index].characterId,
+                                ),
+                                onTap: () => AnimeLinks.openCharacter(
+                                  context,
+                                  items[index].characterId,
+                                ),
+                                onLongPress: library == null
+                                    ? null
+                                    : () => library.toggleCharacter(
+                                        characterId: items[index].characterId,
+                                        name: items[index].name,
+                                        imageUrl: items[index].imageUrl,
+                                      ),
+                              ),
+                        ),
                 ),
               ),
-            Expanded(
-              child: PubgetLoadingStateView(
-                state: social?.userState ?? LoadingState.initial,
-                onRetry: _load,
-                empty: PubgetEmptyState(
-                  title: copy.charactersEmpty,
-                  icon: Icons.people_outline,
-                ),
-                error: PubgetErrorState(
-                  title: copy.unableToLoad,
-                  message: social?.userFailure?.message ?? copy.checkConnection,
-                  onRetry: _load,
-                ),
-                offline: PubgetOfflineState(
-                  message: copy.offlineCached,
-                  onRetry: _load,
-                ),
-                child: all.isEmpty
-                    ? PubgetEmptyState(
-                        title: copy.charactersEmpty,
-                        icon: Icons.people_outline,
-                      )
-                    : items.isEmpty
-                    ? PubgetEmptyState(
-                        title: copy.nothingFoundMessage,
-                        icon: Icons.search_off,
-                      )
-                    : AnimeHubGrid(
-                        itemCount: items.length,
-                        // The same ranked character card the popular-characters
-                        // page uses, so favourites are visually identical.
-                        itemBuilder: (context, index) =>
-                            AnimeRankedCharacterCard(
-                              key: Key('character-fav-$index'),
-                              name: items[index].name,
-                              imageUrl: items[index].imageUrl ?? '',
-                              heroTag: animeCharacterHeroTag(
-                                items[index].characterId,
-                              ),
-                              onTap: () => AnimeLinks.openCharacter(
-                                context,
-                                items[index].characterId,
-                              ),
-                              onLongPress: library == null
-                                  ? null
-                                  : () => library.toggleCharacter(
-                                      characterId: items[index].characterId,
-                                      name: items[index].name,
-                                      imageUrl: items[index].imageUrl,
-                                    ),
-                            ),
-                      ),
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        )
       ),
     );
   }

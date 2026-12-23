@@ -197,102 +197,104 @@ class _EventBuilderPageState extends State<EventBuilderPage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.eventCreate),
       ),
-      body: Stepper(
-        currentStep: _step,
-        onStepTapped: (value) {
-          if (value > _maxStep || value == _step) return;
-          setState(() {
-            _step = value;
-            _previewRequested = false;
-          });
-        },
-        onStepContinue: _step >= _previewStep
-            ? () => _publish(builder)
-            : () => _next(builder),
-        onStepCancel: () => _back(builder),
-        controlsBuilder: (context, details) {
-          final isLast = _step >= _previewStep;
-          final disabled = isLast &&
-              quota != null &&
-              quota.exhausted &&
-              remaining != EventLifecycle.unknownQuotaRemaining;
-          return Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (builder.failure != null) ...[
-                  Text(
-                    _failureText(copy, builder.failure!),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: PubgetPrimaryButton(
-                        key: Key(isLast ? 'create-publish' : 'create-continue'),
-                        onPressed: disabled
-                            ? null
-                            : (isLast
-                                ? () => _publish(builder)
-                                : details.onStepContinue),
-                        semanticLabel:
-                            isLast ? copy.eventPublish : copy.eventContinue,
-                        loading: builder.saving || builder.previewing,
-                        child: Text(
-                          isLast ? copy.eventPublish : copy.eventContinue,
-                        ),
-                      ),
+      body: PubgetAtmosphere(
+        child: Stepper(
+          currentStep: _step,
+          onStepTapped: (value) {
+            if (value > _maxStep || value == _step) return;
+            setState(() {
+              _step = value;
+              _previewRequested = false;
+            });
+          },
+          onStepContinue: _step >= _previewStep
+              ? () => _publish(builder)
+              : () => _next(builder),
+          onStepCancel: () => _back(builder),
+          controlsBuilder: (context, details) {
+            final isLast = _step >= _previewStep;
+            final disabled = isLast &&
+                quota != null &&
+                quota.exhausted &&
+                remaining != EventLifecycle.unknownQuotaRemaining;
+            return Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (builder.failure != null) ...[
+                    Text(
+                      _failureText(copy, builder.failure!),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    PubgetTextButton(
-                      onPressed: builder.saving
-                          ? null
-                          : () => _back(builder),
-                      semanticLabel: _step == 0
-                          ? copy.eventDiscardDraft
-                          : copy.eventBack,
-                      child: Text(
-                        _step == 0 ? copy.eventDiscardDraft : copy.eventBack,
-                      ),
-                    ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
-                ),
-              ],
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: PubgetPrimaryButton(
+                          key: Key(isLast ? 'create-publish' : 'create-continue'),
+                          onPressed: disabled
+                              ? null
+                              : (isLast
+                                  ? () => _publish(builder)
+                                  : details.onStepContinue),
+                          semanticLabel:
+                              isLast ? copy.eventPublish : copy.eventContinue,
+                          loading: builder.saving || builder.previewing,
+                          child: Text(
+                            isLast ? copy.eventPublish : copy.eventContinue,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      PubgetTextButton(
+                        onPressed: builder.saving
+                            ? null
+                            : () => _back(builder),
+                        semanticLabel: _step == 0
+                            ? copy.eventDiscardDraft
+                            : copy.eventBack,
+                        child: Text(
+                          _step == 0 ? copy.eventDiscardDraft : copy.eventBack,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+          steps: <Step>[
+            Step(
+              title: Text(copy.eventStepScope),
+              isActive: _step >= 0,
+              content: _scopeStep(copy, builder),
             ),
-          );
-        },
-        steps: <Step>[
-          Step(
-            title: Text(copy.eventStepScope),
-            isActive: _step >= 0,
-            content: _scopeStep(copy, builder),
-          ),
-          Step(
-            title: Text(copy.eventStepType),
-            isActive: _step >= 1,
-            content: _typeStep(copy, builder),
-          ),
-          Step(
-            title: Text(copy.eventStepContent),
-            isActive: _step >= 2,
-            content: _contentStep(copy, builder),
-          ),
-          Step(
-            title: Text(copy.eventStepDuration),
-            isActive: _step >= 3,
-            content: _durationStep(copy, builder),
-          ),
-          Step(
-            title: Text(copy.eventStepPreview),
-            isActive: _step >= _previewStep,
-            content: _previewStepWidget(copy, builder),
-          ),
-        ],
+            Step(
+              title: Text(copy.eventStepType),
+              isActive: _step >= 1,
+              content: _typeStep(copy, builder),
+            ),
+            Step(
+              title: Text(copy.eventStepContent),
+              isActive: _step >= 2,
+              content: _contentStep(copy, builder),
+            ),
+            Step(
+              title: Text(copy.eventStepDuration),
+              isActive: _step >= 3,
+              content: _durationStep(copy, builder),
+            ),
+            Step(
+              title: Text(copy.eventStepPreview),
+              isActive: _step >= _previewStep,
+              content: _previewStepWidget(copy, builder),
+            ),
+          ],
+        )
       ),
     );
   }
