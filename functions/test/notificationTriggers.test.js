@@ -10,17 +10,33 @@ function snapshot(value) {
 
 function createDb(seed = {}) {
   const values = new Map(Object.entries(seed));
+  function collectionReference(prefix) {
+    return {
+      doc: (id) => reference(prefix + "/" + id),
+      async get() {
+        const docs = [...values.entries()]
+          .filter(([path]) => path.startsWith(prefix + "/") &&
+            path.slice(prefix.length + 1).indexOf("/") === -1)
+          .map(([path, value]) => ({
+            id: path.slice(prefix.length + 1),
+            exists: true,
+            data: () => value,
+          }));
+        return { docs, empty: docs.length === 0 };
+      },
+    };
+  }
   function reference(path) {
     return {
       async get() { return snapshot(values.get(path)); },
       collection(name) {
-        return { doc: (id) => reference(path + "/" + name + "/" + id) };
+        return collectionReference(path + "/" + name);
       },
     };
   }
   return {
     collection(name) {
-      return { doc: (id) => reference(name + "/" + id) };
+      return collectionReference(name);
     },
     values,
   };
@@ -42,6 +58,51 @@ function pairId(a, b) {
   const [first, second] = [a, b].sort();
   return first.length + ":" + first + second.length + ":" + second;
 }
+
+test("group and private message notifications respect per-conversation mutes", async () => {
+  const mutedGroup = setup({
+    "groups/g1": { name: "Group One" },
+    "groups/g1/members/alice": { uid: "alice" },
+    "groups/g1/members/bob": { uid: "bob" },
+    "users/alice": { username: "Alice" },
+    "users/bob/mutedChats/groups_g1": {
+      scopeType: "groups", scopeId: "g1", muted: true,
+    },
+  });
+  await mutedGroup.triggers.groupMessage({
+    params: { groupId: "g1", messageId: "m1" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(mutedGroup.calls.length, 0);
+
+  const privateChat = setup({
+    "privateChats/c1": { participantIds: ["alice", "bob"] },
+    "users/alice": { username: "Alice" },
+    "users/bob": { username: "Bob" },
+    "users/bob/mutedChats/privateChats_c1": {
+      scopeType: "privateChats", scopeId: "c1", muted: true,
+    },
+  });
+  await privateChat.triggers.privateMessage({
+    params: { chatId: "c1", messageId: "m2" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(privateChat.calls.length, 0);
+});
+
+test("unmuted private recipients still receive message notifications", async () => {
+  const { triggers, calls } = setup({
+    "privateChats/c1": { participantIds: ["alice", "bob"] },
+    "users/alice": { username: "Alice" },
+    "users/bob": { username: "Bob" },
+  });
+  await triggers.privateMessage({
+    params: { chatId: "c1", messageId: "m3" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].recipientIds, ["bob"]);
+});
 
 test("Kirari like creates a notification for the creator, not the liker", async () => {
   const { triggers, calls } = setup({

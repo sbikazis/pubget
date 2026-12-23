@@ -19,6 +19,26 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('failed delivery receipt is retried after connectivity returns', () async {
+    final repository = _FakeChatRepository();
+    final network = _TestNetworkService();
+    repository.markDeliveredResult =
+        const FailureResult(NetworkError(ChatFailureCodes.network));
+    final provider = ChatProvider(repository: repository, network: network);
+    addTearDown(provider.dispose);
+    addTearDown(network.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'bob');
+
+    repository.stream.add(Success(<ChatMessage>[_serverMessage('incoming-1')]));
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 1);
+
+    repository.markDeliveredResult = const Success(null);
+    network.pulse();
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 2);
+  });
+
   test(
     'optimistic message remains pending until server confirmation',
     () async {
@@ -637,6 +657,8 @@ ChatMessage _serverMessage(String id, {String text = 'Hello'}) {
     pinnedAt: null,
     reactions: const <String, int>{},
     recipientCount: 1,
+  var markDeliveredCalls = 0;
+  Result<void> markDeliveredResult = const Success(null);
     deliveredCount: 0,
     readCount: 0,
     isOptimistic: false,
@@ -735,7 +757,10 @@ final class _FakeChatRepository implements ChatRepository {
     sendCalls += 1;
     final completer = Completer<Result<ChatMessage>>();
     pendingCompleters.add(completer);
-    return completer.future;
+  }) async {
+    markDeliveredCalls += 1;
+    return markDeliveredResult;
+  }
   }
 
   @override

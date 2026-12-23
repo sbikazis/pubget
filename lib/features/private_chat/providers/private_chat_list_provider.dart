@@ -7,12 +7,20 @@ import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/private_chat_models.dart';
 import '../repositories/private_chat_repository.dart';
+import '../../groups/services/conversation_realtime_state.dart';
 
 final class PrivateChatListProvider extends ChangeNotifier {
-  PrivateChatListProvider({required PrivateChatRepository repository})
-    : _repository = repository;
+  PrivateChatListProvider({
+    required PrivateChatRepository repository,
+    ConversationRealtimeState? realtimeState,
+  }) : _repository = repository,
+       _realtimeState = realtimeState;
 
   final PrivateChatRepository _repository;
+  final ConversationRealtimeState? _realtimeState;
+  StreamSubscription<Set<String>>? _muteSubscription;
+  Set<String> _mutedChatIds = <String>{};
+  String _searchQuery = '';
   final List<PrivateChatSummary> _chats = <PrivateChatSummary>[];
   final Map<String, int> _chatIndex = <String, int>{};
   StreamSubscription<Result<List<PrivateChatSummary>>>? _subscription;
@@ -24,6 +32,35 @@ final class PrivateChatListProvider extends ChangeNotifier {
   bool _disposed = false;
 
   List<PrivateChatSummary> get chats => List.unmodifiable(_chats);
+  List<PrivateChatSummary> get visibleChats => _chats.where((chat) {
+    final uid = _currentUserId ?? '';
+    if (chat.isHiddenFor(uid)) return false;
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return chat.otherDisplayName(uid).toLowerCase().contains(query) ||
+        chat.lastMessageText.toLowerCase().contains(query);
+  }).toList(growable: false);
+  String get searchQuery => _searchQuery;
+  bool isMuted(String chatId) => _mutedChatIds.contains('privateChats_$chatId');
+
+  void setSearchQuery(String value) {
+    if (_searchQuery == value) return;
+    _searchQuery = value;
+    notifyListeners();
+  }
+
+  Future<void> setMuted(String chatId, bool muted) async {
+    final uid = _currentUserId;
+    if (uid == null) return;
+    final realtime = _realtimeState;
+    if (realtime == null) return;
+    await realtime.setMuted(
+      userId: uid,
+      scopeType: 'privateChats',
+      scopeId: chatId,
+      muted: muted,
+    );
+  }
   LoadingState get state => _state;
   Failure? get failure => _failure;
   bool get hasMore => _hasMore;
@@ -45,6 +82,19 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _failure = null;
     _state = LoadingState.loading;
     notifyListeners();
+    await _muteSubscription?.cancel();
+    _mutedChatIds = <String>{};
+    final realtime = _realtimeState;
+    if (realtime != null) {
+      _muteSubscription = realtime
+          .watchMutedConversationIds(
+            userId: currentUserId, scopeType: 'privateChats',
+          )
+          .listen((ids) {
+            _mutedChatIds = ids;
+            _safeNotify();
+          });
+    }
     _subscription = _repository.watchChats().listen(
       _receive,
       onError: (Object error) {
@@ -57,7 +107,10 @@ final class PrivateChatListProvider extends ChangeNotifier {
 
   Future<void> close() async {
     await _subscription?.cancel();
+    await _muteSubscription?.cancel();
     _subscription = null;
+    _muteSubscription = null;
+    _mutedChatIds = <String>{};
     _currentUserId = null;
     _chats.clear();
     _chatIndex.clear();
@@ -186,6 +239,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_subscription?.cancel());
+    unawaited(_muteSubscription?.cancel());
     super.dispose();
   }
 }

@@ -23,6 +23,7 @@ import '../data/user_sticker_store.dart';
 import '../models/chat_models.dart';
 import '../models/group_models.dart';
 import '../providers/chat_provider.dart';
+import '../services/conversation_realtime_state.dart';
 import '../providers/group_provider.dart';
 import '../services/chat_audio_player.dart';
 import '../services/default_voice_capture.dart';
@@ -43,6 +44,7 @@ class GroupChatPage extends StatefulWidget {
     required this.groupId,
     this.voiceCapture,
     this.audioPlayer,
+    this.realtimeState,
     this.stickerStore,
     this.userStickerStore,
     super.key,
@@ -51,16 +53,23 @@ class GroupChatPage extends StatefulWidget {
   final String groupId;
   final VoiceCapture? voiceCapture;
   final ChatAudioPlayer? audioPlayer;
+  final ConversationRealtimeState? realtimeState;
   final StickerStore? stickerStore;
   final UserStickerStore? userStickerStore;
 
   @override
   State<GroupChatPage> createState() => _GroupChatPageState();
-}
+class _GroupChatPageState extends State<GroupChatPage>
+    with WidgetsBindingObserver {
 
 class _GroupChatPageState extends State<GroupChatPage> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
+  ConversationRealtimeState? get _realtime => widget.realtimeState;
+  Timer? _typingDebounce;
+  Timer? _typingExpiry;
+  Timer? _presenceHeartbeat;
+  String? _typingUserId;
   final _scrollController = ScrollController();
   final _stars = ChatStarStore();
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
@@ -82,6 +91,44 @@ class _GroupChatPageState extends State<GroupChatPage> {
   String? _lastNewestMessageId;
   int _newMessagesCount = 0;
   double? _olderPixels;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPresenceHeartbeat();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _presenceHeartbeat?.cancel();
+      _presenceHeartbeat = null;
+      _writePresence(false);
+    }
+  }
+
+  void _writePresence(bool online) {
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    unawaited(realtime.setPresence(
+      scopeType: 'groups', scopeId: widget.groupId,
+      userId: uid, online: online,
+    ).catchError((_) {}));
+  }
+
+  void _startPresenceHeartbeat() {
+    _writePresence(true);
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _writePresence(true),
+    );
+  }
+
   double? _olderMaxExtent;
 
   @override
@@ -97,6 +144,8 @@ class _GroupChatPageState extends State<GroupChatPage> {
       if (user == null) return;
       final groupProvider = context.read<GroupProvider>();
       if (groupProvider.group?.id != widget.groupId) {
+      _typingUserId = user.id;
+      _startPresenceHeartbeat();
         unawaited(groupProvider.load(groupId: widget.groupId, userId: user.id));
       }
       unawaited(
@@ -109,6 +158,19 @@ class _GroupChatPageState extends State<GroupChatPage> {
   }
 
   @override
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceHeartbeat?.cancel();
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid != null && realtime != null) {
+      unawaited(realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      _writePresence(false);
+    }
   void dispose() {
     unawaited(_chatProvider?.leaveGroup(groupId: widget.groupId));
     _scrollController.removeListener(_onScroll);
@@ -170,14 +232,62 @@ class _GroupChatPageState extends State<GroupChatPage> {
                 name: group?.name ?? AppStrings.of(context).groupChat,
                 size: PubgetAvatarSize.small,
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _MarqueeTitle(
+                      group?.name ?? AppStrings.of(context).groupChat,
+                    ),
+                    if (_typingUserId != null && _realtime != null)
+                      StreamBuilder<Map<String, bool>>(
+                        stream: _realtime!.watchPresence(
+                          scopeType: 'groups', scopeId: widget.groupId,
+                        ),
+                        builder: (context, snapshot) {
+                          final online = snapshot.data?.values
+                                  .where((value) => value).length ??
+                              0;
+                          if (online == 0) return const SizedBox.shrink();
+                          return Text(
+                            '$online online',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          );
+                        },
+                      ),
+                  ],
                 child: _MarqueeTitle(
                   group?.name ?? AppStrings.of(context).groupChat,
                 ),
               ),
             ],
           ),
+          if (_typingUserId != null && _realtime != null)
+            StreamBuilder<Set<String>>(
+              stream: _realtime!.watchMutedConversationIds(
+                userId: _typingUserId!, scopeType: 'groups',
+              ),
+              builder: (context, snapshot) {
+                final muted = snapshot.data?.contains(
+                      'groups_${widget.groupId}',
+                    ) ??
+                    false;
+                return IconButton(
+                  tooltip: muted ? 'Unmute group' : 'Mute group',
+                  onPressed: () => unawaited(_realtime!.setMuted(
+                    userId: _typingUserId!,
+                    scopeType: 'groups',
+                    scopeId: widget.groupId,
+                    muted: !muted,
+                  ).catchError((_) {})),
+                  icon: Icon(
+                    muted
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_outlined,
+                  ),
+                );
+              },
+            ),
         ),
         actions: <Widget>[
           Builder(
@@ -330,8 +440,33 @@ class _GroupChatPageState extends State<GroupChatPage> {
                     if (chat.replyTarget != null)
                       _ReplyComposerBar(
                         message: chat.replyTarget!,
+                    if (_typingUserId != null && _realtime != null)
+                      StreamBuilder<Set<String>>(
+                        stream: _realtime!.watchTyping(
+                          scopeType: 'groups',
+                          scopeId: widget.groupId,
+                          currentUserId: _typingUserId!,
+                        ),
+                        builder: (context, snapshot) {
+                          final count = snapshot.data?.length ?? 0;
+                          if (count == 0) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md, vertical: 4,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                count == 1 ? 'Someone is typing…' : '$count people are typing…',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                         onClear: chat.clearReplyTarget,
                       ),
+                      onTypingChanged: _onTypingChanged,
                     WhatsAppChatComposer(
                       controller: _controller,
                       focusNode: _focusNode,
@@ -583,6 +718,33 @@ class _GroupChatPageState extends State<GroupChatPage> {
     if ((target - current).abs() < 1) return;
     // Instant jump — avoids overlapping easeOut animations fighting layout growth.
     _scrollController.jumpTo(target);
+  void _onTypingChanged(bool typing) {
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    if (!typing) {
+      unawaited(realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      return;
+    }
+    _typingDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: true,
+      ).catchError((_) {}));
+      _typingExpiry = Timer(const Duration(seconds: 5), () {
+        unawaited(realtime.setTyping(
+          scopeType: 'groups', scopeId: widget.groupId,
+          userId: uid, typing: false,
+        ).catchError((_) {}));
+      });
+    });
+  }
+
   }
 
   Future<void> _sendText() async {
