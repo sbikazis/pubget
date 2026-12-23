@@ -299,7 +299,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
         acceptedTypeGroups: <XTypeGroup>[
           const XTypeGroup(
             label: 'Documents',
-            extensions: <String>['pdf', 'txt'],
+            extensions: <String>['pdf'],
           ),
         ],
       );
@@ -312,11 +312,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
         return;
       }
       final extension = file.name.split('.').last.toLowerCase();
-      final contentType = switch (extension) {
-        'pdf' => 'application/pdf',
-        'txt' => 'text/plain',
-        _ => '',
-      };
+      final contentType = extension == 'pdf' ? 'application/pdf' : '';
       if (contentType.isEmpty) return;
       final confirmed = await showDialog<bool>(
         context: context,
