@@ -194,7 +194,7 @@ void main() {
     scaffold.openDrawer();
     await tester.pumpAndSettle();
 
-    expect(AppShellDrawer.unreadCountFor('groups', unread), unread.groups);
+    expect(AppShellDrawer.unreadCountFor('groups', unread), unread.myGroups);
     expect(AppShellDrawer.unreadCountFor('joined', unread), unread.joinedGroups);
     expect(AppShellDrawer.unreadCountFor('private', unread), unread.privateChats);
     expect(
