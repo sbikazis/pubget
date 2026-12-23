@@ -82,15 +82,15 @@ void main() {
 
   test('shared UnreadEngine keeps drawer and tab counts identical', () {
     final unread = UnreadEngine()
-      ..sync(notifications: 4, myGroups: 2, joinedGroups: 3, privateChats: 3);
+      ..sync(notifications: 4, groups: 5, myGroups: 2, joinedGroups: 3, privateChats: 3);
     expect(unread.notifications, 4);
-    expect(unread.groups, 2);
+    expect(unread.groups, 5);
     expect(unread.privateChats, 3);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 4);
     expect(AppShellDrawer.unreadCountFor('groups', unread), 2);
-    expect(AppShellDrawer.unreadCountFor('joined', unread), 2);
+    expect(AppShellDrawer.unreadCountFor('joined', unread), 3);
     expect(AppShellDrawer.unreadCountFor('private', unread), 3);
-    unread.sync(notifications: 0, myGroups: 0, joinedGroups: 0, privateChats: 0);
+    unread.sync(notifications: 0, groups: 0, myGroups: 0, joinedGroups: 0, privateChats: 0);
     expect(unread.notifications, 0);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 0);
   });
@@ -195,7 +195,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(AppShellDrawer.unreadCountFor('groups', unread), unread.groups);
-    expect(AppShellDrawer.unreadCountFor('joined', unread), unread.groups);
+    expect(AppShellDrawer.unreadCountFor('joined', unread), unread.joinedGroups);
     expect(AppShellDrawer.unreadCountFor('private', unread), unread.privateChats);
     expect(
       AppShellDrawer.unreadCountFor('notifications', unread),
