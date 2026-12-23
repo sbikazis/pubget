@@ -542,22 +542,17 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       return const PubgetPageLoading();
     }
     if (_error != null && _items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, style: const TextStyle(color: Colors.white)),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => _load(reset: true),
-              child: Text(KirariCopy.of(context).retry),
-            ),
-          ],
-        ),
+      return PubgetFailureStateView(
+        message: _error!,
+        retryLabel: copy.retry,
+        onRetry: () async => _load(reset: true),
       );
     }
     if (_items.isEmpty) {
-      return Center(child: Text(KirariCopy.of(context).noVideos, style: const TextStyle(color: Colors.white)));
+      return PubgetEmptyState(
+        title: copy.noVideos,
+        icon: Icons.video_library_outlined,
+      );
     }
     return PageView.builder(
       key: ValueKey(_feedType),
