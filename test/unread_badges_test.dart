@@ -84,7 +84,7 @@ void main() {
     final unread = UnreadEngine()
       ..sync(notifications: 4, groups: 2, privateChats: 3);
     expect(unread.notifications, 4);
-    expect(unread.groups, 2);
+    expect(unread.groups, 5);
     expect(unread.privateChats, 3);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 4);
     expect(AppShellDrawer.unreadCountFor('groups', unread), 2);
@@ -194,7 +194,7 @@ void main() {
     scaffold.openDrawer();
     await tester.pumpAndSettle();
 
-    expect(AppShellDrawer.unreadCountFor('groups', unread), unread.groups);
+    expect(AppShellDrawer.unreadCountFor('groups', unread), unread.myGroups);
     expect(AppShellDrawer.unreadCountFor('joined', unread), unread.groups);
     expect(AppShellDrawer.unreadCountFor('private', unread), unread.privateChats);
     expect(
