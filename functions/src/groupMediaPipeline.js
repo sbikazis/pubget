@@ -85,13 +85,45 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
     const mediaRef = db.collection(collection).doc(ownerId)
       .collection("media").doc(mediaId);
 
-    await mediaRef.set({
-      mediaId,
-      uploaderId: object.metadata && object.metadata.uploadedBy || null,
-      mediaType: isImage ? "image" : isVideo ? "video" : "audio",
-      originalPath: sourcePath,
-      ...(preserveReadyStatus ? {} : { status: "processing", createdAt: new Date() }),
-    }, { merge: true });
+    // R2 chat registration owns the original and its ready state. A
+    // Firestore create trigger may run after the message has already been
+    // deleted, so it must never recreate a missing/deleting media document.
+    if (preserveReadyStatus) {
+      const active = await db.runTransaction(async (transaction) => {
+        const current = await transaction.get(mediaRef);
+        if (!current.exists) return false;
+        const saved = current.data() || {};
+        if (saved.status !== "ready" || saved.originalPath !== sourcePath ||
+            saved.uploaderId !== (object.metadata && object.metadata.uploadedBy)) {
+          return false;
+        }
+        transaction.update(mediaRef, {
+          derivativeStatus: "processing",
+          derivativeAttempts: (Number(saved.derivativeAttempts) || 0) + 1,
+          derivativeStartedAt: new Date(),
+          processingError: null,
+        });
+        return true;
+      });
+      if (!active) {
+        // A cleanup job can win the race before this trigger starts. Delete
+        // deterministic derivative names as well, in case a previous attempt
+        // wrote them before the metadata document was removed.
+        await Promise.all([thumbPath, mediumPath].filter(Boolean).map(async (key) => {
+          await bucket.file(key).delete({ ignoreNotFound: true });
+        }));
+        return null;
+      }
+    } else {
+      await mediaRef.set({
+        mediaId,
+        uploaderId: object.metadata && object.metadata.uploadedBy || null,
+        mediaType: isImage ? "image" : isVideo ? "video" : "audio",
+        originalPath: sourcePath,
+        status: "processing",
+        createdAt: new Date(),
+      }, { merge: true });
+    }
 
     // Voice notes: 60s / 10MB client contract. Storage allows 25MB; reject
     // oversized originals here so sendGroupMessage never sees them as ready.
@@ -108,13 +140,29 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
         }, { merge: true });
         return null;
       }
-      await mediaRef.set({
-        ...(preserveReadyStatus ? {} : { status: "ready" }),
-        thumbnailPath: null,
-        mediumPath: null,
-        processedAt: new Date(),
-        maxDurationSeconds: 60,
-      }, { merge: true });
+      if (preserveReadyStatus) {
+        await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(mediaRef);
+          if (!current.exists || current.data()?.status !== "ready" ||
+              current.data()?.originalPath !== sourcePath) return;
+          transaction.update(mediaRef, {
+            derivativeStatus: "ready",
+            thumbnailPath: null,
+            mediumPath: null,
+            processedAt: new Date(),
+            maxDurationSeconds: 60,
+            processingError: null,
+          });
+        });
+      } else {
+        await mediaRef.set({
+          status: "ready",
+          thumbnailPath: null,
+          mediumPath: null,
+          processedAt: new Date(),
+          maxDurationSeconds: 60,
+        }, { merge: true });
+      }
       return null;
     }
 
@@ -175,13 +223,39 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
           destination: mediumPath,
         });
       }
-      await mediaRef.set({
-        status: "ready",
-        thumbnailPath: thumbPath,
-        mediumPath: isImage ? mediumPath : null,
-        ...(width && height ? { width, height } : {}),
-        processedAt: new Date(),
-      }, { merge: true });
+      if (preserveReadyStatus) {
+        const finalized = await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(mediaRef);
+          if (!current.exists || current.data()?.status !== "ready" ||
+              current.data()?.originalPath !== sourcePath) return false;
+          transaction.update(mediaRef, {
+            derivativeStatus: "ready",
+            thumbnailPath: thumbPath,
+            mediumPath: isImage ? mediumPath : null,
+            ...(width && height ? { width, height } : {}),
+            processedAt: new Date(),
+            processingError: null,
+          });
+          return true;
+        });
+        if (!finalized) {
+          // Deletion won while FFmpeg/Sharp or the R2 writes were in flight.
+          // Remove every derivative produced by this attempt. If this fails,
+          // the trigger retry re-enters the inactive-media branch above.
+          await Promise.all([thumbPath, ...(isImage ? [mediumPath] : [])].map(async (key) => {
+            await bucket.file(key).delete({ ignoreNotFound: true });
+          }));
+          return null;
+        }
+      } else {
+        await mediaRef.set({
+          status: "ready",
+          thumbnailPath: thumbPath,
+          mediumPath: isImage ? mediumPath : null,
+          ...(width && height ? { width, height } : {}),
+          processedAt: new Date(),
+        }, { merge: true });
+      }
 
       const messages = await db.collection(collection).doc(ownerId)
         .collection("messages").where("mediaId", "==", mediaId).limit(10).get();
@@ -193,14 +267,25 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
       }));
       if (!messages.empty) await batch.commit();
     } catch (error) {
-      await mediaRef.set(preserveReadyStatus ? {
-        processingError: "processing-failed",
-        failedAt: new Date(),
-      } : {
-        status: "failed",
-        errorCode: "processing-failed",
-        failedAt: new Date(),
-      }, { merge: true });
+      if (preserveReadyStatus) {
+        // Never resurrect a deleted attachment or overwrite its deletion state.
+        await db.runTransaction(async (transaction) => {
+          const current = await transaction.get(mediaRef);
+          if (!current.exists || current.data()?.status !== "ready" ||
+              current.data()?.originalPath !== sourcePath) return;
+          transaction.update(mediaRef, {
+            derivativeStatus: "failed",
+            processingError: "processing-failed",
+            failedAt: new Date(),
+          });
+        });
+      } else {
+        await mediaRef.set({
+          status: "failed",
+          errorCode: "processing-failed",
+          failedAt: new Date(),
+        }, { merge: true });
+      }
       console.error("Chat media processing failed", {
         collection,
         ownerId,
