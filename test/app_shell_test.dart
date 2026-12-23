@@ -159,7 +159,8 @@ void main() {
         matching: find.byType(Badge),
       );
       expect(badge, findsOneWidget, reason: 'missing badge for $tabKey');
-      return tester.widget<Badge>(badge).label.toString();
+      final label = tester.widget<Badge>(badge).label;
+      return label is Text ? label.data ?? '' : '';
     }
 
     expect(badgeIn(const Key('shell-tab-groups')), '2');
