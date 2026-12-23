@@ -19,6 +19,26 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('failed delivery receipt is retried after connectivity returns', () async {
+    final repository = _FakeChatRepository();
+    final network = _TestNetworkService();
+    repository.markDeliveredResult =
+        const FailureResult(NetworkError(ChatFailureCodes.network));
+    final provider = ChatProvider(repository: repository, network: network);
+    addTearDown(provider.dispose);
+    addTearDown(network.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'bob');
+
+    repository.stream.add(Success(<ChatMessage>[_serverMessage('incoming-1')]));
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 1);
+
+    repository.markDeliveredResult = const Success(null);
+    network.pulse();
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 2);
+  });
+
   test(
     'optimistic message remains pending until server confirmation',
     () async {
@@ -637,6 +657,8 @@ final class _FakeChatRepository implements ChatRepository {
   late final StreamController<Result<List<ChatMessage>>> stream;
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
   var sendCalls = 0;
+  var markDeliveredCalls = 0;
+  Result<void> markDeliveredResult = const Success(null);
 
   void completeNext(Result<ChatMessage> result) {
     final next = pendingCompleters.firstWhere((c) => !c.isCompleted);
@@ -735,7 +757,10 @@ final class _FakeChatRepository implements ChatRepository {
   Future<Result<void>> markAsDelivered({
     required String groupId,
     required List<String> messageIds,
-  }) async => const Success(null);
+  }) async {
+    markDeliveredCalls += 1;
+    return markDeliveredResult;
+  }
 
   @override
   Future<Result<void>> markAsRead({
