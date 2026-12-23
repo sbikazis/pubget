@@ -40,27 +40,29 @@ class _SearchPageState extends State<SearchPage> {
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
         title: Text(AppStrings.of(context).search)),
-      body: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.md,
-              AppSpacing.md,
-              AppSpacing.sm,
+      body: PubgetAtmosphere(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
+              child: PubgetSearchField(
+                controller: _controller,
+                hint: AnimeCopy.of(context).searchHomeHint,
+                onChanged: search.searchChanged,
+                onClear: () {
+                  _controller.clear();
+                  search.searchChanged('');
+                },
+              ),
             ),
-            child: PubgetSearchField(
-              controller: _controller,
-              hint: AnimeCopy.of(context).searchHomeHint,
-              onChanged: search.searchChanged,
-              onClear: () {
-                _controller.clear();
-                search.searchChanged('');
-              },
-            ),
-          ),
-          Expanded(child: _SearchBody(search: search)),
-        ],
+            Expanded(child: _SearchBody(search: search)),
+          ],
+        ),
       ),
     );
   }

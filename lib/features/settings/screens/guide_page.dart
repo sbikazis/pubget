@@ -39,60 +39,62 @@ class _GuidePageState extends State<GuidePage> {
         leading: AppBackButton.maybeOf(context),
         title: Text(copy.guide),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: <Widget>[
-          PubgetSearchField(
-            controller: _query,
-            hint: copy.guideSearchHint,
-            onChanged: (_) => setState(() {}),
-            onClear: () {
-              _query.clear();
-              setState(() {});
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          if (topics.isEmpty)
-            PubgetEmptyState(
-              title: copy.noMatchingTopics,
-              message: copy.guideSearchHintMessage,
-              action: PubgetTextButton(
-                onPressed: () {
-                  _query.clear();
-                  setState(() {});
-                },
-                semanticLabel: copy.clearGuideSearch,
-                child: Text(copy.clearSearch),
-              ),
-            )
-          else
-            for (final topic in topics) ...[
-              PubgetCard(
-                onTap: topic.route == null
-                    ? null
-                    : () => AppNavigation.go(context, topic.route!),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      topic.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(topic.body),
-                    if (topic.route != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'Open ${topic.route}',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ],
-                  ],
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: <Widget>[
+            PubgetSearchField(
+              controller: _query,
+              hint: copy.guideSearchHint,
+              onChanged: (_) => setState(() {}),
+              onClear: () {
+                _query.clear();
+                setState(() {});
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            if (topics.isEmpty)
+              PubgetEmptyState(
+                title: copy.noMatchingTopics,
+                message: copy.guideSearchHintMessage,
+                action: PubgetTextButton(
+                  onPressed: () {
+                    _query.clear();
+                    setState(() {});
+                  },
+                  semanticLabel: copy.clearGuideSearch,
+                  child: Text(copy.clearSearch),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-        ],
+              )
+            else
+              for (final topic in topics) ...[
+                PubgetCard(
+                  onTap: topic.route == null
+                      ? null
+                      : () => AppNavigation.go(context, topic.route!),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        topic.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(topic.body),
+                      if (topic.route != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          'Open ${topic.route}',
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+          ],
+        ),
       ),
     );
   }

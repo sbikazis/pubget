@@ -9,6 +9,7 @@ import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_image_loader.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_avatar.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../edits/l10n/edit_copy.dart';
@@ -154,7 +155,9 @@ class _ReelDetailsPageState extends State<ReelDetailsPage> {
           ),
         ],
       ),
-      body: _body(copy, edit),
+      body: PubgetAtmosphere(
+        child: _body(copy, edit),
+      ),
     );
   }
 

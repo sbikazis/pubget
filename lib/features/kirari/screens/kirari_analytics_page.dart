@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/loading/loading_state.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../data/kirari_repository.dart';
 import '../l10n/kirari_copy.dart';
@@ -63,25 +64,27 @@ class _KirariAnalyticsPageState extends State<KirariAnalyticsPage> {
           ),
         ],
       ),
-      body: PubgetLoadingStateView(
-        state: _state,
-        onRetry: () => unawaited(_load()),
-        retryLabel: copy.retry,
-        empty: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(copy.analyticsNoData, textAlign: TextAlign.center),
-          ),
-        ),
-        error: PubgetFailureStateView(
-          title: copy.analyticsTitle,
-          message: copy.analyticsLoadError,
+      body: PubgetAtmosphere(
+        child: PubgetLoadingStateView(
+          state: _state,
+          onRetry: () => unawaited(_load()),
           retryLabel: copy.retry,
-          onRetry: _load,
+          empty: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(copy.analyticsNoData, textAlign: TextAlign.center),
+            ),
+          ),
+          error: PubgetFailureStateView(
+            title: copy.analyticsTitle,
+            message: copy.analyticsLoadError,
+            retryLabel: copy.retry,
+            onRetry: _load,
+          ),
+          child: data == null
+              ? const SizedBox.shrink()
+              : _AnalyticsContent(data: data),
         ),
-        child: data == null
-            ? const SizedBox.shrink()
-            : _AnalyticsContent(data: data),
       ),
     );
   }

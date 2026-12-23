@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/widgets/app_image_loader.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
@@ -125,95 +126,97 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const PubgetPageLoading()
-          : _error != null
-              ? PubgetErrorState(
-                  message: _error!,
-                  onRetry: _load,
-                  retryLabel: copy.retry,
-                )
-              : _items.isEmpty
-                  ? PubgetEmptyState(
-                      icon: Icons.bookmark_border,
-                      title: copy.savedVideos,
-                      message: copy.savedVideosEmpty,
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(12),
-                        itemCount: _items.length + (_hasMore ? 1 : 0),
-                        separatorBuilder: (_, index) => index == _items.length - 1
-                            ? const SizedBox.shrink()
-                            : const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          if (index == _items.length) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Center(
-                                child: _loadingMore
-                                    ? const CircularProgressIndicator()
-                                    : OutlinedButton.icon(
-                                        onPressed: _loadMore,
-                                        icon: const Icon(Icons.expand_more),
-                                        label: Text(copy.loadMore),
-                                      ),
+      body: PubgetAtmosphere(
+        child: _loading
+            ? const PubgetPageLoading()
+            : _error != null
+                ? PubgetErrorState(
+                    message: _error!,
+                    onRetry: _load,
+                    retryLabel: copy.retry,
+                  )
+                : _items.isEmpty
+                    ? PubgetEmptyState(
+                        icon: Icons.bookmark_border,
+                        title: copy.savedVideos,
+                        message: copy.savedVideosEmpty,
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(12),
+                          itemCount: _items.length + (_hasMore ? 1 : 0),
+                          separatorBuilder: (_, index) => index == _items.length - 1
+                              ? const SizedBox.shrink()
+                              : const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            if (index == _items.length) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                child: Center(
+                                  child: _loadingMore
+                                      ? const CircularProgressIndicator()
+                                      : OutlinedButton.icon(
+                                          onPressed: _loadMore,
+                                          icon: const Icon(Icons.expand_more),
+                                          label: Text(copy.loadMore),
+                                        ),
+                                ),
+                              );
+                            }
+                            final reel = _items[index];
+                            return ListTile(
+                              contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 64,
+                                  height: 88,
+                                  child: reel.coverUrl.isEmpty
+                                      ? const ColoredBox(color: Colors.black12)
+                                      : AppImageLoader(
+                                          imageUrl: reel.coverUrl,
+                                          fit: BoxFit.cover,
+                                          placeholder:
+                                              const ColoredBox(color: Colors.black12),
+                                          errorWidget:
+                                              const ColoredBox(color: Colors.black12),
+                                        ),
+                                ),
+                              ),
+                              title: Text(
+                                reel.caption.isEmpty
+                                    ? copy.reelFallbackTitle
+                                    : reel.caption,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '@${reel.creatorUsername.isNotEmpty ? reel.creatorUsername : reel.creatorId}',
+                              ),
+                              onTap: () => AppNavigation.go(
+                                context,
+                                PubgetLinks.reelPath(reel.id),
+                              ),
+                              trailing: IconButton(
+                                tooltip: copy.removeFromSaved,
+                                onPressed: _removing.contains(reel.id)
+                                    ? null
+                                    : () => _remove(reel),
+                                icon: _removing.contains(reel.id)
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.bookmark_remove_outlined),
                               ),
                             );
-                          }
-                          final reel = _items[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                            leading: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                width: 64,
-                                height: 88,
-                                child: reel.coverUrl.isEmpty
-                                    ? const ColoredBox(color: Colors.black12)
-                                    : AppImageLoader(
-                                        imageUrl: reel.coverUrl,
-                                        fit: BoxFit.cover,
-                                        placeholder:
-                                            const ColoredBox(color: Colors.black12),
-                                        errorWidget:
-                                            const ColoredBox(color: Colors.black12),
-                                      ),
-                              ),
-                            ),
-                            title: Text(
-                              reel.caption.isEmpty
-                                  ? copy.reelFallbackTitle
-                                  : reel.caption,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              '@${reel.creatorUsername.isNotEmpty ? reel.creatorUsername : reel.creatorId}',
-                            ),
-                            onTap: () => AppNavigation.go(
-                              context,
-                              PubgetLinks.reelPath(reel.id),
-                            ),
-                            trailing: IconButton(
-                              tooltip: copy.removeFromSaved,
-                              onPressed: _removing.contains(reel.id)
-                                  ? null
-                                  : () => _remove(reel),
-                              icon: _removing.contains(reel.id)
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.bookmark_remove_outlined),
-                            ),
-                          );
-                        },
+                          },
+                        ),
                       ),
-                    ),
+      ),
     );
   }
 }

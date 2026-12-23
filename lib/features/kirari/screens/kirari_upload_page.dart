@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../data/kirari_repository.dart';
 import '../l10n/kirari_copy.dart';
 import '../../anime/models/anime_models.dart';
@@ -879,432 +880,434 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          GestureDetector(
-            onTap: _busy || _session != null ? null : _pick,
-            child: Container(
-              height: 390,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: preview?.value.isInitialized == true
-                  ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Center(
-                          child: AspectRatio(
-                            // Keep the source video's real display ratio. The
-                            // preview viewport may be portrait, landscape, or
-                            // square; never stretch the texture to fill it.
-                            aspectRatio: preview!.value.aspectRatio > 0
-                                ? preview.value.aspectRatio
-                                : 9 / 16,
-                            child: filter == null
-                                ? VideoPlayer(preview)
-                                : ColorFiltered(
-                                    colorFilter: filter,
-                                    child: VideoPlayer(preview),
-                                  ),
+      body: PubgetAtmosphere(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            GestureDetector(
+              onTap: _busy || _session != null ? null : _pick,
+              child: Container(
+                height: 390,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: preview?.value.isInitialized == true
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Center(
+                            child: AspectRatio(
+                              // Keep the source video's real display ratio. The
+                              // preview viewport may be portrait, landscape, or
+                              // square; never stretch the texture to fill it.
+                              aspectRatio: preview!.value.aspectRatio > 0
+                                  ? preview.value.aspectRatio
+                                  : 9 / 16,
+                              child: filter == null
+                                  ? VideoPlayer(preview)
+                                  : ColorFiltered(
+                                      colorFilter: filter,
+                                      child: VideoPlayer(preview),
+                                    ),
+                            ),
                           ),
-                        ),
-                        if (_overlayText.text.trim().isNotEmpty && _overlayVisible)
-                          Align(
-                            alignment: const Alignment(0, 0.56),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 18),
-                              child: Text(
-                                _overlayText.text,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white, fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  shadows: [Shadow(blurRadius: 5, color: Colors.black)],
+                          if (_overlayText.text.trim().isNotEmpty && _overlayVisible)
+                            Align(
+                              alignment: const Alignment(0, 0.56),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                child: Text(
+                                  _overlayText.text,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white, fontSize: 24,
+                                    fontWeight: FontWeight.bold,
+                                    shadows: [Shadow(blurRadius: 5, color: Colors.black)],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: IconButton(
-                            color: Colors.white,
-                            icon: Icon(preview.value.isPlaying ? Icons.pause : Icons.play_arrow),
-                            onPressed: () async {
-                              if (preview.value.isPlaying) {
-                                await preview.pause();
-                                await _audioPreview.stop();
-                                await preview.setVolume(1);
-                              } else {
-                                await preview.setPlaybackSpeed(_speed);
-                                await preview.seekTo(Duration(milliseconds: (_trim.start * 1000).round()));
-                                if (selectedTrack != null) {
-                                  await preview.setVolume(_originalAudioVolume);
-                                  await _audioPreview.setReleaseMode(ReleaseMode.loop);
-                                  await _audioPreview.setPlaybackRate(_speed);
-                                  await _audioPreview.setVolume(_addedAudioVolume);
-                                  await _audioPreview.play(UrlSource(selectedTrack.audioUrl));
-                                } else {
-                                  await preview.setVolume(_originalAudioVolume);
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: IconButton(
+                              color: Colors.white,
+                              icon: Icon(preview.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                              onPressed: () async {
+                                if (preview.value.isPlaying) {
+                                  await preview.pause();
                                   await _audioPreview.stop();
+                                  await preview.setVolume(1);
+                                } else {
+                                  await preview.setPlaybackSpeed(_speed);
+                                  await preview.seekTo(Duration(milliseconds: (_trim.start * 1000).round()));
+                                  if (selectedTrack != null) {
+                                    await preview.setVolume(_originalAudioVolume);
+                                    await _audioPreview.setReleaseMode(ReleaseMode.loop);
+                                    await _audioPreview.setPlaybackRate(_speed);
+                                    await _audioPreview.setVolume(_addedAudioVolume);
+                                    await _audioPreview.play(UrlSource(selectedTrack.audioUrl));
+                                  } else {
+                                    await preview.setVolume(_originalAudioVolume);
+                                    await _audioPreview.stop();
+                                  }
+                                  await preview.play();
                                 }
-                                await preview.play();
-                              }
-                              if (mounted) setState(() {});
-                            },
+                                if (mounted) setState(() {});
+                              },
+                            ),
                           ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.video_library_outlined, size: 52),
-                        const SizedBox(height: 12),
-                        Text(copy.chooseVideo),
-                        Text(copy.videoLimits),
-                      ],
-                    ),
-            ),
-          ),
-          if (_savedDrafts.isNotEmpty) ...[
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: _busy || _session != null ? null : _chooseSavedDraft,
-                icon: const Icon(Icons.folder_open_outlined),
-                label: Text('Saved drafts (${_savedDrafts.length})'),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.video_library_outlined, size: 52),
+                          const SizedBox(height: 12),
+                          Text(copy.chooseVideo),
+                          Text(copy.videoLimits),
+                        ],
+                      ),
               ),
             ),
-          ],
-          if (_video != null) ...[
-            const SizedBox(height: 18),
-            Text(copy.trim, style: Theme.of(context).textTheme.titleMedium),
-            RangeSlider(
-              min: 0,
-              max: _duration,
-              divisions: (_duration * 2).round().clamp(6, 120).toInt(),
-              values: _trim,
-              labels: RangeLabels('${_trim.start.toStringAsFixed(1)}s', '${_trim.end.toStringAsFixed(1)}s'),
-              onChanged: _busy || _session != null ? null : (value) {
-                var start = value.start;
-                var end = value.end;
-                if (end - start < 3) {
-                  if (start != _trim.start) {
-                    start = (end - 3).clamp(0, _duration - 3).toDouble();
-                  } else {
-                    end = (start + 3).clamp(3, _duration).toDouble();
+            if (_savedDrafts.isNotEmpty) ...[
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: _busy || _session != null ? null : _chooseSavedDraft,
+                  icon: const Icon(Icons.folder_open_outlined),
+                  label: Text('Saved drafts (${_savedDrafts.length})'),
+                ),
+              ),
+            ],
+            if (_video != null) ...[
+              const SizedBox(height: 18),
+              Text(copy.trim, style: Theme.of(context).textTheme.titleMedium),
+              RangeSlider(
+                min: 0,
+                max: _duration,
+                divisions: (_duration * 2).round().clamp(6, 120).toInt(),
+                values: _trim,
+                labels: RangeLabels('${_trim.start.toStringAsFixed(1)}s', '${_trim.end.toStringAsFixed(1)}s'),
+                onChanged: _busy || _session != null ? null : (value) {
+                  var start = value.start;
+                  var end = value.end;
+                  if (end - start < 3) {
+                    if (start != _trim.start) {
+                      start = (end - 3).clamp(0, _duration - 3).toDouble();
+                    } else {
+                      end = (start + 3).clamp(3, _duration).toDouble();
+                    }
                   }
-                }
-                setState(() {
-                  _trim = RangeValues(start, end);
-                  _coverTime = _coverTime.clamp(start, end).toDouble();
-                  _overlayStart = _overlayStart.clamp(start, end).toDouble();
-                  _overlayEnd = _overlayEnd.clamp(_overlayStart, end).toDouble();
-                });
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.speed, style: Theme.of(context).textTheme.titleMedium),
-            DropdownButtonFormField<double>(
-              value: _speed,
-              items: const [
-                DropdownMenuItem(value: .5, child: Text('0.5×')),
-                DropdownMenuItem(value: .75, child: Text('0.75×')),
-                DropdownMenuItem(value: 1, child: Text('1×')),
-                DropdownMenuItem(value: 1.25, child: Text('1.25×')),
-                DropdownMenuItem(value: 1.5, child: Text('1.5×')),
-                DropdownMenuItem(value: 2, child: Text('2×')),
-              ],
-              onChanged: _busy || _session != null ? null : (value) {
-                if (value == null) return;
-                setState(() => _speed = value);
-                _preview?.setPlaybackSpeed(value);
-                _audioPreview.setPlaybackRate(value);
-                _savePendingUpload();
-              },
-            ),
-            const SizedBox(height: 12),
-            Text(copy.originalVolume, style: Theme.of(context).textTheme.titleMedium),
-            Slider(
-              min: 0, max: 1, divisions: 20, value: _originalAudioVolume,
-              label: '${(_originalAudioVolume * 100).round()}%',
-              onChanged: _busy || _session != null ? null : (value) {
-                setState(() => _originalAudioVolume = value);
-                // Keep the source-audio preview in sync even while a selected
-                // library track is mixed through the separate AudioPlayer.
-                _preview?.setVolume(value);
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.addedVolume, style: Theme.of(context).textTheme.titleMedium),
-            Slider(
-              min: 0, max: 1, divisions: 20, value: _addedAudioVolume,
-              label: '${(_addedAudioVolume * 100).round()}%',
-              onChanged: _busy || _session != null ? null : (value) {
-                setState(() => _addedAudioVolume = value);
-                _audioPreview.setVolume(value);
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.filter, style: Theme.of(context).textTheme.titleMedium),
-            DropdownButtonFormField<String>(
-              value: _filter,
-              items: [
-                DropdownMenuItem(value: 'none', child: Text(copy.filterLabel('none'))),
-                DropdownMenuItem(value: 'warm', child: Text(copy.filterLabel('warm'))),
-                DropdownMenuItem(value: 'cool', child: Text(copy.filterLabel('cool'))),
-                DropdownMenuItem(value: 'mono', child: Text(copy.filterLabel('mono'))),
-                DropdownMenuItem(value: 'vivid', child: Text(copy.filterLabel('vivid'))),
-              ],
-              onChanged: _busy || _session != null ? null : (value) {
-                if (value != null) setState(() => _filter = value);
-                _savePendingUpload();
-              },
+                  setState(() {
+                    _trim = RangeValues(start, end);
+                    _coverTime = _coverTime.clamp(start, end).toDouble();
+                    _overlayStart = _overlayStart.clamp(start, end).toDouble();
+                    _overlayEnd = _overlayEnd.clamp(_overlayStart, end).toDouble();
+                  });
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.speed, style: Theme.of(context).textTheme.titleMedium),
+              DropdownButtonFormField<double>(
+                value: _speed,
+                items: const [
+                  DropdownMenuItem(value: .5, child: Text('0.5×')),
+                  DropdownMenuItem(value: .75, child: Text('0.75×')),
+                  DropdownMenuItem(value: 1, child: Text('1×')),
+                  DropdownMenuItem(value: 1.25, child: Text('1.25×')),
+                  DropdownMenuItem(value: 1.5, child: Text('1.5×')),
+                  DropdownMenuItem(value: 2, child: Text('2×')),
+                ],
+                onChanged: _busy || _session != null ? null : (value) {
+                  if (value == null) return;
+                  setState(() => _speed = value);
+                  _preview?.setPlaybackSpeed(value);
+                  _audioPreview.setPlaybackRate(value);
+                  _savePendingUpload();
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(copy.originalVolume, style: Theme.of(context).textTheme.titleMedium),
+              Slider(
+                min: 0, max: 1, divisions: 20, value: _originalAudioVolume,
+                label: '${(_originalAudioVolume * 100).round()}%',
+                onChanged: _busy || _session != null ? null : (value) {
+                  setState(() => _originalAudioVolume = value);
+                  // Keep the source-audio preview in sync even while a selected
+                  // library track is mixed through the separate AudioPlayer.
+                  _preview?.setVolume(value);
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.addedVolume, style: Theme.of(context).textTheme.titleMedium),
+              Slider(
+                min: 0, max: 1, divisions: 20, value: _addedAudioVolume,
+                label: '${(_addedAudioVolume * 100).round()}%',
+                onChanged: _busy || _session != null ? null : (value) {
+                  setState(() => _addedAudioVolume = value);
+                  _audioPreview.setVolume(value);
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.filter, style: Theme.of(context).textTheme.titleMedium),
+              DropdownButtonFormField<String>(
+                value: _filter,
+                items: [
+                  DropdownMenuItem(value: 'none', child: Text(copy.filterLabel('none'))),
+                  DropdownMenuItem(value: 'warm', child: Text(copy.filterLabel('warm'))),
+                  DropdownMenuItem(value: 'cool', child: Text(copy.filterLabel('cool'))),
+                  DropdownMenuItem(value: 'mono', child: Text(copy.filterLabel('mono'))),
+                  DropdownMenuItem(value: 'vivid', child: Text(copy.filterLabel('vivid'))),
+                ],
+                onChanged: _busy || _session != null ? null : (value) {
+                  if (value != null) setState(() => _filter = value);
+                  _savePendingUpload();
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _overlayText,
+                enabled: !_busy && _session == null,
+                maxLength: 80,
+                decoration: InputDecoration(labelText: copy.overlayText),
+                onChanged: (_) {
+                  final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
+                  setState(() => _overlayVisible = _overlayText.text.trim().isNotEmpty &&
+                      position >= _overlayStart && position <= _overlayEnd);
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.textStart, style: Theme.of(context).textTheme.titleSmall),
+              Slider(
+                min: _trim.start, max: _trim.end, divisions: (_duration * 2).round().clamp(6, 120).toInt(),
+                value: _overlayStart.clamp(_trim.start, _overlayEnd).toDouble(),
+                label: '${_overlayStart.toStringAsFixed(1)}s',
+                onChanged: _busy || _session != null ? null : (value) {
+                  setState(() {
+                    _overlayStart = value;
+                    if (_overlayEnd < value) _overlayEnd = value;
+                    final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
+                    _overlayVisible = _overlayText.text.trim().isNotEmpty &&
+                        position >= _overlayStart && position <= _overlayEnd;
+                  });
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.textEnd, style: Theme.of(context).textTheme.titleSmall),
+              Slider(
+                min: _overlayStart.clamp(_trim.start, _trim.end).toDouble(), max: _trim.end,
+                divisions: (_duration * 2).round().clamp(6, 120).toInt(),
+                value: _overlayEnd.clamp(_overlayStart, _trim.end).toDouble(),
+                label: '${_overlayEnd.toStringAsFixed(1)}s',
+                onChanged: _busy || _session != null ? null : (value) {
+                  final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
+                  setState(() {
+                    _overlayEnd = value;
+                    _overlayVisible = _overlayText.text.trim().isNotEmpty &&
+                        position >= _overlayStart && position <= _overlayEnd;
+                  });
+                  _savePendingUpload();
+                },
+              ),
+              Text(copy.coverFrame, style: Theme.of(context).textTheme.titleMedium),
+              Slider(
+                min: _trim.start,
+                max: _trim.end,
+                value: _coverTime.clamp(_trim.start, _trim.end).toDouble(),
+                onChanged: _busy || _session != null ? null : (value) {
+                  setState(() => _coverTime = value);
+                  _savePendingUpload();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _coverImage == null
+                    ? const Icon(Icons.image_outlined)
+                    : ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(_coverImage!.path), width: 36, height: 54, fit: BoxFit.cover)),
+                title: Text(copy.chooseCover),
+                subtitle: Text(_coverImage == null ? copy.frameCover : copy.customCoverSelected),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy || _session != null ? null : _chooseCoverImage,
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _allowOriginalAudioReuse,
+                onChanged: _busy || _session != null ? null : (value) {
+                  setState(() => _allowOriginalAudioReuse = value == true);
+                  _savePendingUpload();
+                },
+                title: Text(copy.allowAudioReuse),
+                subtitle: Text(copy.audioReuseRights),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.music_note),
+                title: Text(copy.audioLibrary),
+                subtitle: Text(selectedTrack == null
+                    ? copy.originalAudio
+                    : [
+                        selectedTrack.title,
+                        selectedTrack.artist,
+                        'License: ${selectedTrack.license}',
+                        if (selectedTrack.attribution.isNotEmpty) 'Credit: ${selectedTrack.attribution}',
+                      ].where((value) => value.isNotEmpty).join(' · '),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy || _session != null ? null : _chooseAudio,
+              ),
+            ],
+            const SizedBox(height: 16),
+            TextField(
+              controller: _caption,
+              enabled: !_busy && _session == null,
+              maxLength: 2200,
+              maxLines: 3,
+              decoration: InputDecoration(labelText: copy.caption, border: const OutlineInputBorder()),
+              onChanged: (_) => _savePendingUpload(),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: _overlayText,
+              controller: _hashtags,
               enabled: !_busy && _session == null,
-              maxLength: 80,
-              decoration: InputDecoration(labelText: copy.overlayText),
-              onChanged: (_) {
-                final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
-                setState(() => _overlayVisible = _overlayText.text.trim().isNotEmpty &&
-                    position >= _overlayStart && position <= _overlayEnd);
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.textStart, style: Theme.of(context).textTheme.titleSmall),
-            Slider(
-              min: _trim.start, max: _trim.end, divisions: (_duration * 2).round().clamp(6, 120).toInt(),
-              value: _overlayStart.clamp(_trim.start, _overlayEnd).toDouble(),
-              label: '${_overlayStart.toStringAsFixed(1)}s',
-              onChanged: _busy || _session != null ? null : (value) {
-                setState(() {
-                  _overlayStart = value;
-                  if (_overlayEnd < value) _overlayEnd = value;
-                  final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
-                  _overlayVisible = _overlayText.text.trim().isNotEmpty &&
-                      position >= _overlayStart && position <= _overlayEnd;
-                });
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.textEnd, style: Theme.of(context).textTheme.titleSmall),
-            Slider(
-              min: _overlayStart.clamp(_trim.start, _trim.end).toDouble(), max: _trim.end,
-              divisions: (_duration * 2).round().clamp(6, 120).toInt(),
-              value: _overlayEnd.clamp(_overlayStart, _trim.end).toDouble(),
-              label: '${_overlayEnd.toStringAsFixed(1)}s',
-              onChanged: _busy || _session != null ? null : (value) {
-                final position = (_preview?.value.position.inMilliseconds ?? 0) / 1000;
-                setState(() {
-                  _overlayEnd = value;
-                  _overlayVisible = _overlayText.text.trim().isNotEmpty &&
-                      position >= _overlayStart && position <= _overlayEnd;
-                });
-                _savePendingUpload();
-              },
-            ),
-            Text(copy.coverFrame, style: Theme.of(context).textTheme.titleMedium),
-            Slider(
-              min: _trim.start,
-              max: _trim.end,
-              value: _coverTime.clamp(_trim.start, _trim.end).toDouble(),
-              onChanged: _busy || _session != null ? null : (value) {
-                setState(() => _coverTime = value);
-                _savePendingUpload();
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: _coverImage == null
-                  ? const Icon(Icons.image_outlined)
-                  : ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(_coverImage!.path), width: 36, height: 54, fit: BoxFit.cover)),
-              title: Text(copy.chooseCover),
-              subtitle: Text(_coverImage == null ? copy.frameCover : copy.customCoverSelected),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _busy || _session != null ? null : _chooseCoverImage,
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _allowOriginalAudioReuse,
-              onChanged: _busy || _session != null ? null : (value) {
-                setState(() => _allowOriginalAudioReuse = value == true);
-                _savePendingUpload();
-              },
-              title: Text(copy.allowAudioReuse),
-              subtitle: Text(copy.audioReuseRights),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.music_note),
-              title: Text(copy.audioLibrary),
-              subtitle: Text(selectedTrack == null
-                  ? copy.originalAudio
-                  : [
-                      selectedTrack.title,
-                      selectedTrack.artist,
-                      'License: ${selectedTrack.license}',
-                      if (selectedTrack.attribution.isNotEmpty) 'Credit: ${selectedTrack.attribution}',
-                    ].where((value) => value.isNotEmpty).join(' · '),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              decoration: InputDecoration(
+                labelText: copy.hashtags,
+                hintText: 'anime, one_piece, edits',
+                helperText: copy.hashtagsHelper,
+                border: const OutlineInputBorder(),
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _busy || _session != null ? null : _chooseAudio,
+              onChanged: (_) => _savePendingUpload(),
             ),
-          ],
-          const SizedBox(height: 16),
-          TextField(
-            controller: _caption,
-            enabled: !_busy && _session == null,
-            maxLength: 2200,
-            maxLines: 3,
-            decoration: InputDecoration(labelText: copy.caption, border: const OutlineInputBorder()),
-            onChanged: (_) => _savePendingUpload(),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _hashtags,
-            enabled: !_busy && _session == null,
-            decoration: InputDecoration(
-              labelText: copy.hashtags,
-              hintText: 'anime, one_piece, edits',
-              helperText: copy.hashtagsHelper,
-              border: const OutlineInputBorder(),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _contentCategory,
+              decoration: InputDecoration(labelText: copy.contentCategory),
+              items: [
+                DropdownMenuItem(value: 'anime_edit', child: Text(copy.categoryAnimeEdit)),
+                DropdownMenuItem(value: 'amv', child: Text(copy.categoryAmv)),
+                DropdownMenuItem(value: 'cosplay', child: Text(copy.categoryCosplay)),
+                DropdownMenuItem(value: 'meme', child: Text(copy.categoryMeme)),
+                DropdownMenuItem(value: 'review', child: Text(copy.categoryReview)),
+                DropdownMenuItem(value: 'theory', child: Text(copy.categoryTheory)),
+                DropdownMenuItem(value: 'recommendation', child: Text(copy.categoryRecommendation)),
+                DropdownMenuItem(value: 'fan_art', child: Text(copy.categoryFanArt)),
+                DropdownMenuItem(value: 'other', child: Text(copy.categoryOther)),
+              ],
+              onChanged: _busy || _session != null ? null : (value) {
+                if (value == null) return;
+                setState(() => _contentCategory = value);
+                _savePendingUpload();
+              },
             ),
-            onChanged: (_) => _savePendingUpload(),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: _contentCategory,
-            decoration: InputDecoration(labelText: copy.contentCategory),
-            items: [
-              DropdownMenuItem(value: 'anime_edit', child: Text(copy.categoryAnimeEdit)),
-              DropdownMenuItem(value: 'amv', child: Text(copy.categoryAmv)),
-              DropdownMenuItem(value: 'cosplay', child: Text(copy.categoryCosplay)),
-              DropdownMenuItem(value: 'meme', child: Text(copy.categoryMeme)),
-              DropdownMenuItem(value: 'review', child: Text(copy.categoryReview)),
-              DropdownMenuItem(value: 'theory', child: Text(copy.categoryTheory)),
-              DropdownMenuItem(value: 'recommendation', child: Text(copy.categoryRecommendation)),
-              DropdownMenuItem(value: 'fan_art', child: Text(copy.categoryFanArt)),
-              DropdownMenuItem(value: 'other', child: Text(copy.categoryOther)),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(copy.animeTags),
+              subtitle: Text(_selectedAnime.isEmpty
+                  ? copy.noAnimeSelected
+                  : _selectedAnime.map((item) => item.title).join(' · ')),
+              trailing: IconButton(
+                tooltip: copy.addAnime,
+                onPressed: _busy || _session != null || _selectedAnime.length >= 5 ? null : _chooseAnime,
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ),
+            Wrap(
+              spacing: 6, runSpacing: 4,
+              children: [
+                for (final anime in _selectedAnime)
+                  InputChip(
+                    label: Text(anime.title),
+                    onPressed: _busy || _session != null ? null : () => _chooseCharacters(anime),
+                    onDeleted: _busy || _session != null ? null : () {
+                      setState(() => _selectedAnime = _selectedAnime.where((item) => item.id != anime.id).toList());
+                      _savePendingUpload();
+                    },
+                  ),
+              ],
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(copy.characterTags),
+              subtitle: Text(_selectedCharacters.isEmpty
+                  ? copy.noCharactersSelected
+                  : _selectedCharacters.map((item) => item.name).join(' · ')),
+              trailing: IconButton(
+                tooltip: copy.addCharacter,
+                onPressed: _busy || _session != null || _selectedAnime.isEmpty || _selectedCharacters.length >= 20
+                    ? null
+                    : () => _chooseCharacters(_selectedAnime.last),
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ),
+            Wrap(
+              spacing: 6, runSpacing: 4,
+              children: [
+                for (final character in _selectedCharacters)
+                  InputChip(
+                    label: Text(character.name),
+                    onDeleted: _busy || _session != null ? null : () {
+                      setState(() => _selectedCharacters = _selectedCharacters.where((item) => item.id != character.id).toList());
+                      _savePendingUpload();
+                    },
+                  ),
+              ],
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(copy.mentions),
+              subtitle: Text(_selectedMentions.isEmpty
+                  ? copy.noMentionsSelected
+                  : _selectedMentions.map((item) => '@${item.username ?? item.uid}').join(' · ')),
+              trailing: IconButton(
+                tooltip: copy.addMention,
+                onPressed: _busy || _session != null || _selectedMentions.length >= 20 ? null : _chooseMention,
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+              ),
+            ),
+            Wrap(
+              spacing: 6, runSpacing: 4,
+              children: [
+                for (final profile in _selectedMentions)
+                  InputChip(
+                    label: Text('@${profile.username ?? profile.uid}'),
+                    onDeleted: _busy || _session != null ? null : () {
+                      setState(() => _selectedMentions = _selectedMentions.where((item) => item.uid != profile.uid).toList());
+                      _savePendingUpload();
+                    },
+                  ),
+              ],
+            ),
+            if (_busy || _progress > 0) ...[
+              const SizedBox(height: 18),
+              LinearProgressIndicator(value: _progress == 0 ? null : _progress),
             ],
-            onChanged: _busy || _session != null ? null : (value) {
-              if (value == null) return;
-              setState(() => _contentCategory = value);
-              _savePendingUpload();
-            },
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(copy.animeTags),
-            subtitle: Text(_selectedAnime.isEmpty
-                ? copy.noAnimeSelected
-                : _selectedAnime.map((item) => item.title).join(' · ')),
-            trailing: IconButton(
-              tooltip: copy.addAnime,
-              onPressed: _busy || _session != null || _selectedAnime.length >= 5 ? null : _chooseAnime,
-              icon: const Icon(Icons.add_circle_outline),
-            ),
-          ),
-          Wrap(
-            spacing: 6, runSpacing: 4,
-            children: [
-              for (final anime in _selectedAnime)
-                InputChip(
-                  label: Text(anime.title),
-                  onPressed: _busy || _session != null ? null : () => _chooseCharacters(anime),
-                  onDeleted: _busy || _session != null ? null : () {
-                    setState(() => _selectedAnime = _selectedAnime.where((item) => item.id != anime.id).toList());
-                    _savePendingUpload();
-                  },
-                ),
+            if (_status != null) ...[
+              const SizedBox(height: 10),
+              Text(_status!),
             ],
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(copy.characterTags),
-            subtitle: Text(_selectedCharacters.isEmpty
-                ? copy.noCharactersSelected
-                : _selectedCharacters.map((item) => item.name).join(' · ')),
-            trailing: IconButton(
-              tooltip: copy.addCharacter,
-              onPressed: _busy || _session != null || _selectedAnime.isEmpty || _selectedCharacters.length >= 20
-                  ? null
-                  : () => _chooseCharacters(_selectedAnime.last),
-              icon: const Icon(Icons.add_circle_outline),
-            ),
-          ),
-          Wrap(
-            spacing: 6, runSpacing: 4,
-            children: [
-              for (final character in _selectedCharacters)
-                InputChip(
-                  label: Text(character.name),
-                  onDeleted: _busy || _session != null ? null : () {
-                    setState(() => _selectedCharacters = _selectedCharacters.where((item) => item.id != character.id).toList());
-                    _savePendingUpload();
-                  },
-                ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(copy.mentions),
-            subtitle: Text(_selectedMentions.isEmpty
-                ? copy.noMentionsSelected
-                : _selectedMentions.map((item) => '@${item.username ?? item.uid}').join(' · ')),
-            trailing: IconButton(
-              tooltip: copy.addMention,
-              onPressed: _busy || _session != null || _selectedMentions.length >= 20 ? null : _chooseMention,
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-            ),
-          ),
-          Wrap(
-            spacing: 6, runSpacing: 4,
-            children: [
-              for (final profile in _selectedMentions)
-                InputChip(
-                  label: Text('@${profile.username ?? profile.uid}'),
-                  onDeleted: _busy || _session != null ? null : () {
-                    setState(() => _selectedMentions = _selectedMentions.where((item) => item.uid != profile.uid).toList());
-                    _savePendingUpload();
-                  },
-                ),
-            ],
-          ),
-          if (_busy || _progress > 0) ...[
             const SizedBox(height: 18),
-            LinearProgressIndicator(value: _progress == 0 ? null : _progress),
-          ],
-          if (_status != null) ...[
-            const SizedBox(height: 10),
-            Text(_status!),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ],
-          const SizedBox(height: 18),
-          if (_session != null && !_busy && !_submitted)
-            TextButton(
-              onPressed: _cancelUpload,
-              child: Text(copy.cancelUpload),
+            if (_session != null && !_busy && !_submitted)
+              TextButton(
+                onPressed: _cancelUpload,
+                child: Text(copy.cancelUpload),
+              ),
+            FilledButton.icon(
+              onPressed: _busy || _video == null || _submitted ? null : _publish,
+              icon: _busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.cloud_upload_outlined),
+              label: Text(_busy ? copy.uploading : _submitted ? copy.received : copy.publish),
             ),
-          FilledButton.icon(
-            onPressed: _busy || _video == null || _submitted ? null : _publish,
-            icon: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.cloud_upload_outlined),
-            label: Text(_busy ? copy.uploading : _submitted ? copy.received : copy.publish),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

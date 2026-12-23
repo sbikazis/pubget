@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/widgets/app_image_loader.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
@@ -447,7 +448,9 @@ class _KirariFeedPageState extends State<KirariFeedPage>
           ),
         ),
       ),
-      body: _body(),
+      body: PubgetAtmosphere(
+        child: _body(),
+      ),
     );
   }
 

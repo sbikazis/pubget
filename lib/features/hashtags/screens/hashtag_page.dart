@@ -7,6 +7,7 @@ import '../../../app/app_back_button.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_image_loader.dart';
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../edits/l10n/edit_copy.dart';
 import '../../edits/models/edit_models.dart';
@@ -68,60 +69,62 @@ class _HashtagPageState extends State<HashtagPage> {
         title: Text('#$_normalizedTag'),
         leading: AppBackButton.maybeOf(context),
       ),
-      body: _loading
-          ? const PubgetPageLoading()
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: <Widget>[
-                Text(
-                  '#$_normalizedTag',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ReelChip(
-                  key: const Key('hashtag-usage'),
-                  label: copy.usedInReels(_reels.length + _kirariReels.length),
-                  icon: Icons.tag,
-                  highlighted: true,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                if (_reels.isEmpty && _kirariReels.isEmpty)
-                  PubgetEmptyState(
-                    title: copy.noHashtagReels,
-                    message: copy.noHashtagReelsBody,
-                    icon: Icons.tag,
-                  )
-                else
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: <Widget>[
-                      for (final reel in _reels) ReelThumbnailTile(edit: reel),
-                    ],
-                  ),
-                if (_kirariReels.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.lg),
+      body: PubgetAtmosphere(
+        child: _loading
+            ? const PubgetPageLoading()
+            : ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: <Widget>[
                   Text(
-                    AppStrings.of(context).kirariVideos,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    '#$_normalizedTag',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  for (final reel in _kirariReels)
-                    ListTile(
-                      leading: reel.coverUrl.isEmpty ? const Icon(Icons.movie) : AppImageLoader(imageUrl: reel.coverUrl, width: 56, height: 76, fit: BoxFit.cover),
-                      title: Text(
-                        reel.caption.isEmpty
-                            ? AppStrings.of(context).kirariVideo
-                            : reel.caption,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text('@${reel.creatorId}'),
-                      onTap: () => AppNavigation.go(context, PubgetLinks.reelPath(reel.id)),
+                  ReelChip(
+                    key: const Key('hashtag-usage'),
+                    label: copy.usedInReels(_reels.length + _kirariReels.length),
+                    icon: Icons.tag,
+                    highlighted: true,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_reels.isEmpty && _kirariReels.isEmpty)
+                    PubgetEmptyState(
+                      title: copy.noHashtagReels,
+                      message: copy.noHashtagReelsBody,
+                      icon: Icons.tag,
+                    )
+                  else
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: <Widget>[
+                        for (final reel in _reels) ReelThumbnailTile(edit: reel),
+                      ],
                     ),
+                  if (_kirariReels.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      AppStrings.of(context).kirariVideos,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    for (final reel in _kirariReels)
+                      ListTile(
+                        leading: reel.coverUrl.isEmpty ? const Icon(Icons.movie) : AppImageLoader(imageUrl: reel.coverUrl, width: 56, height: 76, fit: BoxFit.cover),
+                        title: Text(
+                          reel.caption.isEmpty
+                              ? AppStrings.of(context).kirariVideo
+                              : reel.caption,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text('@${reel.creatorId}'),
+                        onTap: () => AppNavigation.go(context, PubgetLinks.reelPath(reel.id)),
+                      ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+      ),
     );
   }
 }

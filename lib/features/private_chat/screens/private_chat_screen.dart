@@ -124,96 +124,98 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: contrast.background,
-        child: ColoredBox(
-          color: contrast.scrim,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              children: <Widget>[
-                if (chat.state == LoadingState.offline ||
-                    chat.failure != null && chat.messages.isNotEmpty)
-                  _OfflineBanner(failure: chat.failure),
-                Expanded(
-                  child: Stack(
-                    children: <Widget>[
-                      _MessageList(
-                        chat: chat,
-                        contrast: contrast,
-                        currentUserId: uid,
-                        controller: _scrollController,
-                        onAction: _showActions,
-                        onSwipeReply: (message) {
-                          context
-                              .read<PrivateChatProvider>()
-                              .setReplyTarget(message);
-                        },
-                        onMediaTap: _openMedia,
-                        messageKeys: _messageKeys,
-                      ),
-                      if (_newMessagesCount > 0)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: AppSpacing.sm,
-                          child: Center(
-                            child: Material(
-                              elevation: 4,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(22),
-                              child: InkWell(
-                                key: const Key('private-new-messages-chip'),
+      body: PubgetAtmosphere(
+        child: DecoratedBox(
+          decoration: contrast.background,
+          child: ColoredBox(
+            color: contrast.scrim,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                children: <Widget>[
+                  if (chat.state == LoadingState.offline ||
+                      chat.failure != null && chat.messages.isNotEmpty)
+                    _OfflineBanner(failure: chat.failure),
+                  Expanded(
+                    child: Stack(
+                      children: <Widget>[
+                        _MessageList(
+                          chat: chat,
+                          contrast: contrast,
+                          currentUserId: uid,
+                          controller: _scrollController,
+                          onAction: _showActions,
+                          onSwipeReply: (message) {
+                            context
+                                .read<PrivateChatProvider>()
+                                .setReplyTarget(message);
+                          },
+                          onMediaTap: _openMedia,
+                          messageKeys: _messageKeys,
+                        ),
+                        if (_newMessagesCount > 0)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: AppSpacing.sm,
+                            child: Center(
+                              child: Material(
+                                elevation: 4,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.primaryContainer,
                                 borderRadius: BorderRadius.circular(22),
-                                onTap: _jumpToLatest,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 9,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      const Icon(
-                                        Icons.keyboard_double_arrow_down,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        AppStrings.of(context).pick(
-                                          '$_newMessagesCount new messages',
-                                          '$_newMessagesCount رسائل جديدة',
+                                child: InkWell(
+                                  key: const Key('private-new-messages-chip'),
+                                  borderRadius: BorderRadius.circular(22),
+                                  onTap: _jumpToLatest,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 9,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.keyboard_double_arrow_down,
+                                          size: 18,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          AppStrings.of(context).pick(
+                                            '$_newMessagesCount new messages',
+                                            '$_newMessagesCount رسائل جديدة',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                if (chat.uploadProgress.isNotEmpty)
-                  LinearProgressIndicator(
-                    value: chat.uploadProgress.values.first,
+                  if (chat.uploadProgress.isNotEmpty)
+                    LinearProgressIndicator(
+                      value: chat.uploadProgress.values.first,
+                    ),
+                  if (chat.replyTarget != null)
+                    _ReplyComposerBar(
+                      message: chat.replyTarget!,
+                      onClear: chat.clearReplyTarget,
+                    ),
+                  _Composer(
+                    controller: _controller,
+                    onSend: _sendText,
+                    onMedia: _pickMedia,
+                    onToggleVoice: _toggleVoiceRecording,
+                    isRecordingVoice: _isRecordingVoice,
                   ),
-                if (chat.replyTarget != null)
-                  _ReplyComposerBar(
-                    message: chat.replyTarget!,
-                    onClear: chat.clearReplyTarget,
-                  ),
-                _Composer(
-                  controller: _controller,
-                  onSend: _sendText,
-                  onMedia: _pickMedia,
-                  onToggleVoice: _toggleVoiceRecording,
-                  isRecordingVoice: _isRecordingVoice,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

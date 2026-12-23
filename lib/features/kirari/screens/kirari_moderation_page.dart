@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../core/widgets/app_image_loader.dart';
@@ -65,7 +66,8 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
         title: Text(copy.moderationTitle),
         actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
+      body: PubgetAtmosphere(
+        child: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -147,6 +149,7 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
             ),
           );
         },
+        ),
       ),
     );
   }

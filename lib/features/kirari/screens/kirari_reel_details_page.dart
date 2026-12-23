@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/widgets/pubget_atmosphere.dart';
 import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
@@ -284,222 +285,224 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const PubgetPageLoading()
-          : reel == null
-              ? Center(child: Text(_error ?? copy.loadError))
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 28),
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 9 / 16,
-                      child: GestureDetector(
-                        onTap: () {
-                          if (controller == null) return;
-                          setState(() {
-                            if (controller.value.isPlaying) {
-                              controller.pause();
-                            } else {
-                              controller.play();
-                            }
-                          });
-                        },
-                        child: ColoredBox(
-                          color: Colors.black,
-                          child: Stack(fit: StackFit.expand, children: [
-                            if (reel.coverUrl.isNotEmpty)
-                              AppImageLoader(imageUrl: reel.coverUrl, fit: BoxFit.cover),
-                            if (controller?.value.isInitialized == true)
-                              FittedBox(
-                                fit: BoxFit.cover,
-                                child: SizedBox(
-                                  width: controller!.value.size.width,
-                                  height: controller.value.size.height,
-                                  child: VideoPlayer(controller),
+      body: PubgetAtmosphere(
+        child: _loading
+            ? const PubgetPageLoading()
+            : reel == null
+                ? Center(child: Text(_error ?? copy.loadError))
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 28),
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 9 / 16,
+                        child: GestureDetector(
+                          onTap: () {
+                            if (controller == null) return;
+                            setState(() {
+                              if (controller.value.isPlaying) {
+                                controller.pause();
+                              } else {
+                                controller.play();
+                              }
+                            });
+                          },
+                          child: ColoredBox(
+                            color: Colors.black,
+                            child: Stack(fit: StackFit.expand, children: [
+                              if (reel.coverUrl.isNotEmpty)
+                                AppImageLoader(imageUrl: reel.coverUrl, fit: BoxFit.cover),
+                              if (controller?.value.isInitialized == true)
+                                FittedBox(
+                                  fit: BoxFit.cover,
+                                  child: SizedBox(
+                                    width: controller!.value.size.width,
+                                    height: controller.value.size.height,
+                                    child: VideoPlayer(controller),
+                                  ),
                                 ),
-                              ),
-                            if (controller == null || !controller.value.isPlaying)
-                              Center(
-                                child: controller == null && reel.videoUrl.isEmpty
-                                    ? const Icon(Icons.block, color: Colors.white, size: 58)
-                                    : const Icon(Icons.play_circle_fill, color: Colors.white, size: 58),
-                              ),
-                          ]),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: () => AppNavigation.go(context, PubgetLinks.profilePath(reel.creatorId)),
-                            child: Row(children: [
-                              CircleAvatar(
-                                backgroundImage: reel.creatorAvatarUrl.isNotEmpty
-                                    ? NetworkImage(reel.creatorAvatarUrl)
-                                    : null,
-                                child: reel.creatorAvatarUrl.isEmpty
-                                    ? const Icon(Icons.person_outline)
-                                    : null,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  '@${reel.creatorUsername.isNotEmpty ? reel.creatorUsername : reel.creatorId}',
-                                  style: Theme.of(context).textTheme.titleMedium,
+                              if (controller == null || !controller.value.isPlaying)
+                                Center(
+                                  child: controller == null && reel.videoUrl.isEmpty
+                                      ? const Icon(Icons.block, color: Colors.white, size: 58)
+                                      : const Icon(Icons.play_circle_fill, color: Colors.white, size: 58),
                                 ),
-                              ),
                             ]),
                           ),
-                          if (reel.state.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Row(children: [
-                              Icon(
-                                reel.appealEligible
-                                    ? Icons.report_problem_outlined
-                                    : Icons.check_circle_outline,
-                                size: 18,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            InkWell(
+                              onTap: () => AppNavigation.go(context, PubgetLinks.profilePath(reel.creatorId)),
+                              child: Row(children: [
+                                CircleAvatar(
+                                  backgroundImage: reel.creatorAvatarUrl.isNotEmpty
+                                      ? NetworkImage(reel.creatorAvatarUrl)
+                                      : null,
+                                  child: reel.creatorAvatarUrl.isEmpty
+                                      ? const Icon(Icons.person_outline)
+                                      : null,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    '@${reel.creatorUsername.isNotEmpty ? reel.creatorUsername : reel.creatorId}',
+                                    style: Theme.of(context).textTheme.titleMedium,
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            if (reel.state.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Row(children: [
+                                Icon(
+                                  reel.appealEligible
+                                      ? Icons.report_problem_outlined
+                                      : Icons.check_circle_outline,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${copy.reelStateLabel}: ${copy.moderationLabel(reel.state)}',
+                                ),
+                              ]),
+                              if (reel.moderationReason.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    reel.moderationReason,
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                            ],
+                            if (reel.caption.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              Text(reel.caption, style: Theme.of(context).textTheme.bodyLarge),
+                            ],
+                            if (reel.mentionMetadata.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                children: [
+                                  for (final mention in reel.mentionMetadata)
+                                    ActionChip(
+                                      avatar: const Icon(Icons.alternate_email, size: 16),
+                                      label: Text(mention['username'] as String? ?? 'Pubget user'),
+                                      onPressed: mention['id'] is String
+                                          ? () => AppNavigation.go(context, PubgetLinks.profilePath(mention['id'] as String))
+                                          : null,
+                                    ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
+                            ],
+                            if (reel.animeTitles.isNotEmpty ||
+                                reel.characterNames.isNotEmpty ||
+                                reel.hashtags.isNotEmpty ||
+                                reel.contentCategory != 'anime_edit') ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  Chip(label: Text(KirariCopy.of(context).categoryLabel(reel.contentCategory))),
+                                  for (var animeIndex = 0; animeIndex < reel.animeTitles.length; animeIndex++)
+                                    ActionChip(
+                                      avatar: const Icon(Icons.movie_outlined, size: 16),
+                                      label: Text(reel.animeTitles[animeIndex]),
+                                      onPressed: animeIndex < reel.animeIds.length
+                                          ? () => AppNavigation.go(
+                                                context,
+                                                PubgetLinks.animePath(reel.animeIds[animeIndex]),
+                                              )
+                                          : null,
+                                    ),
+                                  for (var characterIndex = 0; characterIndex < reel.characterNames.length; characterIndex++)
+                                    ActionChip(
+                                      avatar: const Icon(Icons.person_outline, size: 16),
+                                      label: Text(reel.characterNames[characterIndex]),
+                                      onPressed: characterIndex < reel.characterIds.length
+                                          ? () => AppNavigation.go(
+                                                context,
+                                                PubgetLinks.characterPath(reel.characterIds[characterIndex]),
+                                              )
+                                          : null,
+                                    ),
+                                  for (final tag in reel.hashtags)
+                                    ActionChip(
+                                      avatar: const Icon(Icons.tag, size: 16),
+                                      label: Text('#$tag'),
+                                      onPressed: () => AppNavigation.go(
+                                        context,
+                                        PubgetLinks.hashtagTagPath(tag),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            if (reel.audioId != null) ...[
+                              const SizedBox(height: 12),
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.music_note),
+                                title: Text(reel.audioAttribution['title'] as String? ?? 'Original audio'),
+                                subtitle: Text([
+                                  reel.audioAttribution['artist'] as String? ?? '',
+                                  reel.audioAttribution['license'] as String? ?? '',
+                                  reel.audioAttribution['attribution'] as String? ?? '',
+                                ].where((value) => value.isNotEmpty).join(' · ')),
+                                onTap: () => AppNavigation.go(context, PubgetLinks.audioPath(reel.audioId!)),
+                              ),
+                            ],
+                            if (canAppeal && appealStatus != null) ...[
+                              const SizedBox(height: 12),
                               Text(
-                                '${copy.reelStateLabel}: ${copy.moderationLabel(reel.state)}',
+                                appealStatus == 'pending'
+                                    ? copy.appealPending
+                                    : appealStatus == 'approved' ||
+                                            appealStatus == 'rejected'
+                                        ? copy.appealResolved
+                                        : copy.appealNone,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            Wrap(spacing: 8, children: [
+                              OutlinedButton.icon(
+                                onPressed: _likeBusy ? null : _toggleLike,
+                                icon: Icon(
+                                  reel.viewerLiked ? Icons.favorite : Icons.favorite_border,
+                                  color: reel.viewerLiked ? Colors.red : null,
+                                ),
+                                label: Text('${reel.likesCount}'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => showModalBottomSheet<void>(
+                                  context: context, isScrollControlled: true,
+                                  builder: (_) => KirariCommentsSheet(
+                                    reel: reel,
+                                    repository: context.read<KirariRepository>(),
+                                    currentUserId: _viewerId(),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.mode_comment_outlined), label: Text('${reel.commentsCount}'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _saveBusy ? null : _toggleSave,
+                                icon: Icon(
+                                  reel.viewerSaved ? Icons.bookmark : Icons.bookmark_border,
+                                ),
+                                label: Text(reel.viewerSaved ? 'Saved' : copy.save),
                               ),
                             ]),
-                            if (reel.moderationReason.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  reel.moderationReason,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
                           ],
-                          if (reel.caption.isNotEmpty) ...[
-                            const SizedBox(height: 14),
-                            Text(reel.caption, style: Theme.of(context).textTheme.bodyLarge),
-                          ],
-                          if (reel.mentionMetadata.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              children: [
-                                for (final mention in reel.mentionMetadata)
-                                  ActionChip(
-                                    avatar: const Icon(Icons.alternate_email, size: 16),
-                                    label: Text(mention['username'] as String? ?? 'Pubget user'),
-                                    onPressed: mention['id'] is String
-                                        ? () => AppNavigation.go(context, PubgetLinks.profilePath(mention['id'] as String))
-                                        : null,
-                                  ),
-                              ],
-                            ),
-                          ],
-                          if (reel.animeTitles.isNotEmpty ||
-                              reel.characterNames.isNotEmpty ||
-                              reel.hashtags.isNotEmpty ||
-                              reel.contentCategory != 'anime_edit') ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                Chip(label: Text(KirariCopy.of(context).categoryLabel(reel.contentCategory))),
-                                for (var animeIndex = 0; animeIndex < reel.animeTitles.length; animeIndex++)
-                                  ActionChip(
-                                    avatar: const Icon(Icons.movie_outlined, size: 16),
-                                    label: Text(reel.animeTitles[animeIndex]),
-                                    onPressed: animeIndex < reel.animeIds.length
-                                        ? () => AppNavigation.go(
-                                              context,
-                                              PubgetLinks.animePath(reel.animeIds[animeIndex]),
-                                            )
-                                        : null,
-                                  ),
-                                for (var characterIndex = 0; characterIndex < reel.characterNames.length; characterIndex++)
-                                  ActionChip(
-                                    avatar: const Icon(Icons.person_outline, size: 16),
-                                    label: Text(reel.characterNames[characterIndex]),
-                                    onPressed: characterIndex < reel.characterIds.length
-                                        ? () => AppNavigation.go(
-                                              context,
-                                              PubgetLinks.characterPath(reel.characterIds[characterIndex]),
-                                            )
-                                        : null,
-                                  ),
-                                for (final tag in reel.hashtags)
-                                  ActionChip(
-                                    avatar: const Icon(Icons.tag, size: 16),
-                                    label: Text('#$tag'),
-                                    onPressed: () => AppNavigation.go(
-                                      context,
-                                      PubgetLinks.hashtagTagPath(tag),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          if (reel.audioId != null) ...[
-                            const SizedBox(height: 12),
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.music_note),
-                              title: Text(reel.audioAttribution['title'] as String? ?? 'Original audio'),
-                              subtitle: Text([
-                                reel.audioAttribution['artist'] as String? ?? '',
-                                reel.audioAttribution['license'] as String? ?? '',
-                                reel.audioAttribution['attribution'] as String? ?? '',
-                              ].where((value) => value.isNotEmpty).join(' · ')),
-                              onTap: () => AppNavigation.go(context, PubgetLinks.audioPath(reel.audioId!)),
-                            ),
-                          ],
-                          if (canAppeal && appealStatus != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              appealStatus == 'pending'
-                                  ? copy.appealPending
-                                  : appealStatus == 'approved' ||
-                                          appealStatus == 'rejected'
-                                      ? copy.appealResolved
-                                      : copy.appealNone,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          Wrap(spacing: 8, children: [
-                            OutlinedButton.icon(
-                              onPressed: _likeBusy ? null : _toggleLike,
-                              icon: Icon(
-                                reel.viewerLiked ? Icons.favorite : Icons.favorite_border,
-                                color: reel.viewerLiked ? Colors.red : null,
-                              ),
-                              label: Text('${reel.likesCount}'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => showModalBottomSheet<void>(
-                                context: context, isScrollControlled: true,
-                                builder: (_) => KirariCommentsSheet(
-                                  reel: reel,
-                                  repository: context.read<KirariRepository>(),
-                                  currentUserId: _viewerId(),
-                                ),
-                              ),
-                              icon: const Icon(Icons.mode_comment_outlined), label: Text('${reel.commentsCount}'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _saveBusy ? null : _toggleSave,
-                              icon: Icon(
-                                reel.viewerSaved ? Icons.bookmark : Icons.bookmark_border,
-                              ),
-                              label: Text(reel.viewerSaved ? 'Saved' : copy.save),
-                            ),
-                          ]),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+      ),
     );
   }
 }
