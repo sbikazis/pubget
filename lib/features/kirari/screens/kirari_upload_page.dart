@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/widgets/pubget_atmosphere.dart';
+import '../../../core/widgets/pubget_buttons.dart';
 import '../data/kirari_repository.dart';
 import '../l10n/kirari_copy.dart';
 import '../../anime/models/anime_models.dart';
@@ -1299,12 +1300,16 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                 onPressed: _cancelUpload,
                 child: Text(copy.cancelUpload),
               ),
-            FilledButton.icon(
+            PubgetPrimaryButton(
               onPressed: _busy || _video == null || _submitted ? null : _publish,
-              icon: _busy
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.cloud_upload_outlined),
-              label: Text(_busy ? copy.uploading : _submitted ? copy.received : copy.publish),
+              loading: _busy,
+              leadingIcon: Icons.cloud_upload_outlined,
+              semanticLabel: _busy
+                  ? copy.uploading
+                  : _submitted
+                  ? copy.received
+                  : copy.publish,
+              child: Text(_busy ? copy.uploading : _submitted ? copy.received : copy.publish),
             ),
           ],
         ),

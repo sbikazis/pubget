@@ -1274,6 +1274,10 @@ final class AppStrings {
   String get audioUses => pick('uses', 'استخدام');
   String get editGroup => pick('Edit group', 'تعديل المجموعة');
   String get chatBackground => pick('Chat background', 'خلفية الدردشة');
+  String get chatBackgroundUpdateFailed => pick(
+    'The chat background could not be updated. Try again.',
+    'تعذّر تحديث خلفية الدردشة. حاول مرة أخرى.',
+  );
   String get groupMenu => pick('Group menu', 'قائمة المجموعة');
   String get groupChat => pick('Group chat', 'دردشة المجموعة');
   String get sendMessage => pick('Send message', 'إرسال رسالة');
@@ -2305,6 +2309,14 @@ String get feedTrending => pick('Trending', 'رائج');
   String get acceptGroupInvitation =>
       pick('Accept group invitation', 'قبول دعوة المجموعة');
   String get acceptInvitation => pick('Accept invitation', 'قبول الدعوة');
+  String get inviteJoinFailed => pick(
+    'This invitation could not be accepted. It may have expired or been revoked.',
+    'تعذّر قبول هذه الدعوة. ربما انتهت صلاحيتها أو تم سحبها.',
+  );
+  String get invitationExpiredHint => pick(
+    'The invitation link is no longer valid. Ask the group admin for a new invite.',
+    'رابط الدعوة لم يعد صالحاً. اطلب من مشرف المجموعة دعوة جديدة.',
+  );
   String get noPendingRequests =>
       pick('No pending requests', 'لا طلبات معلّقة');
   String get couldNotLoadGroups =>
