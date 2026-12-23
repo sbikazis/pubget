@@ -15,13 +15,13 @@ service firebase.storage {
     }
 
     function accountActive() {
-      let account = firestore.get(
-          /databases/(default)/documents/users/$(request.auth.uid)).data;
-      return !('moderationState' in account) ||
-          account.moderationState != 'restricted' ||
-          (('restrictedUntil' in account) &&
-           account.restrictedUntil is timestamp &&
-           account.restrictedUntil <= request.time);
+      return !firestore.exists(
+          /databases/(default)/documents/users/$(request.auth.uid)) ||
+          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data
+            .get('moderationState', 'clear') != 'restricted' ||
+          (firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data
+            .get('restrictedUntil', null) is timestamp &&
+           firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.restrictedUntil <= request.time);
     }
 
     function isImage() {
