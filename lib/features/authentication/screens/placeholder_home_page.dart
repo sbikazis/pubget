@@ -43,53 +43,55 @@ class PlaceholderHomePage extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: PubgetCard(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  PubgetAvatar(
-                    imageUrl: profile?.avatarUrl ?? auth.currentUser?.avatarUrl,
-                    name: name,
-                    size: PubgetAvatarSize.large,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    name == null
-                        ? copy.homeWelcomeToPubget
-                        : copy.userNameWelcome(name),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    copy.homeAccountReady,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  PubgetSecondaryButton(
-                    onPressed: () => AppNavigation.go(context, '/profile'),
-                    semanticLabel: copy.homeMyProfileSemantic,
-                    child: Text(copy.homeMyProfile),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  PubgetSecondaryButton(
-                    onPressed: () => AppNavigation.go(context, '/groups'),
-                    semanticLabel: copy.homeGroupsSemantic,
-                    child: Text(copy.homeGroups),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  PubgetTextButton(
-                    onPressed: () => AppNavigation.go(context, '/onboarding'),
-                    semanticLabel: copy.homeEditOnboardingSemantic,
-                    child: Text(copy.homeEditOnboarding),
-                  ),
-                ],
+      body: PubgetAtmosphere(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: PubgetCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    PubgetAvatar(
+                      imageUrl: profile?.avatarUrl ?? auth.currentUser?.avatarUrl,
+                      name: name,
+                      size: PubgetAvatarSize.large,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      name == null
+                          ? copy.homeWelcomeToPubget
+                          : copy.userNameWelcome(name),
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      copy.homeAccountReady,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    PubgetSecondaryButton(
+                      onPressed: () => AppNavigation.go(context, '/profile'),
+                      semanticLabel: copy.homeMyProfileSemantic,
+                      child: Text(copy.homeMyProfile),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    PubgetSecondaryButton(
+                      onPressed: () => AppNavigation.go(context, '/groups'),
+                      semanticLabel: copy.homeGroupsSemantic,
+                      child: Text(copy.homeGroups),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    PubgetTextButton(
+                      onPressed: () => AppNavigation.go(context, '/onboarding'),
+                      semanticLabel: copy.homeEditOnboardingSemantic,
+                      child: Text(copy.homeEditOnboarding),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
