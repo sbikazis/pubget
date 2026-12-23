@@ -39,6 +39,7 @@ class WhatsAppChatComposer extends StatefulWidget {
     this.stickerStore,
     this.userStickerStore,
     this.hintText,
+    this.onTypingChanged,
     super.key,
   });
 
@@ -68,6 +69,7 @@ class WhatsAppChatComposer extends StatefulWidget {
   final StickerStore? stickerStore;
   final UserStickerStore? userStickerStore;
   final String? hintText;
+  final ValueChanged<bool>? onTypingChanged;
 
   @override
   State<WhatsAppChatComposer> createState() => _WhatsAppChatComposerState();
@@ -150,6 +152,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
 
   void _onText() {
     final next = widget.controller.text.trim().isNotEmpty;
+    widget.onTypingChanged?.call(next);
     if (next == _hasText) return;
     setState(() => _hasText = next);
     if (next) {

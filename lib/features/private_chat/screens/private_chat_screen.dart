@@ -13,7 +13,6 @@ import '../../../core/errors/failure.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/media/media_reference.dart';
 import '../../../core/loading/loading_state.dart';
-import '../../../core/media/media_reference.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -22,24 +21,37 @@ import '../../groups/screens/media_viewer_page.dart';
 import '../../groups/widgets/chat_contrast_theme.dart';
 import '../../groups/widgets/chat_message_bubble.dart';
 import '../../groups/widgets/chat_message_actions_overlay.dart';
+import '../../groups/services/conversation_realtime_state.dart';
 import '../../groups/services/default_voice_capture.dart';
 import '../../groups/services/voice_capture.dart';
 import '../providers/private_chat_list_provider.dart';
 import '../providers/private_chat_provider.dart';
 
 class PrivateChatScreen extends StatefulWidget {
-  const PrivateChatScreen({required this.chatId, this.otherUserId, super.key});
+  const PrivateChatScreen({
+    required this.chatId,
+    this.otherUserId,
+    this.realtimeState,
+    super.key,
+  });
 
   final String chatId;
   final String? otherUserId;
+  final ConversationRealtimeState? realtimeState;
 
   @override
   State<PrivateChatScreen> createState() => _PrivateChatScreenState();
 }
 
-class _PrivateChatScreenState extends State<PrivateChatScreen> {
+class _PrivateChatScreenState extends State<PrivateChatScreen>
+    with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
+  ConversationRealtimeState? get _realtime => widget.realtimeState;
+  Timer? _typingDebounce;
+  Timer? _typingExpiry;
+  Timer? _presenceHeartbeat;
+  String? _typingUserId;
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
   bool _initialized = false;
   bool _wasNearBottom = true;
@@ -51,12 +63,52 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   bool _isRecordingVoice = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPresenceHeartbeat();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _presenceHeartbeat?.cancel();
+      _presenceHeartbeat = null;
+      _writePresence(false);
+    }
+  }
+
+  void _writePresence(bool online) {
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    unawaited(realtime.setPresence(
+      scopeType: 'privateChats', scopeId: widget.chatId,
+      userId: uid, online: online,
+    ).catchError((_) {}));
+  }
+
+  void _startPresenceHeartbeat() {
+    _writePresence(true);
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _writePresence(true),
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
+    _typingUserId = user.id;
+    _startPresenceHeartbeat();
     unawaited(
       context.read<PrivateChatProvider>().open(
         chatId: widget.chatId,
@@ -68,6 +120,19 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceHeartbeat?.cancel();
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid != null && realtime != null) {
+      unawaited(realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      _writePresence(false);
+    }
     unawaited(context.read<PrivateChatProvider>().leaveChat());
     unawaited(_voiceCapture.cancel());
     _controller.dispose();
@@ -108,10 +173,47 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
               size: PubgetAvatarSize.small,
             ),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(title, overflow: TextOverflow.ellipsis),
+                  if (summary.isNotEmpty && _realtime != null)
+                    StreamBuilder<Map<String, bool>>(
+                      stream: _realtime!.watchPresence(
+                        scopeType: 'privateChats', scopeId: widget.chatId,
+                      ),
+                      builder: (context, snapshot) {
+                        final presence = snapshot.data;
+                        if (presence == null) return const SizedBox.shrink();
+                        final otherId = summary.first.otherUserId(uid);
+                        if (!presence.containsKey(otherId)) return const SizedBox.shrink();
+                        return Text(
+                          presence[otherId] == true ? 'Online' : 'Offline',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
         actions: <Widget>[
+          IconButton(
+            tooltip: list.isMuted(widget.chatId)
+                ? 'Unmute conversation'
+                : 'Mute conversation',
+            onPressed: () => unawaited(
+              list.setMuted(widget.chatId, !list.isMuted(widget.chatId)),
+            ),
+            icon: Icon(
+              list.isMuted(widget.chatId)
+                  ? Icons.notifications_off_outlined
+                  : Icons.notifications_active_outlined,
+            ),
+          ),
           IconButton(
             tooltip: copy.pick('Hide conversation', 'إخفاء المحادثة'),
             onPressed: () async {
@@ -209,8 +311,34 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                     message: chat.replyTarget!,
                     onClear: chat.clearReplyTarget,
                   ),
+                if (_typingUserId != null && _realtime != null)
+                  StreamBuilder<Set<String>>(
+                    stream: _realtime!.watchTyping(
+                      scopeType: 'privateChats',
+                      scopeId: widget.chatId,
+                      currentUserId: _typingUserId!,
+                    ),
+                    builder: (context, snapshot) {
+                      if ((snapshot.data?.isNotEmpty ?? false) == false) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md, vertical: 4,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Typing…',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 _Composer(
                   controller: _controller,
+                  onTypingChanged: _onTypingChanged,
                   onSend: _sendText,
                   onMedia: _pickMedia,
                   onFile: _pickFile,
@@ -322,6 +450,33 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       _wasNearBottom = true;
     });
     _scrollToLatest();
+  }
+
+  void _onTypingChanged(String value) {
+    final uid = _typingUserId;
+    final realtime = _realtime;
+    if (uid == null || realtime == null) return;
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    if (value.trim().isEmpty) {
+      unawaited(realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      return;
+    }
+    _typingDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: true,
+      ).catchError((_) {}));
+      _typingExpiry = Timer(const Duration(seconds: 5), () {
+        unawaited(realtime.setTyping(
+          scopeType: 'privateChats', scopeId: widget.chatId,
+          userId: uid, typing: false,
+        ).catchError((_) {}));
+      });
+    });
   }
 
   Future<void> _sendText() async {
@@ -677,6 +832,7 @@ class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
     required this.onSend,
+    required this.onTypingChanged,
     required this.onMedia,
     required this.onFile,
     required this.onToggleVoice,
@@ -685,6 +841,7 @@ class _Composer extends StatelessWidget {
 
   final TextEditingController controller;
   final VoidCallback onSend;
+  final ValueChanged<String> onTypingChanged;
   final void Function(ImageSource source, bool video) onMedia;
   final VoidCallback onFile;
   final VoidCallback onToggleVoice;
@@ -726,6 +883,7 @@ class _Composer extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                onChanged: onTypingChanged,
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.newline,

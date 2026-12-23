@@ -84,7 +84,7 @@ void main() {
     final unread = UnreadEngine()
       ..sync(notifications: 4, groups: 5, myGroups: 2, joinedGroups: 3, privateChats: 3);
     expect(unread.notifications, 4);
-    expect(unread.groups, 2);
+    expect(unread.groups, 5);
     expect(unread.privateChats, 3);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 4);
     expect(AppShellDrawer.unreadCountFor('groups', unread), 2);

@@ -237,9 +237,9 @@ test("a deletion that wins during derivative upload cannot resurrect media or le
       data: { data: () => media },
     });
 
-    expect(db.store.get("groups/g1/media/m1").status).toBe("deleting");
-    expect(db.store.get("groups/g1/media/m1").derivativeStatus).toBe("processing");
-    expect(bucket.uploads).toEqual([]);
+    assert.equal(db.store.get("groups/g1/media/m1").status, "deleting");
+    assert.equal(db.store.get("groups/g1/media/m1").derivativeStatus, "processing");
+    assert.deepEqual(bucket.uploads, []);
   });
 });
 
@@ -338,7 +338,12 @@ test("R2 private-chat audio is finalized without transcoding", async () => {
   const db = fakeDb();
   const bucket = fakeBucket();
   const process = createChatMediaDocumentProcessor({ db, bucket, randomUUID: () => "x" });
-  db.store.set("privateChats/5:alice:bob/media/a1", { status: "ready" });
+  db.store.set("privateChats/5:alice:bob/media/a1", {
+    status: "ready",
+    mediaType: "audio",
+    uploaderId: "alice",
+    originalPath: "privateChats/5:alice:bob/alice/voice.m4a",
+  });
   await process({
     params: { chatId: "5:alice:bob", mediaId: "a1" },
     data: { data: () => ({

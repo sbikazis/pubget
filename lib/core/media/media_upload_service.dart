@@ -303,6 +303,8 @@ final class MediaUploadService {
         );
       case MediaKind.image:
         return const ValidationError('This file is invalid.');
+      case MediaKind.documents:
+        return const ValidationError('PDF documents do not require duration validation.');
     }
   }
 
