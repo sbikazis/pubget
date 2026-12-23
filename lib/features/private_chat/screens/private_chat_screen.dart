@@ -19,6 +19,7 @@ import '../../groups/screens/media_viewer_page.dart';
 import '../../groups/widgets/chat_contrast_theme.dart';
 import '../../groups/widgets/chat_message_bubble.dart';
 import '../../groups/widgets/chat_message_actions_overlay.dart';
+import '../../groups/services/conversation_realtime_state.dart';
 import '../../groups/services/default_voice_capture.dart';
 import '../../groups/services/voice_capture.dart';
 import '../providers/private_chat_list_provider.dart';
@@ -37,6 +38,10 @@ class PrivateChatScreen extends StatefulWidget {
 class _PrivateChatScreenState extends State<PrivateChatScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
+  final _realtime = ConversationRealtimeState();
+  Timer? _typingDebounce;
+  Timer? _typingExpiry;
+  String? _typingUserId;
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
   bool _initialized = false;
   bool _wasNearBottom = true;
@@ -54,6 +59,11 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     _initialized = true;
     final user = context.read<AuthProvider>().currentUser;
     if (user == null) return;
+    _typingUserId = user.id;
+    unawaited(_realtime.setPresence(
+      scopeType: 'privateChats', scopeId: widget.chatId,
+      userId: user.id, online: true,
+    ).catchError((_) {}));
     unawaited(
       context.read<PrivateChatProvider>().open(
         chatId: widget.chatId,
@@ -66,6 +76,19 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void dispose() {
     unawaited(context.read<PrivateChatProvider>().leaveChat());
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    final uid = _typingUserId;
+    if (uid != null) {
+      unawaited(_realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      unawaited(_realtime.setPresence(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, online: false,
+      ).catchError((_) {}));
+    }
     unawaited(_voiceCapture.cancel());
     _controller.dispose();
     _scrollController.dispose();
@@ -206,8 +229,33 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                     message: chat.replyTarget!,
                     onClear: chat.clearReplyTarget,
                   ),
+                if (_typingUserId != null)
+                  StreamBuilder<Set<String>>(
+                    stream: _realtime.watchTyping(
+                      scopeType: 'privateChats',
+                      scopeId: widget.chatId,
+                      currentUserId: _typingUserId!,
+                    ),
+                    builder: (context, snapshot) {
+                      final count = snapshot.data?.length ?? 0;
+                      if (count == 0) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md, vertical: 4,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Typing…',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 _Composer(
                   controller: _controller,
+                  onTypingChanged: _onTypingChanged,
                   onSend: _sendText,
                   onMedia: _pickMedia,
                   onToggleVoice: _toggleVoiceRecording,
@@ -318,6 +366,32 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       _wasNearBottom = true;
     });
     _scrollToLatest();
+  }
+
+  void _onTypingChanged(String value) {
+    final uid = _typingUserId;
+    if (uid == null) return;
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    if (value.trim().isEmpty) {
+      unawaited(_realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      return;
+    }
+    _typingDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_realtime.setTyping(
+        scopeType: 'privateChats', scopeId: widget.chatId,
+        userId: uid, typing: true,
+      ).catchError((_) {}));
+      _typingExpiry = Timer(const Duration(seconds: 5), () {
+        unawaited(_realtime.setTyping(
+          scopeType: 'privateChats', scopeId: widget.chatId,
+          userId: uid, typing: false,
+        ).catchError((_) {}));
+      });
+    });
   }
 
   Future<void> _sendText() async {
@@ -635,6 +709,7 @@ class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
     required this.onSend,
+    required this.onTypingChanged,
     required this.onMedia,
     required this.onToggleVoice,
     required this.isRecordingVoice,
@@ -642,6 +717,7 @@ class _Composer extends StatelessWidget {
 
   final TextEditingController controller;
   final VoidCallback onSend;
+  final ValueChanged<String> onTypingChanged;
   final void Function(ImageSource source, bool video) onMedia;
   final VoidCallback onToggleVoice;
   final bool isRecordingVoice;
@@ -677,6 +753,7 @@ class _Composer extends StatelessWidget {
             Expanded(
               child: TextField(
                 controller: controller,
+                onChanged: onTypingChanged,
                 minLines: 1,
                 maxLines: 5,
                 textInputAction: TextInputAction.newline,
