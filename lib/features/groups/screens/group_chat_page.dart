@@ -23,6 +23,7 @@ import '../models/group_models.dart';
 import '../providers/chat_provider.dart';
 import '../providers/group_provider.dart';
 import '../services/chat_audio_player.dart';
+import '../services/conversation_realtime_state.dart';
 import '../services/default_voice_capture.dart';
 import '../services/voice_capture.dart';
 import '../widgets/chat_contrast_theme.dart';
@@ -61,6 +62,10 @@ class _GroupChatPageState extends State<GroupChatPage> {
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
   final _stars = ChatStarStore();
+  final _realtime = ConversationRealtimeState();
+  Timer? _typingDebounce;
+  Timer? _typingExpiry;
+  String? _typingUserId;
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
 
   /// Drives the list's reveal/highlight API (reply quote taps, pinned banner).
@@ -97,6 +102,11 @@ class _GroupChatPageState extends State<GroupChatPage> {
       if (groupProvider.group?.id != widget.groupId) {
         unawaited(groupProvider.load(groupId: widget.groupId, userId: user.id));
       }
+      _typingUserId = user.id;
+      unawaited(_realtime.setPresence(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: user.id, online: true,
+      ).catchError((_) {}));
       unawaited(
         context.read<ChatProvider>().open(
           groupId: widget.groupId,
@@ -109,6 +119,19 @@ class _GroupChatPageState extends State<GroupChatPage> {
   @override
   void dispose() {
     unawaited(_chatProvider?.leaveGroup(groupId: widget.groupId));
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    final uid = _typingUserId;
+    if (uid != null) {
+      unawaited(_realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      unawaited(_realtime.setPresence(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, online: false,
+      ).catchError((_) {}));
+    }
     _scrollController.removeListener(_onScroll);
     _controller.dispose();
     _focusNode.dispose();
@@ -330,8 +353,33 @@ class _GroupChatPageState extends State<GroupChatPage> {
                         message: chat.replyTarget!,
                         onClear: chat.clearReplyTarget,
                       ),
+                    if (_typingUserId != null)
+                      StreamBuilder<Set<String>>(
+                        stream: _realtime.watchTyping(
+                          scopeType: 'groups',
+                          scopeId: widget.groupId,
+                          currentUserId: _typingUserId!,
+                        ),
+                        builder: (context, snapshot) {
+                          final count = snapshot.data?.length ?? 0;
+                          if (count == 0) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md, vertical: 4,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                count == 1 ? 'Someone is typing…' : '$count people are typing…',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     WhatsAppChatComposer(
                       controller: _controller,
+                      onTypingChanged: _onTypingChanged,
                       focusNode: _focusNode,
                       groupId: widget.groupId,
                       stickerStore: widget.stickerStore,
@@ -581,6 +629,32 @@ class _GroupChatPageState extends State<GroupChatPage> {
     if ((target - current).abs() < 1) return;
     // Instant jump — avoids overlapping easeOut animations fighting layout growth.
     _scrollController.jumpTo(target);
+  }
+
+  void _onTypingChanged(bool typing) {
+    final uid = _typingUserId;
+    if (uid == null) return;
+    _typingDebounce?.cancel();
+    _typingExpiry?.cancel();
+    if (!typing) {
+      unawaited(_realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: false,
+      ).catchError((_) {}));
+      return;
+    }
+    _typingDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_realtime.setTyping(
+        scopeType: 'groups', scopeId: widget.groupId,
+        userId: uid, typing: true,
+      ).catchError((_) {}));
+      _typingExpiry = Timer(const Duration(seconds: 5), () {
+        unawaited(_realtime.setTyping(
+          scopeType: 'groups', scopeId: widget.groupId,
+          userId: uid, typing: false,
+        ).catchError((_) {}));
+      });
+    });
   }
 
   Future<void> _sendText() async {
