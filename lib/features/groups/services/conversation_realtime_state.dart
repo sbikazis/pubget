@@ -29,17 +29,39 @@ final class ConversationRealtimeState {
     required String scopeId,
     required String currentUserId,
   }) {
-    return _collection(scopeType, scopeId, 'typing').snapshots().map((snapshot) {
+    late final StreamController<Set<String>> controller;
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? subscription;
+    Timer? ticker;
+    QuerySnapshot<Map<String, dynamic>>? latest;
+    void emit() {
       final now = DateTime.now();
-      return snapshot.docs
+      final snapshot = latest;
+      if (snapshot == null || controller.isClosed) return;
+      controller.add(snapshot.docs
           .where((doc) {
             if (doc.id == currentUserId) return false;
             final until = doc.data()['typingUntil'];
             return until is Timestamp && until.toDate().isAfter(now);
           })
           .map((doc) => doc.id)
-          .toSet();
-    });
+          .toSet());
+    }
+    controller = StreamController<Set<String>>(
+      onListen: () {
+        subscription = _collection(scopeType, scopeId, 'typing')
+            .snapshots()
+            .listen((snapshot) {
+              latest = snapshot;
+              emit();
+            }, onError: controller.addError);
+        ticker = Timer.periodic(const Duration(seconds: 1), (_) => emit());
+      },
+      onCancel: () {
+        ticker?.cancel();
+        unawaited(subscription?.cancel());
+      },
+    );
+    return controller.stream;
   }
 
   Future<void> setTyping({
@@ -117,13 +139,35 @@ final class ConversationRealtimeState {
     required String scopeType,
     required String scopeId,
   }) {
-    return _collection(scopeType, scopeId, 'presence').snapshots().map((snapshot) {
+    late final StreamController<Map<String, bool>> controller;
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? subscription;
+    Timer? ticker;
+    QuerySnapshot<Map<String, dynamic>>? latest;
+    void emit() {
+      final snapshot = latest;
+      if (snapshot == null || controller.isClosed) return;
       final now = DateTime.now();
-      return <String, bool>{
+      controller.add(<String, bool>{
         for (final doc in snapshot.docs)
           doc.id: _isOnline(doc.data(), now),
-      };
-    });
+      });
+    }
+    controller = StreamController<Map<String, bool>>(
+      onListen: () {
+        subscription = _collection(scopeType, scopeId, 'presence')
+            .snapshots()
+            .listen((snapshot) {
+              latest = snapshot;
+              emit();
+            }, onError: controller.addError);
+        ticker = Timer.periodic(const Duration(seconds: 15), (_) => emit());
+      },
+      onCancel: () {
+        ticker?.cancel();
+        unawaited(subscription?.cancel());
+      },
+    );
+    return controller.stream;
   }
 
   static bool _isOnline(Map<String, dynamic> data, DateTime now) {
