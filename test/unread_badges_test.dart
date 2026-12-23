@@ -66,10 +66,7 @@ void main() {
           avatarUrl: '',
           lastReadAt: DateTime(2026, 2, 1),
         ),
-        'bob': const PrivateChatParticipant(
-          displayName: 'Bob',
-          avatarUrl: '',
-        ),
+        'bob': const PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
       },
       lastMessageAt: DateTime(2026, 2, 2),
       lastMessageText: 'hey',
@@ -82,15 +79,29 @@ void main() {
 
   test('shared UnreadEngine keeps drawer and tab counts identical', () {
     final unread = UnreadEngine()
-      ..sync(notifications: 4, groups: 2, myGroups: 1, joinedGroups: 1, privateChats: 3);
+      ..sync(
+        notifications: 4,
+        groups: 2,
+        myGroups: 1,
+        joinedGroups: 1,
+        privateChats: 3,
+      );
     expect(unread.notifications, 4);
     expect(unread.groups, 2);
+    expect(unread.myGroups, 1);
+    expect(unread.joinedGroups, 1);
     expect(unread.privateChats, 3);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 4);
     expect(AppShellDrawer.unreadCountFor('groups', unread), 1);
     expect(AppShellDrawer.unreadCountFor('joined', unread), 1);
     expect(AppShellDrawer.unreadCountFor('private', unread), 3);
-    unread.sync(notifications: 0, groups: 0, privateChats: 0);
+    unread.sync(
+      notifications: 0,
+      groups: 0,
+      myGroups: 0,
+      joinedGroups: 0,
+      privateChats: 0,
+    );
     expect(unread.notifications, 0);
     expect(AppShellDrawer.unreadCountFor('notifications', unread), 0);
   });
@@ -142,6 +153,8 @@ void main() {
     await provider.openJoined('alice');
     await Future<void>.delayed(Duration.zero);
     expect(provider.unreadCount, 1);
+    expect(provider.memberUnreadCount('alice'), 1);
+    expect(provider.foundedUnreadCount('alice'), 0);
 
     repository.groups = repository.groups
         .map(
@@ -169,11 +182,21 @@ void main() {
     await provider.openJoined('alice');
     await Future<void>.delayed(Duration.zero);
     expect(provider.unreadCount, 0);
+    expect(provider.memberUnreadCount('alice'), 0);
+    expect(provider.foundedUnreadCount('alice'), 0);
   });
 
-  testWidgets('shell tabs and drawer read the same UnreadEngine', (tester) async {
+  testWidgets('shell tabs and drawer read the same UnreadEngine', (
+    tester,
+  ) async {
     final unread = UnreadEngine()
-      ..sync(notifications: 5, groups: 3, myGroups: 1, joinedGroups: 2, privateChats: 3);
+      ..sync(
+        notifications: 5,
+        groups: 3,
+        myGroups: 1,
+        joinedGroups: 2,
+        privateChats: 3,
+      );
     await tester.pumpWidget(
       ChangeNotifierProvider<UnreadEngine>.value(
         value: unread,
@@ -181,10 +204,7 @@ void main() {
           openDrawer: () {},
           currentTab: AppShellTab.discover,
           child: const MaterialApp(
-            home: Scaffold(
-              drawer: AppShellDrawer(),
-              body: SizedBox.shrink(),
-            ),
+            home: Scaffold(drawer: AppShellDrawer(), body: SizedBox.shrink()),
           ),
         ),
       ),
@@ -194,9 +214,17 @@ void main() {
     scaffold.openDrawer();
     await tester.pumpAndSettle();
 
+    expect(unread.myGroups, 1);
+    expect(unread.joinedGroups, 2);
     expect(AppShellDrawer.unreadCountFor('groups', unread), unread.myGroups);
-    expect(AppShellDrawer.unreadCountFor('joined', unread), unread.joinedGroups);
-    expect(AppShellDrawer.unreadCountFor('private', unread), unread.privateChats);
+    expect(
+      AppShellDrawer.unreadCountFor('joined', unread),
+      unread.joinedGroups,
+    );
+    expect(
+      AppShellDrawer.unreadCountFor('private', unread),
+      unread.privateChats,
+    );
     expect(
       AppShellDrawer.unreadCountFor('notifications', unread),
       unread.notifications,
@@ -211,7 +239,8 @@ final class _UnreadGroupRepository implements GroupRepository {
   List<Group> groups;
 
   @override
-  Future<Result<Group>> createGroup(GroupDraft draft) async => Success(groups.first);
+  Future<Result<Group>> createGroup(GroupDraft draft) async =>
+      Success(groups.first);
 
   @override
   Future<Result<void>> disbandGroup(String groupId) async =>
@@ -238,8 +267,10 @@ final class _UnreadGroupRepository implements GroupRepository {
       const Success<void>(null);
 
   @override
-  Future<Result<void>> requestToJoin({required String groupId, GroupJoinPayload? join}) async =>
-      const Success<void>(null);
+  Future<Result<void>> requestToJoin({
+    required String groupId,
+    GroupJoinPayload? join,
+  }) async => const Success<void>(null);
 
   @override
   Future<Result<List<Group>>> searchGroups(String query) async =>
@@ -272,11 +303,11 @@ final class _UnreadGroupRepository implements GroupRepository {
   }) async => const Success(false);
 
   @override
-  Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) async =>
-      const Success(<RoleplayCharacter>[]);
+  Future<Result<List<RoleplayCharacter>>> reservedCharacters(
+    String groupId,
+  ) async => const Success(<RoleplayCharacter>[]);
 
   @override
   Future<Result<void>> promoteGroup(String groupId) async =>
       const Success<void>(null);
 }
-
