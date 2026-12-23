@@ -104,10 +104,11 @@ function can(member, role, permission, group) {
 }
 
 async function actorContext(transaction, db, groupId, uid, HttpsError) {
-  const [group, member, ban] = await Promise.all([
+  const [group, member, ban, account] = await Promise.all([
     transaction.get(groupRef(db, groupId)),
     transaction.get(memberRef(db, groupId, uid)),
     transaction.get(groupRef(db, groupId).collection("bans").doc(uid)),
+    transaction.get(db.collection("users").doc(uid)),
   ]);
   if (!group.exists) throw new HttpsError("not-found", "Group not found.");
   const groupData = group.data() || {};
@@ -118,6 +119,17 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
   // document having been removed: legacy/partial moderation writes must fail closed.
   if (ban.exists) {
     throw new HttpsError("permission-denied", "You are banned from this group.");
+  }
+  const accountData = account.exists ? account.data() || {} : {};
+  if (accountData.moderationState === "restricted") {
+    const expiry = accountData.restrictedUntil;
+    const expiryMs = expiry && typeof expiry.toMillis === "function"
+      ? expiry.toMillis()
+      : expiry instanceof Date ? expiry.getTime()
+        : typeof expiry === "number" ? expiry : NaN;
+    if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+      throw new HttpsError("permission-denied", "This account is currently restricted.");
+    }
   }
   if (!member.exists) {
     throw new HttpsError("permission-denied", "You are not a group member.");
