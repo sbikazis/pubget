@@ -1,5 +1,21 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { type Env } from "./index.ts";
+import worker, { isSafeMediaKey, validFileSignature, type Env } from "./index.ts";
+
+describe("document attachment validation", () => {
+  it("accepts only PDF and plain-text signatures within the scoped key grammar", () => {
+    const pdf = new TextEncoder().encode("%PDF-1.7");
+    const text = new TextEncoder().encode("Hello Pubget");
+    const binaryText = new Uint8Array([0x41, 0x00, 0x42]);
+
+    expect(validFileSignature("documents", "application/pdf", pdf)).toBe(true);
+    expect(validFileSignature("documents", "application/pdf", text)).toBe(false);
+    expect(validFileSignature("documents", "text/plain", text)).toBe(true);
+    expect(validFileSignature("documents", "text/plain", binaryText)).toBe(false);
+    expect(isSafeMediaKey("groups/group-1/alice/notes.pdf")).toBe(true);
+    expect(isSafeMediaKey("privateChats/chat-1/alice/notes.txt")).toBe(true);
+    expect(isSafeMediaKey("groups/group-1/alice/payload.exe")).toBe(false);
+  });
+});
 
 const ORIGIN = "https://pubget-media.pubget.workers.dev";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
