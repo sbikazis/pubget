@@ -391,6 +391,35 @@ void main() {
     );
   });
 
+  test('older-page merge uses the oldest cursor and deduplicates overlap', () async {
+    final repository = _FakeChatRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final t1 = DateTime(2026, 1, 1, 10);
+    final t2 = DateTime(2026, 1, 1, 11);
+    final t3 = DateTime(2026, 1, 1, 12);
+    repository.stream.add(Success(<ChatMessage>[
+      _serverMessageAt('newest', t3),
+      _serverMessageAt('middle', t2),
+    ]));
+    await pumpEventQueue();
+    repository.olderMessages.addAll(<ChatMessage>[
+      _serverMessageAt('older', t1),
+      _serverMessageAt('middle', t2),
+    ]);
+
+    await provider.loadMore();
+
+    expect(repository.lastOlderCursor?.id, 'middle');
+    expect(
+      provider.messages.map((message) => message.id),
+      orderedEquals(<String>['older', 'middle', 'newest']),
+    );
+    expect(provider.messages.where((message) => message.id == 'middle'), hasLength(1));
+  });
+
   test('reply target is attached to the next text send', () async {
     final repository = _FakeChatRepository();
     final provider = ChatProvider(repository: repository);
@@ -676,12 +705,18 @@ final class _FakeChatRepository implements ChatRepository {
     required String mediaId,
   }) async => const Success<ChatMediaUpload?>(null);
 
+  final olderMessages = <ChatMessage>[];
+  ChatMessage? lastOlderCursor;
+
   @override
   Future<Result<List<ChatMessage>>> getOlderMessages({
     required String groupId,
     required ChatMessage before,
     int limit = 40,
-  }) async => const Success(<ChatMessage>[]);
+  }) async {
+    lastOlderCursor = before;
+    return Success<List<ChatMessage>>(olderMessages);
+  }
 
   @override
   Future<Result<ChatMessage>> sendMessage({
