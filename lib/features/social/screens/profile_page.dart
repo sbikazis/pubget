@@ -451,6 +451,28 @@ class _ProfileHero extends StatelessWidget {
                         ),
                 ),
               ),
+              // Bottom scrim keeps the avatar and name legible over any cover
+              // image, with a hairline of gold along the hero's lower edge.
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const <double>[0.45, 1],
+                      colors: <Color>[
+                        Colors.transparent,
+                        AppColors.royalNight.withValues(alpha: 0.72),
+                      ],
+                    ),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.gold.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
                 left: AppSpacing.lg,
                 right: AppSpacing.lg,
