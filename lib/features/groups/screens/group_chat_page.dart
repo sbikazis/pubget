@@ -57,7 +57,8 @@ class GroupChatPage extends StatefulWidget {
   State<GroupChatPage> createState() => _GroupChatPageState();
 }
 
-class _GroupChatPageState extends State<GroupChatPage> {
+class _GroupChatPageState extends State<GroupChatPage>
+    with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
@@ -65,6 +66,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
   final _realtime = ConversationRealtimeState();
   Timer? _typingDebounce;
   Timer? _typingExpiry;
+  Timer? _presenceHeartbeat;
   String? _typingUserId;
   final Map<String, GlobalKey> _messageKeys = <String, GlobalKey>{};
 
@@ -88,6 +90,43 @@ class _GroupChatPageState extends State<GroupChatPage> {
   double? _olderMaxExtent;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPresenceHeartbeat();
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _presenceHeartbeat?.cancel();
+      _presenceHeartbeat = null;
+      _writePresence(false);
+    }
+  }
+
+  void _writePresence(bool online) {
+    final uid = _typingUserId;
+    if (uid == null) return;
+    unawaited(_realtime.setPresence(
+      scopeType: 'groups', scopeId: widget.groupId,
+      userId: uid, online: online,
+    ).catchError((_) {}));
+  }
+
+  void _startPresenceHeartbeat() {
+    _writePresence(true);
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _writePresence(true),
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _chatProvider ??= context.read<ChatProvider>();
@@ -103,10 +142,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
         unawaited(groupProvider.load(groupId: widget.groupId, userId: user.id));
       }
       _typingUserId = user.id;
-      unawaited(_realtime.setPresence(
-        scopeType: 'groups', scopeId: widget.groupId,
-        userId: user.id, online: true,
-      ).catchError((_) {}));
+      _startPresenceHeartbeat();
       unawaited(
         context.read<ChatProvider>().open(
           groupId: widget.groupId,
@@ -119,6 +155,8 @@ class _GroupChatPageState extends State<GroupChatPage> {
   @override
   void dispose() {
     unawaited(_chatProvider?.leaveGroup(groupId: widget.groupId));
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceHeartbeat?.cancel();
     _typingDebounce?.cancel();
     _typingExpiry?.cancel();
     final uid = _typingUserId;
@@ -127,10 +165,7 @@ class _GroupChatPageState extends State<GroupChatPage> {
         scopeType: 'groups', scopeId: widget.groupId,
         userId: uid, typing: false,
       ).catchError((_) {}));
-      unawaited(_realtime.setPresence(
-        scopeType: 'groups', scopeId: widget.groupId,
-        userId: uid, online: false,
-      ).catchError((_) {}));
+      _writePresence(false);
     }
     _scrollController.removeListener(_onScroll);
     _controller.dispose();
