@@ -297,7 +297,6 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     if (contentType == 'image/webp') return 'webp';
     if (contentType == 'image/gif') return 'gif';
     if (contentType == 'application/pdf') return 'pdf';
-    if (contentType == 'text/plain') return 'txt';
     return 'jpg';
   }
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
