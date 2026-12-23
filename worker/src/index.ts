@@ -49,7 +49,7 @@ const LIMITS = {
   documents: {
     // Keep chat documents deliberately narrow: PDF and plain text only.
     max: 25 * 1024 * 1024,
-    types: { pdf: "application/pdf", txt: "text/plain" },
+    types: { pdf: "application/pdf" },
   },
 } as const;
 
@@ -140,9 +140,6 @@ export function validFileSignature(
     if (contentType === "application/pdf") {
       return bytes.length >= 5 && asciiAt(bytes, 0, 5) === "%PDF-";
     }
-    if (contentType === "text/plain") {
-      return bytes.length > 0 && !bytes.includes(0);
-    }
     return false;
   }
 
@@ -217,7 +214,7 @@ export function isSafeMediaKey(key: string): boolean {
   const imageExtension = /^(jpg|jpeg|png|webp|gif)$/;
   const videoExtension = /^(mp4|webm|mov)$/;
   const audioExtension = /^(mp3|aac|ogg|m4a)$/;
-  const documentExtension = /^(pdf|txt)$/;
+  const documentExtension = /^(pdf)$/;
   const safeFileName = (name: string, allowed: RegExp): boolean => {
     const match = /^([A-Za-z0-9_-]{1,80})\.([a-z0-9]{2,5})$/.exec(name);
     return match != null && allowed.test(match[2]);
@@ -238,7 +235,7 @@ export function isSafeMediaKey(key: string): boolean {
   return ["groups", "privateChats"].includes(scope) &&
     /^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) &&
     /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
-    safeFileName(name, /^(jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/);
+    safeFileName(name, /^(jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf)$/);
 }
 
 /**
