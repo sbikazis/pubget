@@ -332,6 +332,7 @@ final class ChatMessage {
       type == ChatMessageType.image ||
       type == ChatMessageType.video ||
       type == ChatMessageType.gif ||
+      type == ChatMessageType.file ||
       (type == ChatMessageType.sticker && !isCatalogSticker);
 
   /// True when the media pipeline recorded a usable pixel size.
