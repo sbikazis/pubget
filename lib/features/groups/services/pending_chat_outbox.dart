@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -13,13 +14,37 @@ final class PendingChatOutbox {
   PendingChatOutbox({SharedPreferences? prefs}) : _prefsOverride = prefs;
 
   final SharedPreferences? _prefsOverride;
+  final Map<String, Future<void>> _scopeTails = <String, Future<void>>{};
 
   String _key(String scope) => 'pubget.chat.outbox.$scope';
+
+  /// SharedPreferences is a read-modify-write store. Serialize operations per
+  /// chat scope so concurrent sends/removals cannot overwrite each other's
+  /// entries or resurrect an already-confirmed message.
+  Future<T> _serialized<T>(
+    String scope,
+    Future<T> Function() operation,
+  ) {
+    final previous = _scopeTails[scope] ?? Future<void>.value();
+    final completer = Completer<T>();
+    final next = previous.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    _scopeTails[scope] = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return completer.future;
+  }
 
   Future<SharedPreferences> _prefs() async =>
       _prefsOverride ?? SharedPreferences.getInstance();
 
-  Future<List<ChatMessage>> load(String scope) async {
+  Future<List<ChatMessage>> load(String scope) => _serialized(scope, () async {
     final raw = (await _prefs()).getString(_key(scope));
     if (raw == null || raw.isEmpty) return const <ChatMessage>[];
     try {
@@ -42,44 +67,45 @@ final class PendingChatOutbox {
       debugPrint('PendingChatOutbox: dropped an unreadable entry for "$scope".');
       return const <ChatMessage>[];
     }
-  }
+  });
 
-  Future<void> upsert(String scope, ChatMessage message) async {
-    if (message.id.isEmpty) return;
-    if (!_isPersistable(message)) return;
-    final prefs = await _prefs();
-    final maps = _decodeMaps(prefs.getString(_key(scope)));
-    if (maps == null) {
-      // The stored list was unreadable. Starting a fresh list is the only
-      // option, but say so instead of silently discarding what was there.
-      debugPrint(
-        'PendingChatOutbox: resetting corrupt outbox for "$scope" on write.',
-      );
-    }
-    final entries = maps ?? <Map<String, dynamic>>[];
-    entries.removeWhere((item) => item['id'] == message.id);
-    entries.add(_toMap(message));
-    await prefs.setString(_key(scope), jsonEncode(entries));
-  }
+  Future<void> upsert(String scope, ChatMessage message) =>
+      _serialized(scope, () async {
+        if (message.id.isEmpty || !_isPersistable(message)) return;
+        final prefs = await _prefs();
+        final maps = _decodeMaps(prefs.getString(_key(scope)));
+        if (maps == null) {
+          // The stored list was unreadable. Starting a fresh list is the only
+          // option, but say so instead of silently discarding what was there.
+          debugPrint(
+            'PendingChatOutbox: resetting corrupt outbox for "$scope" on write.',
+          );
+        }
+        final entries = maps ?? <Map<String, dynamic>>[];
+        entries.removeWhere((item) => item['id'] == message.id);
+        entries.add(_toMap(message));
+        await prefs.setString(_key(scope), jsonEncode(entries));
+      });
 
-  Future<void> remove(String scope, String messageId) async {
-    final prefs = await _prefs();
-    final maps = _decodeMaps(prefs.getString(_key(scope)));
-    // Never overwrite a corrupt payload with an empty list: the caller is only
-    // removing one message, so leave the raw value untouched for recovery.
-    if (maps == null) {
-      debugPrint(
-        'PendingChatOutbox: skipped remove on corrupt outbox for "$scope".',
-      );
-      return;
-    }
-    maps.removeWhere((item) => item['id'] == messageId);
-    if (maps.isEmpty) {
-      await prefs.remove(_key(scope));
-      return;
-    }
-    await prefs.setString(_key(scope), jsonEncode(maps));
-  }
+  Future<void> remove(String scope, String messageId) =>
+      _serialized(scope, () async {
+        final prefs = await _prefs();
+        final maps = _decodeMaps(prefs.getString(_key(scope)));
+        // Never overwrite a corrupt payload with an empty list: the caller is
+        // only removing one message, so leave the raw value untouched.
+        if (maps == null) {
+          debugPrint(
+            'PendingChatOutbox: skipped remove on corrupt outbox for "$scope".',
+          );
+          return;
+        }
+        maps.removeWhere((item) => item['id'] == messageId);
+        if (maps.isEmpty) {
+          await prefs.remove(_key(scope));
+          return;
+        }
+        await prefs.setString(_key(scope), jsonEncode(maps));
+      });
 
   bool _isPersistable(ChatMessage message) {
     if (message.type == ChatMessageType.image ||
