@@ -20,6 +20,10 @@ ChatMessageType chatMediaTypeFor({
   if (contentType.startsWith('video/')) return ChatMessageType.video;
   if (contentType.startsWith('audio/')) return ChatMessageType.audio;
   final name = fileName.toLowerCase();
+  if (contentType == 'application/pdf' || contentType == 'text/plain' ||
+      name.endsWith('.pdf') || name.endsWith('.txt')) {
+    return ChatMessageType.file;
+  }
   if (contentType == 'image/gif' || name.endsWith('.gif')) {
     return ChatMessageType.gif;
   }
@@ -33,6 +37,7 @@ enum ChatMessageType {
   sticker,
   gif,
   audio,
+  file,
   system,
   event,
   game,
