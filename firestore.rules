@@ -15,11 +15,12 @@ service cloud.firestore {
     }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
     function accountActive() {
-      let account = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return !account.keys().hasAny(['moderationState']) ||
-        account.moderationState != 'restricted' ||
-        (account.get('restrictedUntil', null) is timestamp &&
-         account.restrictedUntil <= request.time);
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('moderationState', 'clear') != 'restricted' ||
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('restrictedUntil', null) is timestamp &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.restrictedUntil <= request.time);
     }
 
     function changedOnly(keys) {
