@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
@@ -10,6 +11,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../../core/loading/loading_state.dart';
+import '../../../core/media/media_reference.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
@@ -657,7 +659,12 @@ class _GroupChatPageState extends State<GroupChatPage> {
     GameLinks.open(context, gameId);
   }
 
-  void _openMedia(ChatMessage message) {
+  Future<void> _openMedia(ChatMessage message) async {
+    if (message.type == ChatMessageType.file) {
+      final url = await resolveMediaDownloadUrl(message.mediaUrl ?? '');
+      if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      return;
+    }
     final media = context
         .read<ChatProvider>()
         .messages
