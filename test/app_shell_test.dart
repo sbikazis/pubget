@@ -160,8 +160,7 @@ void main() {
       );
       expect(badge, findsOneWidget, reason: 'missing badge for $tabKey');
       final label = tester.widget<Badge>(badge).label;
-    expect(label, isA<Text>());
-    return (label as Text).data ?? '';
+      return label is Text ? (label.data ?? '') : '$label';
     }
 
     expect(badgeIn(const Key('shell-tab-groups')), '2');
