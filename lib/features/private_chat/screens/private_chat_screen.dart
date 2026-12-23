@@ -13,7 +13,6 @@ import '../../../core/errors/failure.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/media/media_reference.dart';
 import '../../../core/loading/loading_state.dart';
-import '../../../core/media/media_reference.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
