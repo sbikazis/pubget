@@ -17,6 +17,19 @@ function fakeDb(seed: Record<string, Record<string, unknown>>) {
         collection(child: string) {
           return makeCollection(`${docPath}/${child}`);
         },
+        async get() {
+          const value = store.get(docPath);
+          return { exists: value !== undefined, data: () => value };
+        },
+        async set(value: Record<string, unknown>, options?: { merge?: boolean }) {
+          const current = store.get(docPath) ?? {};
+          store.set(docPath, options?.merge ? { ...current, ...value } : value);
+        },
+        async update(value: Record<string, unknown>) {
+          const current = store.get(docPath);
+          if (!current) throw new Error("not-found");
+          store.set(docPath, { ...current, ...value });
+        },
       };
     },
     where(field: string, operator: string, value: unknown) {
