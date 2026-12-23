@@ -21,6 +21,7 @@ const MAX_BYTES: Record<string, number> = {
   gif: 10 * 1024 * 1024,
   video: 100 * 1024 * 1024,
   audio: 10 * 1024 * 1024,
+  file: 25 * 1024 * 1024,
 };
 
 const ALLOWED_TYPES: Record<string, Set<string>> = {
@@ -28,6 +29,7 @@ const ALLOWED_TYPES: Record<string, Set<string>> = {
   gif: new Set(["image/gif"]),
   video: new Set(["video/mp4", "video/webm", "video/quicktime"]),
   audio: new Set(["audio/mpeg", "audio/aac", "audio/ogg", "audio/mp4"]),
+  file: new Set(["application/pdf", "text/plain"]),
 };
 
 const MEDIA_KIND: Record<string, string> = {
@@ -35,6 +37,7 @@ const MEDIA_KIND: Record<string, string> = {
   gif: "image",
   video: "reels",
   audio: "audio",
+  file: "documents",
 };
 
 function fail(HttpsError: ChatMediaDependencies["HttpsError"], code: string, message: string): never {
@@ -74,13 +77,16 @@ export function createChatMediaRegistrar({
     const mediaId = data.mediaId;
     const key = data.key;
     const mediaType = data.mediaType;
+    const fileName = data.fileName;
     const storedMediaType = mediaType === "gif" ? "image" : mediaType;
 
     if ((scopeType !== "groups" && scopeType !== "privateChats") ||
         typeof scopeId !== "string" || !/^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) ||
         typeof mediaId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(mediaId) ||
         typeof key !== "string" || typeof mediaType !== "string" ||
-        !Object.hasOwn(ALLOWED_TYPES, mediaType)) {
+        !Object.hasOwn(ALLOWED_TYPES, mediaType) ||
+        (mediaType === "file" && (typeof fileName !== "string" ||
+          !/^[A-Za-z0-9][A-Za-z0-9 _().-]{0,119}\.(?:pdf|txt)$/i.test(fileName)))) {
       return fail(HttpsError, "invalid-argument", "Chat media details are invalid.");
     }
 
@@ -92,7 +98,7 @@ export function createChatMediaRegistrar({
     const filename = parts[3] ?? "";
     if (parts.length !== 4 || parts[0] !== scopeType ||
         parts[1] !== scopeId || parts[2] !== uid ||
-        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a)$/.test(filename)) {
+        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/.test(filename)) {
       return fail(HttpsError, "permission-denied", "This media does not belong to this conversation.");
     }
 
@@ -194,10 +200,11 @@ export function createChatMediaRegistrar({
         originalPath: key,
         thumbnailPath: storedMediaType === "image" ? key : null,
         mediumPath: storedMediaType === "image" ? key : null,
+        fileName: mediaType === "file" ? fileName.trim() : null,
         status: "ready",
         // Original bytes are immediately readable; image/video derivatives
         // are a separate retryable stage and must not gate the original.
-        derivativeStatus: storedMediaType === "audio" ? "ready" : "pending",
+        derivativeStatus: storedMediaType === "audio" || mediaType === "file" ? "ready" : "pending",
         mediaBackend: "r2",
         contentType,
         sizeBytes: object.size,
