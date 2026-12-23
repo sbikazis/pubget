@@ -533,3 +533,17 @@ test("legacy edits and reels resumable updates are denied", async () => {
   await assertFails(upload(alice, reelPath, "application/pdf", 32));
   await assertFails(upload(alice, reelPath, "video/mp4", 100 * 1024 * 1024 + 1));
 });
+
+
+test("a banned account cannot read legacy group chat media with a stale membership record", async (t) => {
+  if (!crossServiceWorks) return t.skip(CROSS_SERVICE_UNSUPPORTED);
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("groups/group-owner/bans/member").set({
+      reason: "moderation",
+    });
+  });
+  await assertFails(
+    env.authenticatedContext("member")
+      .storage().ref("groups/group-owner/chat/member/message").getDownloadURL(),
+  );
+});
