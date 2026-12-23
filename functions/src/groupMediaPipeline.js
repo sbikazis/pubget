@@ -278,6 +278,12 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
       if (!messages.empty) await batch.commit();
     } catch (error) {
       if (preserveReadyStatus) {
+        // Remove partial outputs before recording a failed derivative attempt.
+        // If R2 is still unavailable this throws, allowing the trigger retry to
+        // finish cleanup rather than leaving an unreferenced rendition behind.
+        await Promise.all([thumbPath, ...(isImage ? [mediumPath] : [])].map(async (key) => {
+          await bucket.file(key).delete({ ignoreNotFound: true });
+        }));
         // Never resurrect a deleted attachment or overwrite its deletion state.
         await db.runTransaction(async (transaction) => {
           const current = await transaction.get(mediaRef);
