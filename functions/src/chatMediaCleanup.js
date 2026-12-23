@@ -18,7 +18,7 @@ function queueChatMediaCleanup({
   if (scopeType !== "groups" && scopeType !== "privateChats") {
     throw new Error("CHAT_MEDIA_CLEANUP_INVALID_SCOPE");
   }
-  const prefix = \`\${scopeType}/\${scopeId}/\`;
+  const prefix = `${scopeType}/${scopeId}/`;
   const candidates = [
     media.originalPath,
     media.mediumPath,
@@ -33,10 +33,10 @@ function queueChatMediaCleanup({
     const file = parts[3] || "";
     if (parts.length === 4 &&
         /^[A-Za-z0-9_-]{1,128}$/.test(parts[2]) &&
-        /^[A-Za-z0-9_-]{1,80}\\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a)$/.test(file)) {
-      const stem = file.replace(/\\.[^.]+$/, "");
-      const base = \`\${parts[0]}/\${parts[1]}/\${parts[2]}/\${stem}\`;
-      candidates.push(\`\${base}_thumb.jpg\`, \`\${base}_medium.jpg\`);
+        /^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a)$/.test(file)) {
+      const stem = file.replace(/\.[^.]+$/, "");
+      const base = `${parts[0]}/${parts[1]}/${parts[2]}/${stem}`;
+      candidates.push(`${base}_thumb.jpg`, `${base}_medium.jpg`);
     }
   }
   const keys = [...new Set(candidates.filter((key) =>
