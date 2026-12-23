@@ -732,12 +732,12 @@ class _GroupChatPageState extends State<GroupChatPage>
       return;
     }
     _typingDebounce = Timer(const Duration(milliseconds: 350), () {
-      unawaited(_realtime.setTyping(
+      unawaited(realtime.setTyping(
         scopeType: 'groups', scopeId: widget.groupId,
         userId: uid, typing: true,
       ).catchError((_) {}));
       _typingExpiry = Timer(const Duration(seconds: 5), () {
-        unawaited(_realtime.setTyping(
+        unawaited(realtime.setTyping(
           scopeType: 'groups', scopeId: widget.groupId,
           userId: uid, typing: false,
         ).catchError((_) {}));
