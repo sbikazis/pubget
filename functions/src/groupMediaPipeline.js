@@ -130,14 +130,24 @@ function createGroupMediaPipeline({ db, bucket, randomUUID, preserveReadyStatus 
     if (isAudio) {
       const size = Number(object.size) || 0;
       if (size > 10 * 1024 * 1024) {
-        await mediaRef.set(preserveReadyStatus ? {
-          processingError: "audio-too-large",
-          failedAt: new Date(),
-        } : {
-          status: "failed",
-          errorCode: "audio-too-large",
-          failedAt: new Date(),
-        }, { merge: true });
+        if (preserveReadyStatus) {
+          await db.runTransaction(async (transaction) => {
+            const current = await transaction.get(mediaRef);
+            if (!current.exists || current.data()?.status !== "ready" ||
+                current.data()?.originalPath !== sourcePath) return;
+            transaction.update(mediaRef, {
+              derivativeStatus: "failed",
+              processingError: "audio-too-large",
+              failedAt: new Date(),
+            });
+          });
+        } else {
+          await mediaRef.set({
+            status: "failed",
+            errorCode: "audio-too-large",
+            failedAt: new Date(),
+          }, { merge: true });
+        }
         return null;
       }
       if (preserveReadyStatus) {
