@@ -193,7 +193,7 @@ class _EventListScreenState extends State<EventListScreen> {
               ],
             ),
           ),
-      ),,
+        ),
       ),
     );
   }

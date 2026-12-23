@@ -213,7 +213,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   onMessage: _showMessage,
                 ),
         ),
-      ),,
+      ),
     );
   }
 }
