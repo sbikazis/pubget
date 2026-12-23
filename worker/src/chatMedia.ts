@@ -195,6 +195,9 @@ export function createChatMediaRegistrar({
         thumbnailPath: storedMediaType === "image" ? key : null,
         mediumPath: storedMediaType === "image" ? key : null,
         status: "ready",
+        // Original bytes are immediately readable; image/video derivatives
+        // are a separate retryable stage and must not gate the original.
+        derivativeStatus: storedMediaType === "audio" ? "ready" : "pending",
         mediaBackend: "r2",
         contentType,
         sizeBytes: object.size,
