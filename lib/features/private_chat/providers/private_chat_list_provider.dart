@@ -14,10 +14,10 @@ final class PrivateChatListProvider extends ChangeNotifier {
     required PrivateChatRepository repository,
     ConversationRealtimeState? realtimeState,
   }) : _repository = repository,
-       _realtimeState = realtimeState ?? ConversationRealtimeState();
+       _realtimeState = realtimeState;
 
   final PrivateChatRepository _repository;
-  final ConversationRealtimeState _realtimeState;
+  final ConversationRealtimeState? _realtimeState;
   StreamSubscription<Set<String>>? _muteSubscription;
   Set<String> _mutedChatIds = <String>{};
   String _searchQuery = '';
@@ -52,7 +52,9 @@ final class PrivateChatListProvider extends ChangeNotifier {
   Future<void> setMuted(String chatId, bool muted) async {
     final uid = _currentUserId;
     if (uid == null) return;
-    await _realtimeState.setMuted(
+    final realtime = _realtimeState;
+    if (realtime == null) return;
+    await realtime.setMuted(
       userId: uid,
       scopeType: 'privateChats',
       scopeId: chatId,
@@ -82,12 +84,17 @@ final class PrivateChatListProvider extends ChangeNotifier {
     notifyListeners();
     await _muteSubscription?.cancel();
     _mutedChatIds = <String>{};
-    _muteSubscription = _realtimeState
-        .watchMutedConversationIds(userId: currentUserId, scopeType: 'privateChats')
-        .listen((ids) {
-          _mutedChatIds = ids;
-          _safeNotify();
-        });
+    final realtime = _realtimeState;
+    if (realtime != null) {
+      _muteSubscription = realtime
+          .watchMutedConversationIds(
+            userId: currentUserId, scopeType: 'privateChats',
+          )
+          .listen((ids) {
+            _mutedChatIds = ids;
+            _safeNotify();
+          });
+    }
     _subscription = _repository.watchChats().listen(
       _receive,
       onError: (Object error) {
