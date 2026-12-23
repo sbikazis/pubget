@@ -10,31 +10,33 @@ function snapshot(value) {
 
 function createDb(seed = {}) {
   const values = new Map(Object.entries(seed));
+  function collectionReference(prefix) {
+    return {
+      doc: (id) => reference(prefix + "/" + id),
+      async get() {
+        const docs = [...values.entries()]
+          .filter(([path]) => path.startsWith(prefix + "/") &&
+            path.slice(prefix.length + 1).indexOf("/") === -1)
+          .map(([path, value]) => ({
+            id: path.slice(prefix.length + 1),
+            exists: true,
+            data: () => value,
+          }));
+        return { docs, empty: docs.length === 0 };
+      },
+    };
+  }
   function reference(path) {
     return {
       async get() { return snapshot(values.get(path)); },
       collection(name) {
-        return { doc: (id) => reference(path + "/" + name + "/" + id) };
+        return collectionReference(path + "/" + name);
       },
     };
   }
   return {
     collection(name) {
-      const prefix = name + "/";
-      return {
-        doc: (id) => reference(name + "/" + id),
-        async get() {
-          const docs = [...values.entries()]
-            .filter(([path]) => path.startsWith(prefix) &&
-              path.slice(prefix.length).indexOf("/") === -1)
-            .map(([path, value]) => ({
-              id: path.slice(prefix.length),
-              exists: true,
-              data: () => value,
-            }));
-          return { docs, empty: docs.length === 0 };
-        },
-      };
+      return collectionReference(name);
     },
     values,
   };
