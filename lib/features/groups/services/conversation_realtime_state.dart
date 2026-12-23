@@ -113,17 +113,24 @@ final class ConversationRealtimeState {
     });
   }
 
-  Stream<Map<String, DateTime?>> watchPresence({
+  Stream<Map<String, bool>> watchPresence({
     required String scopeType,
     required String scopeId,
   }) {
     return _collection(scopeType, scopeId, 'presence').snapshots().map((snapshot) {
       final now = DateTime.now();
-      return <String, DateTime?>{
+      return <String, bool>{
         for (final doc in snapshot.docs)
-          doc.id: _presenceTime(doc.data(), now),
+          doc.id: _isOnline(doc.data(), now),
       };
     });
+  }
+
+  static bool _isOnline(Map<String, dynamic> data, DateTime now) {
+    final active = data['lastActiveAt'];
+    if (data['online'] != true || active is! Timestamp) return false;
+    final age = now.difference(active.toDate());
+    return age >= Duration.zero && age <= const Duration(seconds: 90);
   }
 
   Future<void> setPresence({
