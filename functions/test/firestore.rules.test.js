@@ -1050,6 +1050,20 @@ test("join rejection is server-authoritative", async () => {
   await assertFails(batch.commit());
 });
 
+test("only current group members can read roleplay reservations", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("groups/g1/characters/hero").set({
+      reservedByUid: "bob",
+      name: "Hero",
+      avatarUrl: "",
+      reservedAt: new Date(),
+    });
+  });
+  await assertSucceeds(db("bob").doc("groups/g1/characters/hero").get());
+  await assertSucceeds(db("alice").doc("groups/g1/characters/hero").get());
+  await assertFails(db("charlie").doc("groups/g1/characters/hero").get());
+});
+
 test("member can leave as self and release only own reservation", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();

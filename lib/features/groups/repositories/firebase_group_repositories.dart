@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
@@ -232,17 +233,22 @@ final class FirebaseGroupRepository
   @override
   Future<Result<List<RoleplayCharacter>>> reservedCharacters(String groupId) =>
       _guard(() async {
-        final snapshot = await _firestore
-            .collection('groups')
-            .doc(groupId)
-            .collection('characters')
-            .get();
-        return snapshot.docs
+        final data = await _workerClient.post(
+          '/callables/reservedGroupCharacters',
+          <String, dynamic>{'groupId': groupId},
+        );
+        final keys = (data['reservedKeys'] as List<Object?>? ?? const <Object?>[])
+            .whereType<String>()
+            .where((key) => key.isNotEmpty)
+            .toSet();
+        return keys
             .map(
-              (doc) => RoleplayCharacter.fromMap(
-                doc.data(),
-                key: doc.id,
-              ).asReserved(),
+              (key) => RoleplayCharacter(
+                key: key,
+                name: '',
+                avatarUrl: '',
+                reserved: true,
+              ),
             )
             .toList(growable: false);
       });
@@ -669,10 +675,26 @@ final class FirebaseRoleplayRepository implements RoleplayRepository {
           (value) => value.name == snap['type'],
           orElse: () => GroupType.public,
         );
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        final member = uid == null
+            ? null
+            : await _firestore
+                .collection('groups')
+                .doc(groupId)
+                .collection('members')
+                .doc(uid)
+                .get();
+        final rawCharacter = member?.data()?['roleplayCharacter'];
+        final currentCharacter = rawCharacter is Map
+            ? RoleplayCharacter.fromMap(
+                Map<String, dynamic>.from(rawCharacter),
+              )
+            : null;
         return RoleplayGroupContext(
           type: type,
           animeId: snap['animeId'] as String?,
           reservedKeys: keys,
+          currentCharacter: currentCharacter,
         );
       });
 

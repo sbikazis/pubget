@@ -130,7 +130,7 @@ test("roleplay reservation rejects incomplete character payloads", async () => {
       auth: { uid: "alice" },
       data: {
         groupId: "g1",
-        characterKey: "hero",
+        characterKey: "",
         character: { name: "" },
       },
     }),
@@ -664,6 +664,10 @@ test("the reserved roster reveals keys only, never who holds them", async () => 
     db: {
       collection: () => ({
         doc: () => ({
+          get: async () => ({
+            exists: true,
+            data: () => ({ type: "openRoleplay" }),
+          }),
           collection: () => ({
             get: async () => ({
               docs: [{ id: "hero" }, { id: "rival" }],
