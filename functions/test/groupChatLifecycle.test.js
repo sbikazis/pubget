@@ -102,12 +102,15 @@ test("send retry with the same messageId is idempotent and cannot be claimed by 
     auth: { uid: "alice" },
     data: { groupId: "g1", messageId: "stable-id", type: "text", text: "first payload" },
   });
+  const originalCreatedAt = new Date("2026-12-01T10:00:00.000Z");
+  db.store.get("groups/g1/messages/stable-id").createdAt = originalCreatedAt;
   const retry = await chat.sendMessage({
     auth: { uid: "alice" },
     data: { groupId: "g1", messageId: "stable-id", type: "text", text: "different retry payload" },
   });
 
   assert.equal(first.messageId, retry.messageId);
+  assert.equal(retry.message.createdAt, originalCreatedAt.toISOString());
   assert.equal(db.store.get("groups/g1/messages/stable-id").text, "first payload");
   assert.equal(
     [...db.store.keys()].filter((key) => key === "groups/g1/messages/stable-id").length,
