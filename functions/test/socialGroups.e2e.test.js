@@ -45,7 +45,7 @@ async function seedUser(uid) {
   await db.doc(`users/${uid}`).set({ username: uid, customMaxMembersLimit: 0 });
 }
 
-async function createGroup(founder, type) {
+async function createGroup(founder, type, maxMembers = 100) {
   const domain = groups();
   const roleplay = type === "animeRoleplay" || type === "openRoleplay";
   const result = await domain.createGroup({
@@ -58,6 +58,7 @@ async function createGroup(founder, type) {
       joinPolicy: "open",
       isSearchable: true,
       rules: "",
+      maxMembers,
       character: roleplay ? { key: "mentor", name: "The Mentor" } : undefined,
     },
   });
@@ -146,6 +147,62 @@ test("unban is authorized and reversible", async () => {
   );
 });
 
+test("concurrent duplicate joins create one membership and increment the counter once", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "public");
+  const request = { ...auth("bob"), data: { groupId } };
+
+  const results = await Promise.allSettled([
+    domain.joinGroup(request),
+    domain.joinGroup(request),
+  ]);
+
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 2);
+  assert.equal((await db.doc(`groups/${groupId}`).get()).data().membersCount, 2);
+  assert.equal((await db.doc(`groups/${groupId}/members/bob`).get()).exists, true);
+  const members = await db.collection(`groups/${groupId}/members`).get();
+  assert.equal(members.size, 2);
+});
+
+test("concurrent joins cannot exceed the last available group seat", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "public", 2);
+
+  const results = await Promise.allSettled([
+    domain.joinGroup({ ...auth("bob"), data: { groupId } }),
+    domain.joinGroup({ ...auth("carol"), data: { groupId } }),
+  ]);
+
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  const rejected = results.find((result) => result.status === "rejected");
+  assert.equal(rejected.reason.code, "resource-exhausted");
+  const group = (await db.doc(`groups/${groupId}`).get()).data();
+  const members = await db.collection(`groups/${groupId}/members`).get();
+  assert.equal(group.membersCount, 2);
+  assert.equal(members.size, 2);
+  assert.equal(
+    Number((await db.doc(`groups/${groupId}/members/bob`).get()).exists) +
+    Number((await db.doc(`groups/${groupId}/members/carol`).get()).exists),
+    1,
+  );
+});
+
+test("concurrent duplicate leaves remove membership and decrement the counter once", async () => {
+  const domain = groups();
+  const groupId = await createGroup("alice", "public");
+  await domain.joinGroup({ ...auth("bob"), data: { groupId } });
+
+  const results = await Promise.allSettled([
+    domain.leaveGroup({ ...auth("bob"), data: { groupId } }),
+    domain.leaveGroup({ ...auth("bob"), data: { groupId } }),
+  ]);
+
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal((await db.doc(`groups/${groupId}`).get()).data().membersCount, 1);
+  assert.equal((await db.doc(`groups/${groupId}/members/bob`).get()).exists, false);
+  assert.equal((await db.collection(`groups/${groupId}/members`).get()).size, 1);
+});
+
 test("roleplay reservation is restricted to roleplay groups and enforces exclusivity", async () => {
   const domain = groups();
   const publicGroup = await createGroup("alice", "public");
@@ -209,4 +266,14 @@ test("roleplay reservation is restricted to roleplay groups and enforces exclusi
   });
   const carol = (await db.doc(`groups/${rpGroup}/members/carol`).get()).data();
   assert.equal(carol.roleplayCharacter.key, "hero");
+
+  // A stale member pointer must not release a character that now belongs to
+  // another member. This is defensive against inconsistent legacy snapshots.
+  await db.doc(`groups/${rpGroup}/members/bob`).update({
+    roleplayCharacter: { key: "hero", name: "The Hero" },
+  });
+  await domain.leaveGroup({ ...auth("bob"), data: { groupId: rpGroup } });
+  const retainedReservation = await db.doc(`groups/${rpGroup}/characters/hero`).get();
+  assert.equal(retainedReservation.exists, true);
+  assert.equal(retainedReservation.data().reservedByUid, "carol");
 });

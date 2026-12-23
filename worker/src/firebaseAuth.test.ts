@@ -121,6 +121,14 @@ describe("Google service-account OAuth", () => {
     );
     expect(fcmToken).toBe("test-access-token");
     expect(calls).toBe(2);
+    const storageToken = await getGoogleAccessToken(
+      "worker-test@example.iam.gserviceaccount.com",
+      pem,
+      ["https://www.googleapis.com/auth/devstorage.read_write"],
+      fetcher as typeof fetch,
+    );
+    expect(storageToken).toBe("test-access-token");
+    expect(calls).toBe(3);
   });
 
   it("rejects broader unapproved OAuth scopes", async () => {

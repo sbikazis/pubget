@@ -8,8 +8,9 @@ IAM change, KV namespace, or source-object deletion is performed by this PR.
 - Source inventory uses the Google Cloud Storage JSON API against the existing
   private Firebase bucket `pubget-aaf27.firebasestorage.app`.
 - The existing Worker service-account key is used only inside Worker runtime.
-  OAuth scopes are separated: Firestore datastore access for the manifest and
-  `devstorage.read_only` for listing/downloading source objects.
+  OAuth scopes are separated: Firestore datastore access for the manifest,
+  `devstorage.read_only` for migration reads, and `devstorage.read_write`
+  for the narrowly scoped group-disband cleanup path.
 - The durable manifest and control cursor live in Firestore collections
   `storageMigrationManifest` and document `storageMigration/control`.
   No KV namespace is needed.
@@ -39,15 +40,17 @@ IAM change, KV namespace, or source-object deletion is performed by this PR.
    `pubget-identity-worker@pubget-aaf27.iam.gserviceaccount.com`. The existing
    private key remains a Cloudflare secret and must never be pasted into chat,
    GitHub, Flutter, or this document.
-2. Grant that service account bucket-level read-only access to
-   `pubget-aaf27.firebasestorage.app`: `storage.objects.list` and
+2. The migration read path requires bucket-level `storage.objects.list` and
    `storage.objects.get` (the predefined `roles/storage.objectViewer` role
-   is an acceptable narrow bucket-scoped role). Do not grant object create,
-   update, or delete permissions on Firebase Storage.
-3. Configure the non-secret Worker variable
-   `FIREBASE_STORAGE_BUCKET=pubget-aaf27.firebasestorage.app` only after
-   reviewing the PR and confirming the exact bucket. This is deliberately not
-   added to `wrangler.toml` in this PR.
+   is acceptable).
+3. Group disband additionally requires bucket-level `storage.objects.list`
+   and `storage.objects.delete`. Grant only those two permissions through a
+   custom bucket-scoped role to the Worker service account; do not grant
+   object create/update or project-wide Storage Admin. This is a required
+   operator IAM change before legacy-media deletion can pass in production.
+4. Configure the non-secret Worker variable
+   `FIREBASE_STORAGE_BUCKET=pubget-aaf27.firebasestorage.app`. The group
+   cleanup PR sets this exact existing bucket in `worker/wrangler.toml`.
 4. The operator must sign in with a verified Firebase account carrying the
    `admin: true` custom claim and reauthenticate within the previous five
    minutes. The API does not accept a static admin token or expose one.

@@ -211,6 +211,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       transaction.get(memberPath(db, groupId, uid)),
     ]);
     if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+    if ((group.data() || {}).deletionPending === true) {
+      throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+    }
     if (!member.exists) {
       throw new HttpsError("permission-denied", "You are not a group member.");
     }
@@ -319,6 +322,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("bans").doc(uid)),
       ]);
       const data = group.data() || {};
+      if (data.deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (ban.exists) throw new HttpsError("permission-denied", "You are banned from this group.");
       if (member.exists) return;
       if (data.joinPolicy === "approval") {
@@ -448,6 +454,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("requests").doc(uid)),
       ]);
       if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+      if ((group.data() || {}).deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (ban.exists) throw new HttpsError("permission-denied", "You are banned from this group.");
       if (member.exists) return;
       if (group.data().joinPolicy !== "approval") {
@@ -496,9 +505,16 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         context.data.roleplayCharacter.key;
       const characterRef = characterKey ?
         groupPath(db, groupId).collection("characters").doc(characterKey) : null;
-      if (characterRef) await transaction.get(characterRef);
+      const characterReservation = characterRef
+        ? await transaction.get(characterRef)
+        : null;
       transaction.delete(memberPath(db, groupId, uid));
-      if (characterRef) transaction.delete(characterRef);
+      // A stale member pointer must not delete a character reservation that
+      // has since been assigned to another member.
+      if (characterReservation && characterReservation.exists &&
+          characterReservation.data().reservedByUid === uid) {
+        transaction.delete(characterRef);
+      }
       transaction.update(groupPath(db, groupId), {
         membersCount: Math.max(1, (data.membersCount || 1) - 1),
       });
@@ -852,9 +868,14 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         target.data().roleplayCharacter.key;
       const characterRef = characterKey ?
         groupPath(db, groupId).collection("characters").doc(characterKey) : null;
-      if (characterRef) await transaction.get(characterRef);
+      const characterReservation = characterRef
+        ? await transaction.get(characterRef)
+        : null;
       transaction.delete(targetRef);
-      if (characterRef) transaction.delete(characterRef);
+      if (characterReservation && characterReservation.exists &&
+          characterReservation.data().reservedByUid === targetUid) {
+        transaction.delete(characterRef);
+      }
       transaction.update(groupPath(db, groupId), {
         membersCount: Math.max(1, (group.membersCount || 1) - 1),
       });
@@ -1044,6 +1065,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if (!group.exists || !member.exists) {
         throw new HttpsError("permission-denied", "You must be a member to reserve a character.");
       }
+      if ((group.data() || {}).deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (!ROLEPLAY_GROUP_TYPES.has((group.data() || {}).type)) {
         throw new HttpsError(
           "failed-precondition",
@@ -1086,10 +1110,15 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     await db.runTransaction(async (transaction) => {
       const characterRef = groupPath(db, groupId).collection("characters").doc(characterKey);
       const memberRef = memberPath(db, groupId, uid);
-      const [character, member] = await Promise.all([
+      const [group, character, member] = await Promise.all([
+        transaction.get(groupPath(db, groupId)),
         transaction.get(characterRef),
         transaction.get(memberRef),
       ]);
+      if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+      if ((group.data() || {}).deletionPending === true) {
+        throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+      }
       if (!member.exists || !character.exists || character.data().reservedByUid !== uid) return;
       transaction.delete(characterRef);
       transaction.update(memberRef, { roleplayCharacter: null });
