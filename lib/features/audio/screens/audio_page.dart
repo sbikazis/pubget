@@ -18,6 +18,8 @@ import '../../edits/widgets/reel_metadata.dart';
 import '../../kirari/data/kirari_repository.dart';
 import '../../kirari/l10n/kirari_copy.dart';
 import '../../social/models/public_profile.dart';
+import '../../social/repositories/profile_repository.dart';
+
 /// Canonical `/audio/:audioId` surface.
 ///
 /// Audio pages resolve approved Kirari audio documents and combine their
