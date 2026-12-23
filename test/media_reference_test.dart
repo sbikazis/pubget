@@ -8,6 +8,8 @@ void main() {
       expect(isR2MediaKey('reels/alice/abc123.mp4'), isTrue);
       expect(isR2MediaKey('audio/alice/abc123.m4a'), isTrue);
       expect(isR2MediaKey('groups/g1/alice/abc123.webp'), isTrue);
+      expect(isR2MediaKey('groups/g1/alice/abc123.pdf'), isTrue);
+      expect(isR2MediaKey('privateChats/chat-1/alice/abc123.txt'), isFalse);
       expect(
         isR2MediaKey('privateChats/chat:alice:bob/alice/abc123.ogg'),
         isTrue,

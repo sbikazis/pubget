@@ -125,6 +125,31 @@ test("send retry with the same messageId is idempotent and cannot be claimed by 
   );
 });
 
+test("a registered document attachment sends with its server-verified filename", async () => {
+  const db = fakeDb(seed());
+  db.store.set("groups/g1/media/document-1", {
+    uploaderId: "alice",
+    mediaType: "file",
+    originalPath: "groups/g1/alice/brief.pdf",
+    fileName: "brief.pdf",
+    status: "ready",
+  });
+  const result = await handlers(db).sendMessage({
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      messageId: "file-message",
+      type: "file",
+      mediaId: "document-1",
+    },
+  });
+  const message = db.store.get("groups/g1/messages/file-message");
+  assert.equal(message.text, "brief.pdf");
+  assert.equal(message.mediaUrl, "groups/g1/alice/brief.pdf");
+  assert.equal(message.type, "file");
+  assert.equal(result.messageId, "file-message");
+});
+
 test("editing the newest message atomically updates the group preview", async () => {
   const db = fakeDb(seed());
   await handlers(db).editMessage({

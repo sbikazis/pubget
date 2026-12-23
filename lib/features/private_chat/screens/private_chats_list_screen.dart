@@ -95,20 +95,49 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
             context.read<PrivateChatListProvider>().open(uid);
           },
         ),
-        child: ListView.separated(
-          controller: _scroll,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          itemCount: list.chats.length + (list.hasMore ? 1 : 0),
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-          itemBuilder: (context, index) {
-            if (index >= list.chats.length) {
-              return TextButton(
-                onPressed: list.loadMore,
-                child: const Text('Load older chats'),
-              );
-            }
-            return _ChatTile(chat: list.chats[index], currentUserId: uid);
-          },
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0,
+              ),
+              child: TextField(
+                onChanged: list.setSearchQuery,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search conversations',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                controller: _scroll,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                itemCount: list.visibleChats.length +
+                    (list.hasMore && list.searchQuery.isEmpty ? 1 : 0),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (context, index) {
+                  if (index >= list.visibleChats.length) {
+                    return TextButton(
+                      onPressed: list.loadMore,
+                      child: const Text('Load older chats'),
+                    );
+                  }
+                  final chat = list.visibleChats[index];
+                  return _ChatTile(
+                    chat: chat,
+                    currentUserId: uid,
+                    muted: list.isMuted(chat.id),
+                    onToggleMute: () => list.setMuted(
+                      chat.id, !list.isMuted(chat.id),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -116,10 +145,17 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
 }
 
 class _ChatTile extends StatelessWidget {
-  const _ChatTile({required this.chat, required this.currentUserId});
+  const _ChatTile({
+    required this.chat,
+    required this.currentUserId,
+    required this.muted,
+    required this.onToggleMute,
+  });
 
   final PrivateChatSummary chat;
   final String currentUserId;
+  final bool muted;
+  final VoidCallback onToggleMute;
 
   @override
   Widget build(BuildContext context) {
@@ -146,9 +182,29 @@ class _ChatTile extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: unread
-            ? const Icon(Icons.circle, size: 10, color: Color(0xFF6C3FC5))
-            : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (muted) const Icon(Icons.notifications_off_outlined, size: 18),
+            if (unread)
+              const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: Icon(Icons.circle, size: 10, color: Color(0xFF6C3FC5)),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'Conversation options',
+              onSelected: (value) {
+                if (value == 'mute') onToggleMute();
+              },
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'mute',
+                  child: Text(muted ? 'Unmute conversation' : 'Mute conversation'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

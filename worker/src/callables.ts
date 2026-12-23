@@ -709,7 +709,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     HttpsError: CallableError,
   });
   const discardChatMedia = createChatMediaDiscarder({
-    db, FieldValue, HttpsError: CallableError,
+    db, bucket: env.MEDIA_BUCKET, FieldValue, HttpsError: CallableError,
   });
   const events = createEventsDomain({
     db, FieldValue, HttpsError: CallableError, economy, achievements,

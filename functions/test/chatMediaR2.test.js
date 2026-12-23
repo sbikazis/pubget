@@ -16,11 +16,23 @@ function fakeDb() {
   const writes = [];
   function doc(full) {
     return {
+      path: full,
+      async get() {
+        const value = store.get(full);
+        return { exists: value !== undefined, data: () => value };
+      },
       async set(data, options) {
         const current = store.get(full) || {};
         store.set(full, options && options.merge ? { ...current, ...data } : data);
         writes.push({ path: full, data });
       },
+      async update(data) {
+        const current = store.get(full);
+        if (!current) throw new Error("not-found");
+        store.set(full, { ...current, ...data });
+        writes.push({ path: full, data });
+      },
+      async delete() { store.delete(full); },
     };
   }
   function collection(name) {
@@ -55,6 +67,25 @@ function fakeDb() {
     store,
     writes,
     collection,
+    async runTransaction(work) {
+      return work({
+        async get(ref) {
+          const value = store.get(ref.path);
+          return { exists: value !== undefined, data: () => value };
+        },
+        update(ref, data) {
+          const current = store.get(ref.path);
+          if (!current) throw new Error("not-found");
+          store.set(ref.path, { ...current, ...data });
+          writes.push({ path: ref.path, data });
+        },
+        set(ref, data, options) {
+          const current = store.get(ref.path) || {};
+          store.set(ref.path, options && options.merge ? { ...current, ...data } : data);
+          writes.push({ path: ref.path, data });
+        },
+      });
+    },
     batch() {
       const updates = [];
       return {
@@ -82,6 +113,10 @@ function fakeBucket() {
         async download({ destination }) {
           await fsp.writeFile(destination, "fake-image-bytes");
           return [destination];
+        },
+        async delete() {
+          const index = uploads.indexOf(key);
+          if (index >= 0) uploads.splice(index, 1);
         },
       };
     },
@@ -171,6 +206,117 @@ test("R2 image document gains derivatives without ever un-readying the media", a
   });
 });
 
+test("a deletion that wins during derivative upload cannot resurrect media or leave derivatives", async () => {
+  await withFakeSharp(async () => {
+    const db = fakeDb();
+    const bucket = fakeBucket();
+    const original = "groups/g1/alice/2b1c.jpg";
+    const media = {
+      mediaId: "m1",
+      uploaderId: "alice",
+      mediaType: "image",
+      mediaBackend: "r2",
+      originalPath: original,
+      contentType: "image/jpeg",
+      sizeBytes: 1024,
+      status: "ready",
+    };
+    db.store.set("groups/g1/media/m1", { ...media });
+    const upload = bucket.upload.bind(bucket);
+    bucket.upload = async (localPath, options) => {
+      await upload(localPath, options);
+      db.store.set("groups/g1/media/m1", {
+        ...db.store.get("groups/g1/media/m1"),
+        status: "deleting",
+      });
+    };
+    const process = createChatMediaDocumentProcessor({ db, bucket, randomUUID: () => "x" });
+
+    await process({
+      params: { groupId: "g1", mediaId: "m1" },
+      data: { data: () => media },
+    });
+
+    assert.equal(db.store.get("groups/g1/media/m1").status, "deleting");
+    assert.equal(db.store.get("groups/g1/media/m1").derivativeStatus, "processing");
+    assert.deepEqual(bucket.uploads, []);
+  });
+});
+
+test("a failed derivative attempt can be retried without changing original readiness", async () => {
+  await withFakeSharp(async () => {
+    const db = fakeDb();
+    const bucket = fakeBucket();
+    const original = "groups/g1/alice/2b1c.jpg";
+    const media = {
+      mediaId: "m1",
+      uploaderId: "alice",
+      mediaType: "image",
+      mediaBackend: "r2",
+      originalPath: original,
+      contentType: "image/jpeg",
+      sizeBytes: 1024,
+      status: "ready",
+    };
+    db.store.set("groups/g1/media/m1", { ...media });
+    const upload = bucket.upload.bind(bucket);
+    let shouldFail = true;
+    bucket.upload = async (localPath, options) => {
+      if (shouldFail) {
+        shouldFail = false;
+        throw new Error("temporary R2 outage");
+      }
+      return upload(localPath, options);
+    };
+    const process = createChatMediaDocumentProcessor({ db, bucket, randomUUID: () => "x" });
+    const event = {
+      params: { groupId: "g1", mediaId: "m1" },
+      data: { data: () => media },
+    };
+
+    await assert.rejects(process(event), /temporary R2 outage/);
+    assert.deepEqual(
+      {
+        status: db.store.get("groups/g1/media/m1").status,
+        derivativeStatus: db.store.get("groups/g1/media/m1").derivativeStatus,
+        processingError: db.store.get("groups/g1/media/m1").processingError,
+      },
+      { status: "ready", derivativeStatus: "failed", processingError: "processing-failed" },
+    );
+
+    await process(event);
+    assert.deepEqual(
+      {
+        status: db.store.get("groups/g1/media/m1").status,
+        derivativeStatus: db.store.get("groups/g1/media/m1").derivativeStatus,
+      },
+      { status: "ready", derivativeStatus: "ready" },
+    );
+  });
+});
+
+test("a stale trigger after cleanup only deletes deterministic derivatives", async () => {
+  const db = fakeDb();
+  const bucket = fakeBucket();
+  const original = "groups/g1/alice/2b1c.jpg";
+  bucket.uploads.push("groups/g1/alice/2b1c_thumb.jpg");
+  const process = createChatMediaDocumentProcessor({ db, bucket, randomUUID: () => "x" });
+
+  await process({
+    params: { groupId: "g1", mediaId: "m1" },
+    data: { data: () => ({
+      mediaBackend: "r2",
+      originalPath: original,
+      contentType: "image/jpeg",
+      sizeBytes: 1024,
+      uploaderId: "alice",
+    }) },
+  });
+
+  assert.equal(db.store.has("groups/g1/media/m1"), false);
+  assert.deepEqual(bucket.uploads, []);
+});
+
 test("legacy media documents are untouched", async () => {
   const db = fakeDb();
   const bucket = fakeBucket();
@@ -192,7 +338,12 @@ test("R2 private-chat audio is finalized without transcoding", async () => {
   const db = fakeDb();
   const bucket = fakeBucket();
   const process = createChatMediaDocumentProcessor({ db, bucket, randomUUID: () => "x" });
-  db.store.set("privateChats/5:alice:bob/media/a1", { status: "ready" });
+  db.store.set("privateChats/5:alice:bob/media/a1", {
+    status: "ready",
+    mediaType: "audio",
+    uploaderId: "alice",
+    originalPath: "privateChats/5:alice:bob/alice/voice.m4a",
+  });
   await process({
     params: { chatId: "5:alice:bob", mediaId: "a1" },
     data: { data: () => ({

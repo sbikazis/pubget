@@ -17,6 +17,8 @@ Duration? parseMediaDuration(Uint8List bytes, MediaKind kind) {
       return _parseIsoBmffDuration(bytes) ??
           _parseMp3Duration(bytes) ??
           _parseOggDuration(bytes);
+    case MediaKind.documents:
+      return null;
   }
 }
 

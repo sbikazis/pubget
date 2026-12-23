@@ -222,11 +222,7 @@ final class PrivateChatProvider extends ChangeNotifier {
     if (!_isCurrent(chatId, generation)) return;
     final replyId = _replyTarget?.id;
     final replyPreview = _previewFor(_replyTarget);
-    final type = contentType.startsWith('video/')
-        ? ChatMessageType.video
-        : contentType.startsWith('audio/')
-            ? ChatMessageType.audio
-            : ChatMessageType.image;
+    final type = chatMediaTypeFor(contentType: contentType, fileName: fileName);
     final pending = ChatMessage.optimistic(
       id: mediaId,
       senderId: senderId,
@@ -234,7 +230,7 @@ final class PrivateChatProvider extends ChangeNotifier {
       senderAvatar: senderAvatar,
       senderRole: '',
       type: type,
-      text: null,
+      text: type == ChatMessageType.file ? fileName : null,
       mediaId: mediaId,
       replyToMessageId: replyId,
       replyPreview: replyPreview,

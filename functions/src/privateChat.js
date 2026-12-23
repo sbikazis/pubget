@@ -365,7 +365,8 @@ function createPrivateChat({ db, FieldValue, HttpsError }) {
         senderAvatar: typeof sender.avatarUrl === "string" ? sender.avatarUrl : "",
         senderRole: "",
         type: data.type,
-        text: data.type === "text" ? data.text.trim() : null,
+        text: data.type === "text" ? data.text.trim()
+          : data.type === "file" ? (media.fileName || "File") : null,
         mediaId: MEDIA_TYPES.has(data.type) ? data.mediaId : null,
         mediaUrl: media ? (media.mediumPath || media.originalPath) : null,
         thumbnailUrl: media ? media.thumbnailPath : null,
