@@ -36,6 +36,16 @@ function createdAtMillis(value: unknown): number {
   return NaN;
 }
 
+function accountIsRestricted(value: Record<string, unknown> | null | undefined): boolean {
+  if (!value || value.moderationState !== "restricted") return false;
+  const expiry = value.restrictedUntil as any;
+  const expiryMs = expiry && typeof expiry.toMillis === "function"
+    ? expiry.toMillis()
+    : expiry instanceof Date ? expiry.getTime()
+      : typeof expiry === "number" ? expiry : NaN;
+  return !Number.isFinite(expiryMs) || expiryMs > Date.now();
+}
+
 async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
   if (!bucket) throw new Error("R2 group media cleanup is not configured.");
   let cursor: string | undefined;
@@ -89,6 +99,14 @@ export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue:
   // separate game_history collection is intentionally retained as history.
   const games = await db.collection("games").where("groupId", "==", groupId).get();
   for (const game of games.docs) {
+    await db.recursiveDelete(game.ref.path);
+  }
+
+  // Mafia games are stored outside the group subtree. Leaving them behind
+  // would expose stale lobbies and game state after the owning group is gone.
+  const mafiaGames = await db.collection("mafia_games")
+    .where("groupId", "==", groupId).get();
+  for (const game of mafiaGames.docs) {
     await db.recursiveDelete(game.ref.path);
   }
 
@@ -177,9 +195,10 @@ export function createGroupDisband({
 
     try {
       const result = await db.runTransaction(async (transaction: any) => {
-        const [groupSnap, jobSnap] = await Promise.all([
+        const [groupSnap, jobSnap, accountSnap] = await Promise.all([
           transaction.get(groupRef),
           transaction.get(jobRef),
+          transaction.get(db.collection("users").doc(uid)),
         ]);
         const savedJob = jobSnap.exists ? jobSnap.data() || {} : null;
 
@@ -195,6 +214,12 @@ export function createGroupDisband({
         const founderId = current.founderId || current.ownerId;
         if (founderId !== uid) {
           throw new HttpsError("permission-denied", "Only the group founder may remove this group.");
+        }
+        // Once deletionPending is committed, retries must remain possible even
+        // if the founder is later restricted; the durable cleanup job owns recovery.
+        if (current.deletionPending !== true &&
+            accountIsRestricted(accountSnap.exists ? accountSnap.data() || {} : null)) {
+          throw new HttpsError("permission-denied", "This account is currently restricted.");
         }
         if (current.deletionPending === true &&
             (current.deletionRequestedBy !== uid || current.deletionMode !== mode)) {

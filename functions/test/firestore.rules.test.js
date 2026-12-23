@@ -33,6 +33,29 @@ test.before(async () => {
     firestore: { host: "127.0.0.1", port: 8080, rules },
   });
 });
+
+test("active account restrictions revoke direct group and private conversation reads", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("users/bob").update({
+      moderationState: "restricted",
+      restrictedUntil: Timestamp.fromMillis(Date.now() + 60_000),
+    });
+    await admin.doc("groups/g1/messages/m1").set({
+      senderId: "alice", type: "text", text: "private group content",
+    });
+    await admin.doc("privateChats/c1/messages/m1").set({
+      senderId: "alice", type: "text", text: "private chat content",
+    });
+  });
+  // Public group metadata remains discoverable; private group content does not.
+  await assertSucceeds(db("bob").doc("groups/g1").get());
+  await assertFails(db("bob").doc("groups/g1/messages/m1").get());
+  await assertFails(db("bob").doc("privateChats/c1").get());
+  await assertFails(db("bob").doc("privateChats/c1/messages/m1").get());
+  await assertSucceeds(db("bob").doc("users/bob").get());
+});
+
 test.beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();

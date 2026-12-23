@@ -106,6 +106,19 @@ function displayNameOf(user, uid) {
   return uid;
 }
 
+function assertAccountActive(snapshot, HttpsError) {
+  const data = snapshot && snapshot.exists ? snapshot.data() || {} : {};
+  if (data.moderationState !== "restricted") return;
+  const expiry = data.restrictedUntil;
+  const expiryMs = expiry && typeof expiry.toMillis === "function"
+    ? expiry.toMillis()
+    : expiry instanceof Date ? expiry.getTime()
+      : typeof expiry === "number" ? expiry : NaN;
+  if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+    throw new HttpsError("permission-denied", "This account is currently restricted.");
+  }
+}
+
 async function requireUsers(transaction, db, userIds, HttpsError) {
   const snapshots = await Promise.all(
     userIds.map((uid) => transaction.get(db.collection("users").doc(uid))),
@@ -113,6 +126,7 @@ async function requireUsers(transaction, db, userIds, HttpsError) {
   if (snapshots.some((snapshot) => !snapshot.exists)) {
     throw new HttpsError("not-found", "One of the profiles no longer exists.");
   }
+  snapshots.forEach((snapshot) => assertAccountActive(snapshot, HttpsError));
   return snapshots;
 }
 
@@ -213,10 +227,14 @@ function assertCanSend(state, recipient, HttpsError) {
 }
 
 async function requireParticipantChat(transaction, db, chatId, uid, HttpsError) {
-  const snapshot = await transaction.get(chatRef(db, chatId));
+  const [snapshot, account] = await Promise.all([
+    transaction.get(chatRef(db, chatId)),
+    transaction.get(db.collection("users").doc(uid)),
+  ]);
   if (!snapshot.exists) {
     throw new HttpsError("not-found", "Chat not found.");
   }
+  assertAccountActive(account, HttpsError);
   const data = snapshot.data() || {};
   if (!isParticipant(data, uid)) {
     throw new HttpsError("permission-denied", "You are not a participant.");

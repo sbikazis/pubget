@@ -14,6 +14,15 @@ service cloud.firestore {
         (request.auth.token.admin == true || request.auth.token.moderator == true);
     }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function accountActive() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('moderationState', 'clear') != 'restricted' ||
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('restrictedUntil', null) is timestamp &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.restrictedUntil <= request.time);
+    }
+
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -60,7 +69,7 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid));
     }
     function groupMember(groupId) {
-      return signedIn() && groupExists(groupId) &&
+      return signedIn() && accountActive() && groupExists(groupId) &&
         member(groupId, request.auth.uid) &&
         !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
@@ -334,7 +343,7 @@ service cloud.firestore {
         /databases/$(database)/documents/users/$(uid)/notifications/$(notificationId));
     }
     function chatParticipant(chatId) {
-      return signedIn() &&
+      return signedIn() && accountActive() &&
         exists(/databases/$(database)/documents/privateChats/$(chatId)) &&
         (request.auth.uid in
            get(/databases/$(database)/documents/privateChats/$(chatId))

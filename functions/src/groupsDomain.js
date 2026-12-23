@@ -205,18 +205,37 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     return groupId.trim();
   }
 
+  async function assertAccountActive(transaction, uid) {
+    const account = await transaction.get(db.collection("users").doc(uid));
+    const data = account.exists ? account.data() || {} : {};
+    if (data.moderationState !== "restricted") return;
+    const expiry = data.restrictedUntil;
+    const expiryMs = expiry && typeof expiry.toMillis === "function"
+      ? expiry.toMillis()
+      : expiry instanceof Date ? expiry.getTime()
+        : typeof expiry === "number" ? expiry : NaN;
+    if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+      throw new HttpsError("permission-denied", "This account is currently restricted.");
+    }
+  }
+
   async function actorContext(transaction, groupId, uid) {
-    const [group, member] = await Promise.all([
+    const [group, member, ban] = await Promise.all([
       transaction.get(groupPath(db, groupId)),
       transaction.get(memberPath(db, groupId, uid)),
+      transaction.get(groupPath(db, groupId).collection("bans").doc(uid)),
     ]);
     if (!group.exists) throw new HttpsError("not-found", "Group not found.");
     if ((group.data() || {}).deletionPending === true) {
       throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
     }
+    if (ban.exists) {
+      throw new HttpsError("permission-denied", "You are banned from this group.");
+    }
     if (!member.exists) {
       throw new HttpsError("permission-denied", "You are not a group member.");
     }
+    await assertAccountActive(transaction, uid);
     return { group, member, data: member.data() || {} };
   }
 
@@ -245,6 +264,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
           return;
         }
       }
+      await assertAccountActive(transaction, uid);
       const userSnap = await transaction.get(db.collection("users").doc(uid));
       const maxMembers = resolveMaxMembers(
         userSnap.exists ? userSnap.data() : {},
@@ -346,6 +366,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(memberRef),
         transaction.get(groupRef.collection("bans").doc(uid)),
       ]);
+      await assertAccountActive(transaction, uid);
       const data = group.data() || {};
       if (data.deletionPending === true) {
         throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
@@ -501,6 +522,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("requests").doc(uid)),
       ]);
       if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+      await assertAccountActive(transaction, uid);
       if ((group.data() || {}).deletionPending === true) {
         throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
       }
@@ -1180,6 +1202,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(memberRef),
         transaction.get(characterRef),
       ]);
+      await assertAccountActive(transaction, uid);
       if (!group.exists || !member.exists) {
         throw new HttpsError("permission-denied", "You must be a member to reserve a character.");
       }
@@ -1232,6 +1255,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(characterRef),
         transaction.get(memberRef),
       ]);
+      await assertAccountActive(transaction, uid);
       if (!group.exists) throw new HttpsError("not-found", "Group not found.");
       if ((group.data() || {}).deletionPending === true) {
         throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
