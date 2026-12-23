@@ -191,6 +191,7 @@ describe("group disband linked records", () => {
       data: () => ({ groupIds: ["group-1"] }),
     };
     const game = { id: "game", ref: { path: "games/game" } };
+    const mafiaGame = { id: "mafia", ref: { path: "mafia_games/mafia" } };
     const staleNotification = {
       ref: { path: "users/bob/notifications/group-invite" },
       data: () => ({ type: "group_invite" }),
@@ -232,7 +233,9 @@ describe("group disband linked records", () => {
                 ? [multi, finalTarget]
                 : name === "games" && field === "groupId" && operator === "==" && value === "group-1"
                   ? [game]
-                  : [],
+                  : name === "mafia_games" && field === "groupId" && operator === "==" && value === "group-1"
+                    ? [mafiaGame]
+                    : [],
           }),
         }),
       }),
@@ -247,6 +250,7 @@ describe("group disband linked records", () => {
       "events/single",
       "events/final",
       "games/game",
+      "mafia_games/mafia",
       "users/alice/groupCreateKeys/wizard-1",
       "users/bob/notifications/group-invite",
       "users/alice/notifications/group-message",
