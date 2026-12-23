@@ -10,7 +10,7 @@
 - Roleplay sender presentation is a snapshot from the current group member's `roleplayCharacter`; it does not create a separate chat namespace.
 
 ### Security defect fixed
-The audit found that Firestore and legacy Storage membership helpers, and the Worker media registrar, did not all share the same explicit-ban check on the branch baseline. More importantly, the shared group-chat callable actor context trusted a surviving member document even when a ban record existed. This allowed a banned user with stale membership to attempt mutations/receipts while read and media paths were being tightened.
+The audit found an authorization-contract mismatch: the Worker media registrar already checked the explicit ban record, but the Firestore and legacy Storage membership helpers and the shared group-chat callable actor context did not all enforce that same deny signal. In particular, the callable actor context trusted a surviving member document even when a ban record existed. A banned user with stale membership could therefore attempt message mutations and receipt operations even though media registration had a stricter check.
 
 This PR now checks `groups/{groupId}/bans/{uid}` inside the same transaction as group and member reads. The Firestore and legacy Storage rules also deny banned UIDs independently of stale member documents. Regression tests cover callable send/read-receipt denial and Firestore/Storage read denial.
 
