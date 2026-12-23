@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
@@ -11,6 +13,7 @@ import '../../../core/errors/failure.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/media/media_reference.dart';
 import '../../../core/loading/loading_state.dart';
+import '../../../core/media/media_reference.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -210,6 +213,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                   controller: _controller,
                   onSend: _sendText,
                   onMedia: _pickMedia,
+                  onFile: _pickFile,
                   onToggleVoice: _toggleVoiceRecording,
                   isRecordingVoice: _isRecordingVoice,
                 ),
@@ -367,6 +371,42 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     );
   }
 
+  Future<void> _pickFile() async {
+    final file = await openFile(
+      acceptedTypeGroups: <XTypeGroup>[
+        const XTypeGroup(label: 'Documents', extensions: <String>['pdf', 'txt']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    final size = await file.length();
+    if (size <= 0 || size > 25 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a file between 1 byte and 25 MB.')),
+      );
+      return;
+    }
+    final extension = file.name.split('.').last.toLowerCase();
+    final contentType = switch (extension) {
+      'pdf' => 'application/pdf',
+      'txt' => 'text/plain',
+      _ => '',
+    };
+    if (contentType.isEmpty) return;
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null) return;
+    await context.read<PrivateChatProvider>().sendMedia(
+      chatId: widget.chatId,
+      senderId: user.id,
+      senderName: user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!
+          : user.email,
+      senderAvatar: user.avatarUrl ?? '',
+      bytes: await file.readAsBytes(),
+      fileName: file.name,
+      contentType: contentType,
+    );
+  }
+
   Future<void> _toggleVoiceRecording() async {
     if (!_voiceCapture.isRecording) {
       try {
@@ -409,7 +449,12 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     }
   }
 
-  void _openMedia(ChatMessage message) {
+  Future<void> _openMedia(ChatMessage message) async {
+    if (message.type == ChatMessageType.file) {
+      final url = await resolveMediaDownloadUrl(message.mediaUrl ?? '');
+      if (url != null) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      return;
+    }
     final media = context
         .read<PrivateChatProvider>()
         .messages
@@ -636,6 +681,7 @@ class _Composer extends StatelessWidget {
     required this.controller,
     required this.onSend,
     required this.onMedia,
+    required this.onFile,
     required this.onToggleVoice,
     required this.isRecordingVoice,
   });
@@ -643,6 +689,7 @@ class _Composer extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final void Function(ImageSource source, bool video) onMedia;
+  final VoidCallback onFile;
   final VoidCallback onToggleVoice;
   final bool isRecordingVoice;
 
@@ -662,6 +709,7 @@ class _Composer extends StatelessWidget {
               onSelected: (value) {
                 if (value == 'image') onMedia(ImageSource.gallery, false);
                 if (value == 'video') onMedia(ImageSource.gallery, true);
+                if (value == 'file') onFile();
               },
                itemBuilder: (_) => <PopupMenuEntry<String>>[
                 PopupMenuItem(
@@ -671,6 +719,10 @@ class _Composer extends StatelessWidget {
                 PopupMenuItem(
                   value: 'video',
                   child: Text(copy.pick('Video', 'فيديو')),
+                ),
+                PopupMenuItem(
+                  value: 'file',
+                  child: Text(copy.pick('PDF or text file', 'ملف PDF أو نصي')),
                 ),
               ],
             ),
