@@ -366,6 +366,47 @@ describe("safe discard of uncommitted chat media", () => {
     status: "ready",
   };
 
+  test("queues cleanup for an R2 upload whose registration never created metadata", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+    });
+    const bucket = {
+      head: vi.fn(async () => ({
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "privateChats",
+          scopeId: "chat-1",
+          mediaKind: "image",
+        },
+      })),
+    };
+    const discard = createChatMediaDiscarder({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+    await expect(discard({
+      auth: { uid: "alice" },
+      data: {
+        scopeType: "privateChats",
+        scopeId: "chat-1",
+        mediaId: "media-orphan",
+        key: "privateChats/chat-1/alice/photo.jpg",
+      },
+    })).resolves.toMatchObject({ ok: true, queued: true });
+    const cleanup = db.store.get("chatMediaCleanup/orphan_privateChats_chat-1_media-orphan") as {
+      keys?: string[];
+      status?: string;
+    };
+    expect(cleanup.status).toBe("pending");
+    expect(cleanup.keys).toEqual(expect.arrayContaining([
+      "privateChats/chat-1/alice/photo.jpg",
+      "privateChats/chat-1/alice/photo_thumb.jpg",
+      "privateChats/chat-1/alice/photo_medium.jpg",
+    ]));
+  });
+
   test("queues cleanup for sender-owned private media with no committed message", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
