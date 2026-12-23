@@ -786,6 +786,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     required String text,
   }) async {
     final groupId = _groupId;
+    final generation = _sessionGeneration;
     if (groupId == null) {
       return const FailureResult(UnknownError());
     }
@@ -794,7 +795,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
       messageId: messageId,
       text: text,
     );
-    result.fold(onSuccess: _upsert, onFailure: (_) {});
+    if (_isSession(groupId, generation)) {
+      result.fold(onSuccess: _upsert, onFailure: (_) {});
+    }
     return result;
   }
 
