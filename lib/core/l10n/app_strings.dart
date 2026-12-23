@@ -2313,10 +2313,6 @@ String get feedTrending => pick('Trending', 'رائج');
     'This invitation could not be accepted. It may have expired or been revoked.',
     'تعذّر قبول هذه الدعوة. ربما انتهت صلاحيتها أو تم سحبها.',
   );
-  String get invitationExpiredHint => pick(
-    'The invitation link is no longer valid. Ask the group admin for a new invite.',
-    'رابط الدعوة لم يعد صالحاً. اطلب من مشرف المجموعة دعوة جديدة.',
-  );
   String get noPendingRequests =>
       pick('No pending requests', 'لا طلبات معلّقة');
   String get couldNotLoadGroups =>
