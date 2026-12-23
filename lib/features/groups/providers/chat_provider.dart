@@ -315,6 +315,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
       senderAvatar: senderAvatar,
       senderRole: senderRole,
       type: ChatMessageType.sticker,
+      text: null,
       mediaId: mediaId,
       stickerCreatorId: stickerCreatorId,
       stickerCreatorName: stickerCreatorName,
