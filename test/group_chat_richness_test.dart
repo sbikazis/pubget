@@ -32,6 +32,30 @@ import 'authentication_test_support.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('PDF and text documents become file messages with readable names', () {
+    expect(
+      chatMediaTypeFor(contentType: 'application/pdf', fileName: 'brief.pdf'),
+      ChatMessageType.file,
+    );
+    expect(
+      chatMediaTypeFor(contentType: 'text/plain', fileName: 'notes.txt'),
+      ChatMessageType.file,
+    );
+    final message = ChatMessage.fromMap(<String, dynamic>{
+      'senderId': 'alice',
+      'senderName': 'Alice',
+      'senderRole': 'member',
+      'type': 'file',
+      'text': 'brief.pdf',
+      'mediaId': 'doc-1',
+      'mediaUrl': 'privateChats/chat-1/alice/brief.pdf',
+      'createdAt': DateTime(2026, 12, 23),
+    }, id: 'file-message');
+    expect(message.type, ChatMessageType.file);
+    expect(message.text, 'brief.pdf');
+    expect(message.isMedia, isTrue);
+  });
+
   test('game system cards parse join affordance from server activity', () {
     final message = ChatMessage.fromMap(<String, dynamic>{
       'senderId': 'system',
