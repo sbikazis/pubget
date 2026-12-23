@@ -258,6 +258,32 @@ class _GroupChatPageState extends State<GroupChatPage>
           ),
         ),
         actions: <Widget>[
+          if (_typingUserId != null)
+            StreamBuilder<Set<String>>(
+              stream: _realtime.watchMutedConversationIds(
+                userId: _typingUserId!, scopeType: 'groups',
+              ),
+              builder: (context, snapshot) {
+                final muted = snapshot.data?.contains(
+                      'groups_${widget.groupId}',
+                    ) ??
+                    false;
+                return IconButton(
+                  tooltip: muted ? 'Unmute group' : 'Mute group',
+                  onPressed: () => unawaited(_realtime.setMuted(
+                    userId: _typingUserId!,
+                    scopeType: 'groups',
+                    scopeId: widget.groupId,
+                    muted: !muted,
+                  ).catchError((_) {})),
+                  icon: Icon(
+                    muted
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_outlined,
+                  ),
+                );
+              },
+            ),
           Builder(
             builder: (context) => IconButton(
               key: const Key('group-chat-menu'),
