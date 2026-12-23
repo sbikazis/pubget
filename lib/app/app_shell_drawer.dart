@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/branding/pubget_logo.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
@@ -144,23 +145,70 @@ class AppShellDrawer extends StatelessWidget {
         child: SafeArea(
           child: ListView(
             children: <Widget>[
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                leading: EquippedAvatar(
-                  imageUrl: profile?.avatarUrl ?? auth?.currentUser?.avatarUrl,
-                  name: name,
-                  frameId: economy?.equipped.frameId,
-                  size: PubgetAvatarSize.small,
-                ),
-                title: Text(
-                  'Pubget',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                subtitle: Text(
-                  name ?? copy.brandTagline,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              // Branded drawer header: a royal gradient card with the logo
+              // mark, the user's avatar and name, instead of a bare ListTile.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: <Color>[
+                        AppColors.royalTwilight.withValues(alpha: 0.9),
+                        AppColors.royalDusk.withValues(alpha: 0.95),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: AppColors.gold.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: <Widget>[
+                        EquippedAvatar(
+                          imageUrl:
+                              profile?.avatarUrl ?? auth?.currentUser?.avatarUrl,
+                          name: name,
+                          frameId: economy?.equipped.frameId,
+                          size: PubgetAvatarSize.small,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  const PubgetLogoMark(size: 20),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Pubget',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(color: AppColors.goldLight),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                name ?? copy.brandTagline,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: AppColors.lightTextMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const Divider(height: 1),
