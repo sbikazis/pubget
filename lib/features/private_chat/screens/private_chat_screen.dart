@@ -195,6 +195,19 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
         ),
         actions: <Widget>[
           IconButton(
+            tooltip: list.isMuted(widget.chatId)
+                ? 'Unmute conversation'
+                : 'Mute conversation',
+            onPressed: () => unawaited(
+              list.setMuted(widget.chatId, !list.isMuted(widget.chatId)),
+            ),
+            icon: Icon(
+              list.isMuted(widget.chatId)
+                  ? Icons.notifications_off_outlined
+                  : Icons.notifications_active_outlined,
+            ),
+          ),
+          IconButton(
             tooltip: copy.pick('Hide conversation', 'إخفاء المحادثة'),
             onPressed: () async {
               final result = await context
