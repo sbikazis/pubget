@@ -60,6 +60,59 @@ final class ConversationRealtimeState {
     });
   }
 
+  Stream<Set<String>> watchMutedConversationIds({
+    required String userId,
+    required String scopeType,
+  }) {
+    if (scopeType != 'groups' && scopeType != 'privateChats') {
+      throw ArgumentError.value(scopeType, 'scopeType');
+    }
+    return _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('mutedChats')
+        .where('scopeType', isEqualTo: scopeType)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .where((doc) {
+              final data = doc.data();
+              if (data['muted'] != true) return false;
+              final until = data['mutedUntil'];
+              return until is! Timestamp || until.toDate().isAfter(DateTime.now());
+            })
+            .map((doc) => doc.id)
+            .toSet());
+  }
+
+  Future<void> setMuted({
+    required String userId,
+    required String scopeType,
+    required String scopeId,
+    required bool muted,
+    DateTime? until,
+  }) async {
+    if (scopeType != 'groups' && scopeType != 'privateChats') {
+      throw ArgumentError.value(scopeType, 'scopeType');
+    }
+    final key = '${scopeType}_${scopeId}';
+    final ref = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('mutedChats')
+        .doc(key);
+    if (!muted) {
+      await ref.delete();
+      return;
+    }
+    await ref.set(<String, dynamic>{
+      'scopeType': scopeType,
+      'scopeId': scopeId,
+      'muted': true,
+      'mutedUntil': until == null ? null : Timestamp.fromDate(until),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Stream<Map<String, DateTime?>> watchPresence({
     required String scopeType,
     required String scopeId,
