@@ -48,7 +48,8 @@ test("active account restrictions revoke direct group and private conversation r
       senderId: "alice", type: "text", text: "private chat content",
     });
   });
-  await assertFails(db("bob").doc("groups/g1").get());
+  // Public group metadata remains discoverable; private group content does not.
+  await assertSucceeds(db("bob").doc("groups/g1").get());
   await assertFails(db("bob").doc("groups/g1/messages/m1").get());
   await assertFails(db("bob").doc("privateChats/c1").get());
   await assertFails(db("bob").doc("privateChats/c1/messages/m1").get());
