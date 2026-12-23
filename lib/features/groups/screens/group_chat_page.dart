@@ -228,8 +228,30 @@ class _GroupChatPageState extends State<GroupChatPage>
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: _MarqueeTitle(
-                  group?.name ?? AppStrings.of(context).groupChat,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _MarqueeTitle(
+                      group?.name ?? AppStrings.of(context).groupChat,
+                    ),
+                    if (_typingUserId != null)
+                      StreamBuilder<Map<String, bool>>(
+                        stream: _realtime.watchPresence(
+                          scopeType: 'groups', scopeId: widget.groupId,
+                        ),
+                        builder: (context, snapshot) {
+                          final online = snapshot.data?.values
+                                  .where((value) => value).length ??
+                              0;
+                          if (online == 0) return const SizedBox.shrink();
+                          return Text(
+                            '$online online',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          );
+                        },
+                      ),
+                  ],
                 ),
               ),
             ],
