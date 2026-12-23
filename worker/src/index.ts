@@ -141,8 +141,7 @@ export function validFileSignature(
       return bytes.length >= 5 && asciiAt(bytes, 0, 5) === "%PDF-";
     }
     if (contentType === "text/plain") {
-      return bytes.length > 0 && !bytes.includes(0) &&
-        !asciiAt(bytes, 0, Math.min(bytes.length, 16)).includes("\u0000");
+      return bytes.length > 0 && !bytes.includes(0);
     }
     return false;
   }
