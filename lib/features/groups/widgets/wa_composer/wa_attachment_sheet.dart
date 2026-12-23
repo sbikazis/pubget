@@ -202,7 +202,7 @@ class _PremiumAttachmentSheet extends StatelessWidget {
                       _PremiumAttachAction(
                         delayMs: 220,
                         label: 'ملف',
-                        icon: PhosphorIconsDuotone.filePdf,
+                        icon: Icons.picture_as_pdf_outlined,
                         gradient: const LinearGradient(
                           colors: <Color>[Color(0xFF0F766E), Color(0xFF14B8A6)],
                         ),
