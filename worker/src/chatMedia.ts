@@ -229,7 +229,7 @@ export function createChatMediaRegistrar({
  * share one transaction, preventing a send/discard race from deleting a
  * message's attachment.
  */
-export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMediaDependencies) {
+export function createChatMediaDiscarder({ db, bucket, FieldValue, HttpsError }: ChatMediaDependencies) {
   return async function discardChatMedia(request: ChatMediaRequest) {
     const uid = request.auth?.uid;
     if (typeof uid !== "string" || !uid.trim()) {
@@ -248,6 +248,49 @@ export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMed
     const parent = db.collection(scopeType).doc(scopeId);
     const messagesQuery = parent.collection("messages").where("mediaId", "==", mediaId);
     const mediaRef = parent.collection("media").doc(mediaId);
+    const existingMedia = await mediaRef.get();
+    if (!existingMedia.exists) {
+      // Registration may fail after the R2 PUT but before Firestore metadata
+      // exists. Queue a durable cleanup by the uploader-owned object key so
+      // a transient registration failure cannot strand an unreferenced blob.
+      const key = data.key;
+      if (typeof key !== "string" || !bucket) {
+        return { ok: true, mediaId, queued: false };
+      }
+      const parts = key.split("/");
+      const filename = parts[3] ?? "";
+      if (parts.length !== 4 || parts[0] !== scopeType ||
+          parts[1] !== scopeId || parts[2] !== uid ||
+          !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf|txt)$/.test(filename)) {
+        return fail(HttpsError, "permission-denied", "This media does not belong to you.");
+      }
+      const object = await bucket.head(key);
+      if (!object) return { ok: true, mediaId, queued: false };
+      const metadata = object.customMetadata ?? {};
+      if (metadata.uploadedBy !== uid || metadata.scopeType !== scopeType ||
+          metadata.scopeId !== scopeId) {
+        return fail(HttpsError, "permission-denied", "This media does not belong to you.");
+      }
+      const keys = [key];
+      if (/\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov)$/i.test(filename)) {
+        const stem = filename.replace(/\.[^.]+$/, "");
+        keys.push(`${parts[0]}/${parts[1]}/${parts[2]}/${stem}_thumb.jpg`);
+        if (/\.(?:jpg|jpeg|png|webp|gif)$/i.test(filename)) {
+          keys.push(`${parts[0]}/${parts[1]}/${parts[2]}/${stem}_medium.jpg`);
+        }
+      }
+      const jobId = `orphan_${scopeType}_${encodeURIComponent(scopeId)}_${mediaId}`;
+      await db.collection("chatMediaCleanup").doc(jobId).set({
+        scopeType,
+        scopeId,
+        mediaId,
+        keys: [...new Set(keys)],
+        status: "pending",
+        attempts: 0,
+        requestedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      return { ok: true, mediaId, queued: true };
+    }
     await db.runTransaction(async (transaction: any) => {
       const conversation = await transaction.get(parent);
       if (!conversation.exists) {
