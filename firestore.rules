@@ -60,7 +60,9 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid));
     }
     function groupMember(groupId) {
-      return signedIn() && groupExists(groupId) && member(groupId, request.auth.uid);
+      return signedIn() && groupExists(groupId) &&
+        member(groupId, request.auth.uid) &&
+        !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
     function memberRoleName(groupId) {
       return get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role;
@@ -956,7 +958,8 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
       match /characters/{characterId} {
-        allow read: if signedIn();
+        // Character reservations reveal group participation; only current members may read them.
+        allow read: if groupMember(groupId);
         allow create: if groupExists(groupId) &&
           request.resource.data.keys().hasOnly(
             ['userId','characterName','imageUrl','reservedAt']) &&

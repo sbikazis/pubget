@@ -1050,6 +1050,20 @@ test("join rejection is server-authoritative", async () => {
   await assertFails(batch.commit());
 });
 
+test("only current group members can read roleplay reservations", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("groups/g1/characters/hero").set({
+      reservedByUid: "bob",
+      name: "Hero",
+      avatarUrl: "",
+      reservedAt: new Date(),
+    });
+  });
+  await assertSucceeds(db("bob").doc("groups/g1/characters/hero").get());
+  await assertSucceeds(db("alice").doc("groups/g1/characters/hero").get());
+  await assertFails(db("charlie").doc("groups/g1/characters/hero").get());
+});
+
 test("member can leave as self and release only own reservation", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
@@ -1158,6 +1172,13 @@ test("a server deletion marker closes all client group access during cleanup", a
   });
   await assertFails(db("bob").doc("groups/g1").get());
   await assertFails(db("bob").doc("groups/g1/members/bob").get());
+  // Direct client writes must not bypass the server-side deletion marker.
+  await assertFails(db("charlie").doc("groups/g1/members/charlie").set(
+    joinRequest("charlie"),
+  ));
+  await assertFails(db("charlie").doc("groups/g1/requests/charlie").set(
+    joinRequest("charlie"),
+  ));
   await assertFails(db("bob").doc("groups/g1/messages/bob-message").update({
     text: "a late write",
   }));
@@ -1895,4 +1916,18 @@ test("account moderation flags and block relationships are never client writable
     status: "blocked",
     blockedBy: "bob",
   }));
+});
+
+
+test("a banned account cannot read group chat messages while a stale member record exists", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("groups/g1/bans/bob").set({ reason: "moderation" });
+    await admin.doc("groups/g1/messages/ban-check").set({
+      senderId: "alice", type: "text", text: "private group message",
+      createdAt: Timestamp.now(),
+    });
+  });
+  await assertFails(db("bob").doc("groups/g1/messages/ban-check").get());
+  await assertSucceeds(db("alice").doc("groups/g1/messages/ban-check").get());
 });
