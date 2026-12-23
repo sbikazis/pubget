@@ -1153,6 +1153,9 @@ exports.processGroupChatMediaDoc = onDocumentCreated(
     region: "europe-west3",
     memory: "1GiB",
     timeoutSeconds: 300,
+    // R2 derivative writes are idempotent; retry transient Worker/Sharp/FFmpeg
+    // failures so a ready original does not remain without its preview forever.
+    retry: true,
   },
   processChatMediaDocument,
 );
@@ -1162,6 +1165,7 @@ exports.processPrivateChatMediaDoc = onDocumentCreated(
     region: "europe-west3",
     memory: "1GiB",
     timeoutSeconds: 300,
+    retry: true,
   },
   processChatMediaDocument,
 );

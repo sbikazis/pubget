@@ -1,13 +1,13 @@
 "use strict";
 
 const MESSAGE_TYPES = new Set([
-  "text", "image", "video", "sticker", "gif", "audio",
+  "text", "image", "video", "sticker", "gif", "audio", "file",
   "system", "event", "game",
 ]);
 const USER_MESSAGE_TYPES = new Set([
-  "text", "image", "video", "sticker", "gif", "audio",
+  "text", "image", "video", "sticker", "gif", "audio", "file",
 ]);
-const MEDIA_TYPES = new Set(["image", "video", "sticker", "gif", "audio"]);
+const MEDIA_TYPES = new Set(["image", "video", "sticker", "gif", "audio", "file"]);
 const STICKER_CATALOG = Object.freeze({
   "reactions/heart": { category: "reactions", name: "Heart" },
   "reactions/laugh": { category: "reactions", name: "Laugh" },
@@ -136,6 +136,7 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
 function expectedMediaType(type) {
   if (type === "video") return "video";
   if (type === "audio") return "audio";
+  if (type === "file") return "file";
   return "image";
 }
 
@@ -291,7 +292,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         senderAvatar: identity.senderAvatar,
         senderRole: context.member.role || "ronin",
         type: data.type,
-        text: data.type === "text" ? data.text.trim() : null,
+        text: data.type === "text" ? data.text.trim()
+          : data.type === "file" ? (media.fileName || "File") : null,
         mediaId: catalogSticker || !MEDIA_TYPES.has(data.type) ? null : data.mediaId,
         mediaUrl: media
           ? (media.mediumPath || media.originalPath)

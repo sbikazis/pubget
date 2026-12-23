@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../app/app_router.dart';
@@ -38,6 +39,7 @@ class WhatsAppChatComposer extends StatefulWidget {
     this.stickerStore,
     this.userStickerStore,
     this.hintText,
+    this.onTypingChanged,
     super.key,
   });
 
@@ -67,6 +69,7 @@ class WhatsAppChatComposer extends StatefulWidget {
   final StickerStore? stickerStore;
   final UserStickerStore? userStickerStore;
   final String? hintText;
+  final ValueChanged<bool>? onTypingChanged;
 
   @override
   State<WhatsAppChatComposer> createState() => _WhatsAppChatComposerState();
@@ -149,6 +152,7 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
 
   void _onText() {
     final next = widget.controller.text.trim().isNotEmpty;
+    widget.onTypingChanged?.call(next);
     if (next == _hasText) return;
     setState(() => _hasText = next);
     if (next) {
@@ -201,6 +205,10 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
       onVideo: () {
         Navigator.of(context).pop();
         unawaited(_openVideoFlow());
+      },
+      onFile: () {
+        Navigator.of(context).pop();
+        unawaited(_openFileFlow());
       },
       onGames: () {
         // Sheet opens nested games sheet itself.
@@ -280,6 +288,57 @@ class _WhatsAppChatComposerState extends State<WhatsAppChatComposer>
           contentType: 'video/${file.name.split('.').last.toLowerCase()}',
           isVideo: true,
         ),
+      );
+    } finally {
+      _mediaFlowBusy = false;
+    }
+  }
+
+  Future<void> _openFileFlow() async {
+    if (_mediaFlowBusy) return;
+    _mediaFlowBusy = true;
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: <XTypeGroup>[
+          const XTypeGroup(
+            label: 'Documents',
+            extensions: <String>['pdf'],
+          ),
+        ],
+      );
+      if (file == null || !mounted) return;
+      final size = await file.length();
+      if (size <= 0 || size > 25 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a file between 1 byte and 25 MB.')),
+        );
+        return;
+      }
+      final extension = file.name.split('.').last.toLowerCase();
+      final contentType = extension == 'pdf' ? 'application/pdf' : '';
+      if (contentType.isEmpty) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Send document?'),
+          content: Text('${file.name} · ${(size / (1024 * 1024)).toStringAsFixed(2)} MB'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Send'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await widget.onSendMedia(
+        bytes: await file.readAsBytes(),
+        fileName: file.name,
+        contentType: contentType,
       );
     } finally {
       _mediaFlowBusy = false;
