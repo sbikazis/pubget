@@ -640,9 +640,14 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
 
     if (fromGroup) {
-      const sourceMember = await memberRef(db, sourceGroupId, uid).get();
-      if (!sourceMember.exists) {
-        throw new HttpsError("permission-denied", "You are not a group member.");
+      const [sourceGroup, sourceMember, sourceBan] = await Promise.all([
+        groupRef(db, sourceGroupId).get(),
+        memberRef(db, sourceGroupId, uid).get(),
+        groupRef(db, sourceGroupId).collection("bans").doc(uid).get(),
+      ]);
+      if (!sourceGroup.exists || (sourceGroup.data() || {}).deletionPending === true ||
+          !sourceMember.exists || sourceBan.exists) {
+        throw new HttpsError("permission-denied", "You cannot access the source group.");
       }
     } else {
       // A private source must actually belong to the sender.
@@ -796,9 +801,16 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         "A structured report reason is required.",
       );
     }
-    const member = await memberRef(db, groupId, reporterId).get();
-    if (!member.exists) {
-      throw new HttpsError("permission-denied", "You are not a group member.");
+    const [group, member, ban] = await Promise.all([
+      groupRef(db, groupId).get(),
+      memberRef(db, groupId, reporterId).get(),
+      groupRef(db, groupId).collection("bans").doc(reporterId).get(),
+    ]);
+    if (!group.exists || (group.data() || {}).deletionPending === true) {
+      throw new HttpsError("not-found", "Group not found.");
+    }
+    if (!member.exists || ban.exists) {
+      throw new HttpsError("permission-denied", "You are not allowed to report in this group.");
     }
     const message = await messageRef(db, groupId, messageId).get();
     if (!message.exists) throw new HttpsError("not-found", "Message not found.");
