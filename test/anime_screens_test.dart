@@ -398,6 +398,8 @@ Widget _harness({
       theme: theme ?? AppTheme.light,
       home: Directionality(textDirection: textDirection, child: child),
     ),
+  );
+}
 
 final class _ThrowingAnimeLinkedGroups
     implements GroupRepository, AnimeLinkedGroupRepository {
@@ -438,6 +440,4 @@ final class _ThrowingEditsRepository
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-  );
 }
