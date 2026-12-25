@@ -389,6 +389,48 @@ test("membership and character mutations fail closed once group cleanup is pendi
   assert.equal(store["groups/g1/requests/carol"], undefined);
 });
 
+test("reserving a new character never deletes a different member's stale reservation", async () => {
+  const store = {
+    "groups/g1": { type: "openRoleplay" },
+    "groups/g1/members/alice": {
+      uid: "alice",
+      roleplayCharacter: { key: "old", name: "Old character" },
+    },
+    "groups/g1/characters/old": {
+      reservedByUid: "bob",
+      name: "Old character",
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+    catalog: {
+      getCharacter: async (id) => ({
+        id,
+        name: "New character",
+        imageUrl: "",
+      }),
+    },
+  });
+
+  await domain.reserveRoleplayCharacter({
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      characterKey: "new",
+      character: { key: "new", name: "New character", avatarUrl: "" },
+    },
+  });
+
+  assert.equal(store["groups/g1/characters/old"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/characters/new"].reservedByUid, "alice");
+  assert.equal(
+    store["groups/g1/members/alice"].roleplayCharacter.key,
+    "new",
+  );
+});
+
 test("createGroup persists welcomeMessage and chatBackgroundUrl", async () => {
   const store = { "users/alice": {} };
   const db = fakeDb(store);

@@ -393,6 +393,7 @@ class _BubbleBody extends StatelessWidget {
         if (showHeader)
             _SenderHeader(
               name: message.senderName,
+              accountName: message.senderAccountName,
               role: message.senderRole,
               showRole: showSenderRole,
               badgeOnly: isMine,
@@ -523,6 +524,7 @@ class _StickerColumn extends StatelessWidget {
 class _SenderHeader extends StatelessWidget {
   const _SenderHeader({
     required this.name,
+    this.accountName = '',
     required this.role,
     required this.showRole,
     this.badgeOnly = false,
@@ -530,6 +532,7 @@ class _SenderHeader extends StatelessWidget {
   });
 
   final String name;
+  final String accountName;
   final String role;
   final bool showRole;
 
@@ -557,11 +560,31 @@ class _SenderHeader extends StatelessWidget {
             ],
             if (!badgeOnly)
               Flexible(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: pubgetRankNameTextStyle(rank, fontSize: 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: pubgetRankNameTextStyle(rank, fontSize: 13),
+                    ),
+                    if (accountName.trim().isNotEmpty &&
+                        accountName.trim() != name.trim())
+                      Text(
+                        AppStrings.of(context).pick(
+                          'Account: $accountName',
+                          'الحساب: $accountName',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 10,
+                        ),
+                      ),
+                  ],
                 ),
               ),
           ],

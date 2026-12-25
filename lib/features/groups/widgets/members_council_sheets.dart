@@ -8,10 +8,18 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../models/group_authority.dart';
 import '../models/group_models.dart';
 import '../providers/group_members_provider.dart';
 import '../providers/group_provider.dart';
+
+Future<void> _refreshGroupSnapshot(BuildContext context, String groupId) async {
+  if (!context.mounted) return;
+  final userId = context.read<AuthProvider>().currentUser?.id;
+  if (userId == null) return;
+  await context.read<GroupProvider>().load(groupId: groupId, userId: userId);
+}
 
 String _formatCouncilDate(DateTime? value) {
   if (value == null) return '';
@@ -103,7 +111,7 @@ Future<void> showMemberActionSheet(
           style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700),
         ),
         onTap: () => afterClose(() {
-          showKickBanSheet(host, target: target);
+          showKickBanSheet(host, target: target, groupId: groupId);
         }),
       ),
     if (canTransfer)
@@ -134,7 +142,9 @@ Future<void> showMemberActionSheet(
             confirmLabel: 'نقل',
             cancelLabel: 'إلغاء',
           );
-          if (second == true) await provider.transferOwnership(target.uid);
+          if (second != true) return;
+          final result = await provider.transferOwnership(target.uid);
+          if (result.isSuccess) await _refreshGroupSnapshot(host, groupId);
         }),
       ),
   ];
@@ -1039,6 +1049,7 @@ class _WarnMemberSheetState extends State<_WarnMemberSheet> {
 Future<void> showKickBanSheet(
   BuildContext context, {
   required GroupMember target,
+  required String groupId,
 }) {
   return PubgetBottomSheet.show<void>(
     context,
@@ -1066,7 +1077,10 @@ Future<void> showKickBanSheet(
             );
             if (ok != true || !context.mounted) return;
             Navigator.pop(context);
-            await provider.kick(target.uid);
+            final result = await provider.kick(target.uid);
+            if (result.isSuccess) {
+              await _refreshGroupSnapshot(context, groupId);
+            }
           },
           semanticLabel: 'طرد',
           child: const Text('طرد من المجموعة'),
@@ -1086,7 +1100,10 @@ Future<void> showKickBanSheet(
             );
             if (ok != true || !context.mounted) return;
             Navigator.pop(context);
-            await provider.ban(target.uid);
+            final result = await provider.ban(target.uid);
+            if (result.isSuccess) {
+              await _refreshGroupSnapshot(context, groupId);
+            }
           },
           semanticLabel: 'حظر',
           child: const Text('حظر العضو'),

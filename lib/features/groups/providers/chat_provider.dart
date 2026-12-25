@@ -240,7 +240,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     // Drop reply chrome in the same notify as the optimistic bubble.
     _replyTarget = null;
     if (_isSession(groupId, generation)) _upsert(pending);
-    unawaited(_persistPending(pending, groupId: groupId));
+    await _persistPending(pending, groupId: groupId);
     final result = await _repository.sendMessage(
       groupId: groupId,
       messageId: pending.id,
@@ -279,7 +279,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     );
     _replyTarget = null;
     if (_isSession(groupId, generation)) _upsert(pending);
-    unawaited(_persistPending(pending, groupId: groupId));
+    await _persistPending(pending, groupId: groupId);
     final result = await _repository.sendMessage(
       groupId: groupId,
       messageId: pending.id,
@@ -342,7 +342,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
       _beginLocalMediaPreview(mediaId, bytes);
       _upsert(pending);
     }
-    unawaited(_persistPending(pending, groupId: groupId));
+    await _persistPending(pending, groupId: groupId);
     await _performMediaUpload(mediaId, generation: generation);
   }
 
@@ -395,7 +395,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
       _beginLocalMediaPreview(mediaId, bytes);
       _upsert(pending);
     }
-    unawaited(_persistPending(pending, groupId: groupId));
+    await _persistPending(pending, groupId: groupId);
     await _performMediaUpload(mediaId, generation: generation);
   }
 
@@ -553,7 +553,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     final isActiveGroup = _isSession(payload.groupId, generation);
     _clearUploadUi(mediaId, clearPreview: false);
     if (isActiveGroup) _upsert(pending);
-    unawaited(_persistPending(pending, groupId: payload.groupId));
+    await _persistPending(pending, groupId: payload.groupId);
     final result = await _repository.sendMessage(
       groupId: payload.groupId,
       messageId: mediaId,
@@ -604,7 +604,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
         clearFailureMessage: true,
       ),
     );
-    unawaited(_persistPending(message, groupId: groupId));
+    await _persistPending(message, groupId: groupId);
     final result = await _repository.sendMessage(
       groupId: _groupId ?? '',
       messageId: message.id,

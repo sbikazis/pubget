@@ -183,6 +183,7 @@ const EVENT_ROUTES: Record<string, string> = {
   previewEvent: "previewEvent",
   resolveEvent: "resolveEvent",
   getEventAnalytics: "getEventAnalytics",
+  getGroupEvents: "getGroupEvents",
   addEventComment: "addEventComment",
   reactToEvent: "reactToEvent",
   crosspostEvent: "crosspostEvent",
@@ -850,6 +851,15 @@ export async function runGameSchedulers(env: CallableEnv) {
     groupDisbandRecovery = { scanned: 0, resumed: 0, failed: 0, unavailable: true };
   }
   const expired = await domains.games.processExpiredGames();
+  // Group deletion is a durable staged job. Retry unfinished jobs from the
+  // minute-level scheduler so a founder does not need to reopen the app.
+  const groupDisbandRecovery = await runGroupDisbandRecoveryBatch({
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    bucket: env.MEDIA_BUCKET,
+    batchSize: 10,
+  });
   // §13.8: a vanished client must not freeze the table. Mark stale players
   // disconnected/inactive and re-check the winner before advancing phases.
   const disconnect = createMafiaDisconnectHandler({

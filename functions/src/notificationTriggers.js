@@ -59,8 +59,12 @@ function createNotificationTriggers({ db, builder }) {
   }
 
   async function joinRequest(event) {
-    const request = event.data && event.data.data();
-    if (!request) return;
+    const before = event.data && event.data.before && event.data.before.data();
+    const request = event.data && event.data.after && event.data.after.data();
+    if (!request || request.status !== "pending" ||
+        before && before.status === "pending") {
+      return;
+    }
     const groupId = event.params.groupId;
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists) return;
@@ -68,7 +72,7 @@ function createNotificationTriggers({ db, builder }) {
     const requesterId = request.userId || request.uid || event.params.requestId;
     if (!ownerId || !requesterId) return;
     return builder.build({
-      id: `join_request_${groupId}_${event.params.requestId}`,
+      id: `join_request_${event.id}`,
       recipientIds: [ownerId],
       type: "join_request",
       actorId: requesterId,
@@ -106,25 +110,26 @@ function createNotificationTriggers({ db, builder }) {
     const before = event.data && event.data.before.data();
     const after = event.data && event.data.after.data();
     if (!before || !after || before.status === after.status ||
-        after.status !== "accepted") {
+        !["accepted", "rejected"].includes(after.status)) {
       return;
     }
     const groupId = event.params.groupId;
     const recipientId = after.userId || after.uid || event.params.requestId;
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists || !recipientId) return;
+    const accepted = after.status === "accepted";
     return builder.build({
-      id: `request_accepted_${groupId}_${event.params.requestId}`,
+      id: `join_decision_${event.id}`,
       recipientIds: [recipientId],
-      type: "request_accepted",
+      type: accepted ? "request_accepted" : "request_rejected",
       actorId: after.decidedBy || null,
       targetId: groupId,
-      action: "join_accepted",
+      action: accepted ? "join_accepted" : "join_rejected",
       destination: `/group?groupId=${encodeURIComponent(groupId)}`,
       metadata: { requestId: event.params.requestId },
       groupKey: `join_decision_${groupId}`,
       title: group.data()?.name || "مجموعة",
-      body: "تم قبول طلب انضمامك",
+      body: accepted ? "تم قبول طلب انضمامك" : "تم رفض طلب انضمامك",
     });
   }
 

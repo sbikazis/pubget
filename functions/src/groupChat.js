@@ -82,7 +82,7 @@ function ids(request, HttpsError) {
   return { groupId: groupId.trim(), messageId: messageId.trim() };
 }
 
-function displayIdentity(member, uid) {
+function displayIdentity(member, uid, profile = {}) {
   const character = member.roleplayCharacter;
   const senderName = character && validString(character.name, 80)
     ? character.name.trim()
@@ -90,13 +90,33 @@ function displayIdentity(member, uid) {
       ? member.displayName.trim()
       : validString(member.realUserName, 80)
         ? member.realUserName.trim()
+        : validString(profile.displayName, 80)
+          ? profile.displayName.trim()
+          : validString(profile.username, 80)
+            ? profile.username.trim()
+            : uid;
+  const senderAvatar = character && validString(character.avatarUrl, 1024)
+    ? character.avatarUrl.trim()
+    : validString(member.realUserImageUrl, 1024)
+      ? member.realUserImageUrl
+      : typeof profile.avatarUrl === "string"
+        ? profile.avatarUrl
+        : "";
+  const senderAccountName = validString(profile.displayName, 80)
+    ? profile.displayName.trim()
+    : validString(profile.username, 80)
+      ? profile.username.trim()
+      : validString(member.realUserName, 80)
+      ? member.realUserName.trim()
+      : validString(member.displayName, 80)
+        ? member.displayName.trim()
         : uid;
-  const senderAvatar = character && typeof character.avatarUrl === "string"
-    ? character.avatarUrl
+  const senderAccountAvatar = typeof profile.avatarUrl === "string"
+    ? profile.avatarUrl
     : typeof member.realUserImageUrl === "string"
       ? member.realUserImageUrl
       : "";
-  return { senderName, senderAvatar };
+  return { senderName, senderAvatar, senderAccountName, senderAccountAvatar };
 }
 
 function can(member, role, permission, group) {
@@ -295,13 +315,22 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         media = mediaSnapshot.exists ? mediaSnapshot.data() : null;
         assertReadyMedia(media, uid, data.type, HttpsError);
       }
-      const identity = displayIdentity(context.member, uid);
+      const profileSnapshot = await transaction.get(
+        db.collection("public_profiles").doc(uid),
+      );
+      const identity = displayIdentity(
+        context.member,
+        uid,
+        profileSnapshot.exists ? profileSnapshot.data() || {} : {},
+      );
       const recipientCount = Math.max(0, (context.group.membersCount || 1) - 1);
       const stickerCreator = resolveStickerCreator(data, uid, identity);
       const message = {
         senderId: uid,
         senderName: identity.senderName,
         senderAvatar: identity.senderAvatar,
+        senderAccountName: identity.senderAccountName,
+        senderAccountAvatar: identity.senderAccountAvatar,
         senderRole: context.member.role || "ronin",
         type: data.type,
         text: data.type === "text" ? data.text.trim()
@@ -523,7 +552,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
     await db.runTransaction(async (transaction) => {
       await actorContext(transaction, db, groupId, uid, HttpsError);
-      const refs = messageIds.map((id) => messageRef(db, groupId, id));
+      const uniqueMessageIds = [...new Set(messageIds.map((id) => id.trim()))];
+      const refs = uniqueMessageIds.map((id) => messageRef(db, groupId, id));
       const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
       snapshots.forEach((snapshot, index) => {
         if (!snapshot.exists) return;
@@ -556,7 +586,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
     await db.runTransaction(async (transaction) => {
       await actorContext(transaction, db, groupId, uid, HttpsError);
-      const refs = messageIds.map((id) => messageRef(db, groupId, id));
+      const uniqueMessageIds = [...new Set(messageIds.map((id) => id.trim()))];
+      const refs = uniqueMessageIds.map((id) => messageRef(db, groupId, id));
       const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
       snapshots.forEach((snapshot, index) => {
         if (!snapshot.exists) return;
@@ -700,8 +731,15 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
             destMedia,
           );
         }
+        const profileSnapshot = await transaction.get(
+          db.collection("public_profiles").doc(uid),
+        );
         const identity = {
-          ...displayIdentity(context.member, uid),
+          ...displayIdentity(
+            context.member,
+            uid,
+            profileSnapshot.exists ? profileSnapshot.data() || {} : {},
+          ),
           senderRole: context.member.role || "ronin",
         };
         const message = buildForwardedMessage({
@@ -894,6 +932,8 @@ function buildForwardedMessage({
     senderId: uid,
     senderName: identity.senderName,
     senderAvatar: identity.senderAvatar,
+    senderAccountName: identity.senderAccountName || "",
+    senderAccountAvatar: identity.senderAccountAvatar || "",
     senderRole: identity.senderRole || "ronin",
     type: source.type,
     text: source.type === "text" ? source.text : null,

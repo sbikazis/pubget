@@ -35,27 +35,51 @@ final class EventListProvider extends ChangeNotifier {
 
   Future<void> loadHome() async {
     _state = _active.isEmpty ? LoadingState.loading : LoadingState.refreshing;
-    notifyListeners();
-    final results = await Future.wait([
-      _repository.getActiveEvents(),
-      _repository.getUpcomingEvents(),
-      _repository.getRecentEvents(),
-    ]);
-    final active = results[0];
-    final upcoming = results[1];
-    final recent = results[2];
-    if (!active.isSuccess) {
-      _failure = active.failureOrNull;
+    _failure = null;
+    _safeNotify();
+    try {
+      final results = await Future.wait([
+        _repository.getActiveEvents(),
+        _repository.getUpcomingEvents(),
+        _repository.getRecentEvents(),
+      ]);
+      if (_disposed) return;
+      final active = results[0];
+      final upcoming = results[1];
+      final recent = results[2];
+      if (!active.isSuccess) {
+        _failure = active.failureOrNull;
+        _state = _active.isEmpty ? LoadingState.error : LoadingState.loaded;
+        _safeNotify();
+        return;
+      }
+      _active = active.valueOrNull ?? const <PubgetEvent>[];
+      if (upcoming.isSuccess) {
+        _upcoming = upcoming.valueOrNull ?? const <PubgetEvent>[];
+      }
+      if (recent.isSuccess) {
+        _recent = recent.valueOrNull ?? const <PubgetEvent>[];
+      }
+      _failure = !upcoming.isSuccess
+          ? upcoming.failureOrNull
+          : !recent.isSuccess
+          ? recent.failureOrNull
+          : null;
+      _state = _failure != null &&
+              _active.isEmpty &&
+              _upcoming.isEmpty &&
+              _recent.isEmpty
+          ? LoadingState.error
+          : LoadingState.loaded;
+      _safeNotify();
+    } on Object {
+      if (_disposed) return;
+      _failure = const UnknownError(
+        'Events could not be loaded. Please try again.',
+      );
       _state = _active.isEmpty ? LoadingState.error : LoadingState.loaded;
       _safeNotify();
-      return;
     }
-    _active = active.valueOrNull ?? const <PubgetEvent>[];
-    _upcoming = upcoming.valueOrNull ?? const <PubgetEvent>[];
-    _recent = recent.valueOrNull ?? const <PubgetEvent>[];
-    _failure = null;
-    _state = LoadingState.loaded;
-    _safeNotify();
   }
 
   bool _loadingMore = false;
@@ -70,26 +94,36 @@ final class EventListProvider extends ChangeNotifier {
     if (last == null) return;
     _loadingMore = true;
     notifyListeners();
-    final result = await _repository.getActiveEvents(
-      limit: 20,
-      after: last,
-    );
-    result.fold(
-      onSuccess: (more) {
-        if (more.isEmpty) {
-          _hasMoreActive = false;
-        } else {
-          final merged = <PubgetEvent>[..._active];
-          for (final event in more) {
-            if (!merged.any((item) => item.id == event.id)) merged.add(event);
+    try {
+      final result = await _repository.getActiveEvents(
+        limit: 20,
+        after: last,
+      );
+      if (_disposed) return;
+      result.fold(
+        onSuccess: (more) {
+          if (more.isEmpty) {
+            _hasMoreActive = false;
+          } else {
+            final merged = <PubgetEvent>[..._active];
+            for (final event in more) {
+              if (!merged.any((item) => item.id == event.id)) merged.add(event);
+            }
+            _active = merged;
           }
-          _active = merged;
-        }
-      },
-      onFailure: (_) => _hasMoreActive = false,
-    );
-    _loadingMore = false;
-    _safeNotify();
+        },
+        onFailure: (failure) {
+          _failure = failure;
+        },
+      );
+    } on Object {
+      _failure = const UnknownError(
+        'More events could not be loaded. Please retry.',
+      );
+    } finally {
+      _loadingMore = false;
+      _safeNotify();
+    }
   }
 
   Future<void> loadGroup(String groupId) async {

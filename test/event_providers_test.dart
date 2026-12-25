@@ -9,6 +9,17 @@ import 'package:pubget/features/events/providers/event_providers.dart';
 import 'package:pubget/features/events/repositories/event_repository.dart';
 
 void main() {
+  test('Home event read exceptions become a retryable error state', () async {
+    final repository = _FakeEventRepository()..throwHomeReads = true;
+    final provider = EventListProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.loadHome();
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isA<UnknownError>());
+  });
+
   test('duplicate submit is ignored while a request is in flight', () async {
     final repository = _FakeEventRepository();
     final provider = EventProvider(repository: repository);
@@ -120,6 +131,7 @@ final class _FakeEventRepository implements EventRepository {
   int submitCalls = 0;
   int joinCalls = 0;
   int publishCalls = 0;
+  bool throwHomeReads = false;
 
   @override
   Future<Result<void>> archive(String eventId) async =>
@@ -137,8 +149,10 @@ final class _FakeEventRepository implements EventRepository {
   Future<Result<void>> end(String eventId) async => const Success<void>(null);
 
   @override
-  Future<Result<List<PubgetEvent>>> getActiveEvents({PubgetEvent? after, int limit = 20}) async =>
-      const Success(<PubgetEvent>[]);
+  Future<Result<List<PubgetEvent>>> getActiveEvents({PubgetEvent? after, int limit = 20}) async {
+    if (throwHomeReads) throw StateError('events unavailable');
+    return const Success(<PubgetEvent>[]);
+  }
 
   @override
   Future<Result<List<PubgetEvent>>> getGroupEvents({
@@ -164,12 +178,16 @@ final class _FakeEventRepository implements EventRepository {
   }) async => const Success<EventResponse?>(null);
 
   @override
-  Future<Result<List<PubgetEvent>>> getRecentEvents({PubgetEvent? after, int limit = 20}) async =>
-      const Success(<PubgetEvent>[]);
+  Future<Result<List<PubgetEvent>>> getRecentEvents({PubgetEvent? after, int limit = 20}) async {
+    if (throwHomeReads) throw StateError('recent events unavailable');
+    return const Success(<PubgetEvent>[]);
+  }
 
   @override
-  Future<Result<List<PubgetEvent>>> getUpcomingEvents({int limit = 20}) async =>
-      const Success(<PubgetEvent>[]);
+  Future<Result<List<PubgetEvent>>> getUpcomingEvents({int limit = 20}) async {
+    if (throwHomeReads) throw StateError('upcoming events unavailable');
+    return const Success(<PubgetEvent>[]);
+  }
 
   @override
   Future<Result<void>> join(String eventId) async {

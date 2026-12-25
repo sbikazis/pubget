@@ -197,6 +197,17 @@ function memberRank(member) {
 }
 
 function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievements, catalog }) {
+  async function evaluateAchievementSafely(event) {
+    if (!achievements || typeof achievements.evaluate !== "function") return;
+    try {
+      await achievements.evaluate(event);
+    } catch (error) {
+      // Achievement evaluation is enrichment; it must not turn a committed
+      // group mutation into an apparent failure that a client may retry.
+      console.error("Group achievement evaluation failed", error);
+    }
+  }
+
   function requireGroupId(request) {
     const groupId = request.data && request.data.groupId;
     if (!validString(groupId, 128)) {
@@ -239,6 +250,69 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     return { group, member, data: member.data() || {} };
   }
 
+  async function canonicalRoleplayCharacter(groupType, animeId, candidate) {
+    if (!ROLEPLAY_GROUP_TYPES.has(groupType)) {
+      throw new HttpsError(
+        "invalid-argument",
+        "This group does not use roleplay characters.",
+      );
+    }
+    if (!catalog || typeof catalog.getCharacter !== "function") {
+      throw new HttpsError("unavailable", "The character catalog is unavailable.");
+    }
+
+    let canonical;
+    try {
+      canonical = await catalog.getCharacter(candidate.key);
+    } catch (_) {
+      throw new HttpsError("unavailable", "The character catalog is temporarily unavailable.");
+    }
+    if (!canonical || canonical.id !== candidate.key ||
+        !validString(canonical.name, 80)) {
+      throw new HttpsError("invalid-argument", "The selected character is not in the catalog.");
+    }
+
+    if (groupType === "animeRoleplay") {
+      if (!validString(animeId, 128) ||
+          typeof catalog.familyCharacters !== "function") {
+        throw new HttpsError("failed-precondition", "The linked anime roster is unavailable.");
+      }
+      let found = false;
+      try {
+        for (let page = 1; page <= 4; page += 1) {
+          const roster = await catalog.familyCharacters(animeId, {
+            page,
+            limit: 25,
+            query: canonical.name,
+          });
+          if ((roster.items || []).some((item) => item.id === canonical.id)) {
+            found = true;
+            break;
+          }
+          if (!roster.hasNextPage || !roster.items || roster.items.length === 0) {
+            break;
+          }
+        }
+      } catch (_) {
+        throw new HttpsError("unavailable", "The linked anime roster is temporarily unavailable.");
+      }
+      if (!found) {
+        throw new HttpsError(
+          "invalid-argument",
+          "The selected character does not belong to this anime.",
+        );
+      }
+    }
+
+    return {
+      key: canonical.id,
+      name: canonical.name.trim(),
+      avatarUrl: typeof canonical.imageUrl === "string"
+        ? canonical.imageUrl.trim()
+        : "",
+    };
+  }
+
   async function createGroup(request) {
     const uid = authUid(request, HttpsError);
     const data = groupInput(request, HttpsError, uid);
@@ -253,13 +327,47 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     const lockRef = idempotencyKey ?
       db.collection("users").doc(uid).collection("groupCreateKeys").doc(idempotencyKey) :
       null;
+    if (lockRef) {
+      const priorLock = await lockRef.get();
+      if (priorLock.exists) {
+        const priorGroupId = (priorLock.data() || {}).groupId;
+        if (!validString(priorGroupId, 128)) {
+          throw new HttpsError(
+            "failed-precondition",
+            "The previous group creation record is invalid. Contact support.",
+          );
+        }
+        const priorGroup = await groupPath(db, priorGroupId).get();
+        if (!priorGroup.exists || !priorGroup.data()) {
+          throw new HttpsError(
+            "failed-precondition",
+            "The previous group creation could not be recovered. Start a new group draft.",
+          );
+        }
+        return { ok: true, groupId: priorGroupId, group: priorGroup.data() };
+      }
+    }
+    if (data.character) {
+      data.character = await canonicalRoleplayCharacter(
+        data.type,
+        data.animeId,
+        data.character,
+      );
+    }
     let groupRef = db.collection("groups").doc();
     let reused = false;
     await db.runTransaction(async (transaction) => {
       if (lockRef) {
         const lock = await transaction.get(lockRef);
-        if (lock.exists && validString((lock.data() || {}).groupId, 128)) {
-          groupRef = db.collection("groups").doc(lock.data().groupId);
+        if (lock.exists) {
+          const lockedGroupId = (lock.data() || {}).groupId;
+          if (!validString(lockedGroupId, 128)) {
+            throw new HttpsError(
+              "failed-precondition",
+              "The previous group creation record is invalid. Contact support.",
+            );
+          }
+          groupRef = db.collection("groups").doc(lockedGroupId);
           reused = true;
           return;
         }
@@ -323,8 +431,14 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       }
     });
     const created = await groupRef.get();
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (!created.exists || !created.data()) {
+      throw new HttpsError(
+        "failed-precondition",
+        "The earlier group creation could not be recovered. Start a new group draft.",
+      );
+    }
+    if (!reused) {
+      await evaluateAchievementSafely({
         type: "group_created",
         userId: uid,
         source: "group",
@@ -342,6 +456,11 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightData = preflightGroup.data() || {};
     const preflightMember = await memberPath(db, groupId, uid).get();
+    const preflightBan = await groupPath(db, groupId).collection("bans").doc(uid).get();
+    if (preflightBan.exists) {
+      throw new HttpsError("permission-denied", "You are banned from this group.");
+    }
+    if (preflightMember.exists) return { ok: true };
     let canonicalCharacter = null;
     if (!preflightMember.exists) {
       const parsedCharacter = parseCharacter(request.data || {}, HttpsError);
@@ -357,7 +476,9 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         throw new HttpsError("invalid-argument", "This group does not use characters.");
       }
     }
+    let joinedNow = false;
     await db.runTransaction(async (transaction) => {
+      joinedNow = false;
       const groupRef = groupPath(db, groupId);
       const memberRef = memberPath(db, groupId, uid);
       const group = await transaction.get(groupRef);
@@ -447,9 +568,10 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
           usedByUid: uid,
         });
       }
+      joinedNow = true;
     });
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (joinedNow) {
+      await evaluateAchievementSafely({
         type: "group_joined",
         userId: uid,
         source: "group",
@@ -498,6 +620,17 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightData = preflightGroup.data() || {};
     const preflightMember = await memberPath(db, groupId, uid).get();
+    const preflightBan = await groupPath(db, groupId).collection("bans").doc(uid).get();
+    if (preflightBan.exists) {
+      throw new HttpsError("permission-denied", "You are banned from this group.");
+    }
+    const existingRequest = await groupPath(db, groupId)
+      .collection("requests").doc(uid).get();
+    if (preflightMember.exists ||
+        (preflightData.joinPolicy === "approval" &&
+         existingRequest.exists && existingRequest.data().status === "pending")) {
+      return { ok: true };
+    }
     let canonicalCharacter = null;
     if (!preflightMember.exists) {
       const parsedCharacter = parseCharacter(request.data || {}, HttpsError);
@@ -536,6 +669,12 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if (groupData.type !== preflightData.type ||
           groupData.animeId !== preflightData.animeId) {
         throw new HttpsError("aborted", "The roleplay group changed. Refresh and try again.");
+      }
+      if (ROLEPLAY_GROUP_TYPES.has(groupData.type) && !canonicalCharacter) {
+        throw new HttpsError("invalid-argument", "A roleplay character is required.");
+      }
+      if (!ROLEPLAY_GROUP_TYPES.has(groupData.type) && canonicalCharacter) {
+        throw new HttpsError("invalid-argument", "This group does not use characters.");
       }
       const character = canonicalCharacter;
       if (character) {
@@ -602,6 +741,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
 
   async function acceptJoinRequest(request) {
     const { uid, groupId, targetUid } = await requestContext(request, "manageRequests");
+    let acceptedNow = false;
     const preflightGroup = await groupPath(db, groupId).get();
     if (!preflightGroup.exists) throw new HttpsError("not-found", "Group not found.");
     const preflightRequest = await groupPath(db, groupId)
@@ -624,6 +764,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       throw new HttpsError("failed-precondition", "This group does not use characters.");
     }
     await db.runTransaction(async (transaction) => {
+      acceptedNow = false;
       const context = await actorContext(transaction, groupId, uid);
       const role = await transaction.get(rolePath(db, groupId, memberRank(context.data)));
       if (!permissionFor(context.data, role.data(), "manageRequests")) {
@@ -638,7 +779,18 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         transaction.get(groupRef.collection("bans").doc(targetUid)),
       ]);
       const data = context.group.data() || {};
-      if (!joinRequest.exists || joinRequest.data().status !== "pending") {
+      if (!joinRequest.exists) {
+        throw new HttpsError("not-found", "Join request not found.");
+      }
+      const requestData = joinRequest.data() || {};
+      if (requestData.status === "accepted") {
+        if (member.exists) return;
+        throw new HttpsError(
+          "failed-precondition",
+          "The accepted request has no matching group membership.",
+        );
+      }
+      if (requestData.status !== "pending") {
         throw new HttpsError("not-found", "Join request not found.");
       }
       if (ban.exists) {
@@ -651,7 +803,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if ((data.membersCount || 0) >= (data.maxMembers || 0)) {
         throw new HttpsError("resource-exhausted", "This group is full.");
       }
-      const requestData = joinRequest.data() || {};
       if (data.type !== preflightData.type || data.animeId !== preflightData.animeId) {
         throw new HttpsError("aborted", "The roleplay group changed. Refresh and try again.");
       }
@@ -688,10 +839,12 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       transaction.update(requestRef, {
         status: "accepted",
         decidedAt: FieldValue.serverTimestamp(),
+        decidedBy: uid,
       });
+      acceptedNow = true;
     });
-    if (achievements && typeof achievements.evaluate === "function") {
-      await achievements.evaluate({
+    if (acceptedNow) {
+      await evaluateAchievementSafely({
         type: "group_joined",
         userId: targetUid,
         source: "group",
@@ -709,7 +862,26 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       if (!permissionFor(context.data, role.data(), "manageRequests")) {
         throw new HttpsError("permission-denied", "You cannot manage join requests.");
       }
-      transaction.delete(groupPath(db, groupId).collection("requests").doc(targetUid));
+      const requestRef = groupPath(db, groupId)
+        .collection("requests")
+        .doc(targetUid);
+      const request = await transaction.get(requestRef);
+      if (!request.exists) {
+        throw new HttpsError("not-found", "Join request not found.");
+      }
+      const requestData = request.data() || {};
+      if (requestData.status === "rejected") return;
+      if (requestData.status !== "pending") {
+        throw new HttpsError(
+          "failed-precondition",
+          "Only pending join requests can be rejected.",
+        );
+      }
+      transaction.update(requestRef, {
+        status: "rejected",
+        decidedAt: FieldValue.serverTimestamp(),
+        decidedBy: uid,
+      });
     });
     return { ok: true };
   }
@@ -1193,6 +1365,17 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         "Characters can only be reserved in roleplay groups.",
       );
     }
+    // Idempotent retry: the caller already owns this character.
+    const currentKey = preflightMember.data().roleplayCharacter &&
+      preflightMember.data().roleplayCharacter.key;
+    if (currentKey === characterKey) {
+      const currentReservation = await groupPath(db, groupId)
+        .collection("characters").doc(characterKey).get();
+      if (currentReservation.exists &&
+          currentReservation.data().reservedByUid === uid) {
+        return { ok: true };
+      }
+    }
     const character = await resolveCanonicalRoleplayCharacter(preflightData, characterKey);
     await db.runTransaction(async (transaction) => {
       const memberRef = memberPath(db, groupId, uid);
@@ -1211,7 +1394,8 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
       }
       if (groupData.type !== preflightData.type ||
-          groupData.animeId !== preflightData.animeId) {
+          groupData.animeId !== preflightData.animeId ||
+          !ROLEPLAY_GROUP_TYPES.has(groupData.type)) {
         throw new HttpsError("aborted", "The roleplay group changed. Refresh and try again.");
       }
       if (reserved.exists && reserved.data().reservedByUid !== uid) {
@@ -1233,7 +1417,7 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         reservedByUid: uid,
         reservedAt: FieldValue.serverTimestamp(),
         name: character.name,
-        avatarUrl: character.avatarUrl,
+        avatarUrl: typeof character.avatarUrl === "string" ? character.avatarUrl : "",
       });
       transaction.update(memberRef, { roleplayCharacter: character });
     });
@@ -1248,10 +1432,11 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       throw new HttpsError("invalid-argument", "characterKey is invalid.");
     }
     await db.runTransaction(async (transaction) => {
-      const characterRef = groupPath(db, groupId).collection("characters").doc(characterKey);
+      const groupRef = groupPath(db, groupId);
+      const characterRef = groupRef.collection("characters").doc(characterKey);
       const memberRef = memberPath(db, groupId, uid);
       const [group, character, member] = await Promise.all([
-        transaction.get(groupPath(db, groupId)),
+        transaction.get(groupRef),
         transaction.get(characterRef),
         transaction.get(memberRef),
       ]);
