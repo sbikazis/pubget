@@ -244,10 +244,22 @@ void main() {
     tester,
   ) async {
     final profiles = FakeProfileRepository();
+    final users = FakeUserRepository();
+    final onboarding = OnboardingProvider(repository: users);
+    await onboarding.saveProfile(
+      authUser: const AuthUser(id: 'user-1', email: 'fan@example.com'),
+      username: 'anime_fan',
+      displayName: 'Anime Fan',
+      avatarUrl: 'https://example.test/fan.jpg',
+      favoriteAnimeIds: const <String>[],
+      isProfileCompleted: true,
+    );
+    users.user = onboarding.profile;
     await tester.pumpWidget(
       _harness(
         repository: FakeAnimeRepository(),
         profiles: profiles,
+        onboarding: onboarding,
         child: const AnimeDetailsPage(animeId: '52991'),
       ),
     );
@@ -377,6 +389,7 @@ Widget _harness({
   TextDirection textDirection = TextDirection.ltr,
   FakeProfileRepository? profiles,
   KirariRepository? kirari,
+  OnboardingProvider? onboarding,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -393,7 +406,8 @@ Widget _harness({
       user: const AuthUser(id: 'user-1', email: 'fan@example.com'),
     ),
   )..initialize();
-  final onboarding = OnboardingProvider(repository: FakeUserRepository());
+  final onboardingProvider =
+      onboarding ?? OnboardingProvider(repository: FakeUserRepository());
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<NetworkService>.value(value: network),
@@ -404,7 +418,9 @@ Widget _harness({
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
-      ChangeNotifierProvider<OnboardingProvider>.value(value: onboarding),
+      ChangeNotifierProvider<OnboardingProvider>.value(
+        value: onboardingProvider,
+      ),
       if (kirari != null) Provider<KirariRepository>.value(value: kirari),
       if (child is AnimeCharacterPage) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),

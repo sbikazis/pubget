@@ -31,6 +31,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   final Map<String, Failure> _customListFailures = <String, Failure>{};
   final Map<String, int> _customListRequestGenerations = <String, int>{};
   int _customListRequestGeneration = 0;
+  LoadingState _customListsState = LoadingState.initial;
+  Failure? _customListsFailure;
   final Map<String, List<CustomListMembership>> _membershipsByAnime =
       <String, List<CustomListMembership>>{};
   LoadingState _state = LoadingState.initial;
@@ -64,6 +66,13 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   List<AnimeCustomList> get customLists =>
       List<AnimeCustomList>.unmodifiable(_customListsById.values);
 
+  /// Aggregate state of the custom-lists subsection, independent from the
+  /// main watchlist state so a failed custom-list read can show a retryable
+  /// error instead of an empty collection.
+  LoadingState get customListsState => _customListsState;
+
+  Failure? get customListsFailure => _customListsFailure;
+
   AnimeCustomList? customListById(String listId) => _customListsById[listId];
 
   AnimeCustomListDetail? customListDetail(String listId) =>
@@ -89,6 +98,8 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _customListLoading.clear();
     _customListFailures.clear();
     _customListRequestGenerations.clear();
+    _customListsState = LoadingState.initial;
+    _customListsFailure = null;
     _membershipsByAnime.clear();
     _state = LoadingState.initial;
     _failure = null;
@@ -108,7 +119,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     }
     final generation = ++_loadGeneration;
     _state = _entries.isEmpty ? LoadingState.loading : LoadingState.refreshing;
+    _customListsState = _customListsById.isEmpty
+        ? LoadingState.loading
+        : LoadingState.refreshing;
     _failure = null;
+    _customListsFailure = null;
     _safeNotify();
     try {
       final values = await Future.wait<Object>([
@@ -147,14 +162,26 @@ final class AnimeLibraryProvider extends ChangeNotifier {
         _customListsById
           ..clear()
           ..addEntries(items.map((item) => MapEntry(item.id, item)));
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
       },
-      onFailure: (_) {},
+      onFailure: (failure) {
+        _customListsFailure = failure;
+        _customListsState = _customListsById.isEmpty
+            ? LoadingState.error
+            : LoadingState.offline;
+      },
     );
       _safeNotify();
     } on Object catch (error) {
       if (_disposed || generation != _loadGeneration) return;
-      _failure = mapFirebaseFailure(error);
+      final mapped = mapFirebaseFailure(error);
+      _failure = mapped;
+      _customListsFailure = mapped;
       _state = _entries.isEmpty ? LoadingState.error : LoadingState.offline;
+      _customListsState = _customListsById.isEmpty
+          ? LoadingState.error
+          : LoadingState.offline;
       _safeNotify();
     }
   }
