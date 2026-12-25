@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:firebase_core/firebase_core.dart';
@@ -22,6 +24,15 @@ Failure mapEditException(Object error) {
   if (error is FirebaseException) {
     return _mapCode(error.code, error.message);
   }
+  // Only a genuine transport failure proves the device is offline. The SDK's
+  // `unavailable`/`deadline-exceeded` codes come back from a reachable server
+  // and must never be presented as "No connection" (issue #200).
+  if (error.runtimeType.toString() == 'SocketException') {
+    return const NetworkError('Check your connection and try again.');
+  }
+  if (error is TimeoutException) {
+    return const TimeoutError('The upload timed out. Please try again.');
+  }
   final text = error.toString().toLowerCase();
   if (text.contains('not authorized') || text.contains('permission')) {
     return const PermissionError(
@@ -39,10 +50,17 @@ Failure _mapCode(String code, String? message) {
   if (normalized == 'canceled' || normalized == 'cancelled') {
     return const CancelledError('Upload canceled.');
   }
-  if (normalized == 'unavailable' ||
-      normalized == 'deadline-exceeded' ||
-      normalized == 'network-request-failed') {
+  if (normalized == 'network-request-failed' ||
+      normalized == 'network-error') {
     return const NetworkError('Check your connection and try again.');
+  }
+  if (normalized == 'deadline-exceeded') {
+    return const TimeoutError('The upload took too long. Please retry.');
+  }
+  if (normalized == 'unavailable') {
+    return const UnavailableError(
+      'The upload service is temporarily unavailable. Please retry.',
+    );
   }
   if (normalized == 'unauthenticated') {
     return const PermissionError(

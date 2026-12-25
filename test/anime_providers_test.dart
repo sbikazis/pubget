@@ -101,7 +101,8 @@ void main() {
   });
 
   test('cast provider converts thrown cast reads into retryable errors', () async {
-    final repository = FakeAnimeRepository()..throwCharacters = true;
+    final repository = FakeAnimeRepository()
+      ..charactersError = StateError('anime cast failed');
     final provider = AnimeCastProvider(repository: repository);
     addTearDown(provider.dispose);
 
@@ -109,7 +110,7 @@ void main() {
     expect(provider.state, LoadingState.error);
     expect(provider.failure, isNotNull);
 
-    repository.throwCharacters = false;
+    repository.charactersError = null;
     await provider.retry();
     expect(provider.state, LoadingState.empty);
     expect(provider.characters, isEmpty);
@@ -117,7 +118,8 @@ void main() {
   });
 
   test('character provider converts thrown detail reads into retryable errors', () async {
-    final repository = FakeAnimeRepository()..throwCharacterDetails = true;
+    final repository = FakeAnimeRepository()
+      ..characterDetailsError = StateError('character details failed');
     final provider = AnimeCharacterProvider(repository: repository);
     addTearDown(provider.dispose);
 
@@ -125,7 +127,7 @@ void main() {
     expect(provider.state, LoadingState.error);
     expect(provider.failure, isNotNull);
 
-    repository.throwCharacterDetails = false;
+    repository.characterDetailsError = null;
     await provider.retry();
     expect(provider.state, LoadingState.loaded);
     expect(provider.character?.id, '10');

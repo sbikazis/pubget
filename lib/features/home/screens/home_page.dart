@@ -249,57 +249,61 @@ class HomeTopBar extends StatelessWidget implements PreferredSizeWidget {
             constraints: const BoxConstraints(maxWidth: 640),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: edgePad),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    const PubgetLogoMark(key: Key('home-logo'), size: logoSize),
-                    if (_showCoins)
-                      PubgetKatanaCoinChip(
-                        balance: coins!,
-                        tooltip: copy.store,
-                        compact: true,
-                        onPressed: () => AppNavigation.go(context, '/store'),
-                      ),
-                    PubgetLuxuryStoreButton(
-                      tooltip: copy.store,
-                      size: iconSize,
-                      onPressed: () => AppNavigation.go(context, '/store'),
-                    ),
-                    PubgetLuxurySearchButton(
-                      tooltip: copy.search,
-                      size: iconSize,
-                      onPressed: () => AppNavigation.go(context, '/search'),
-                    ),
-                    PubgetLuxuryNotifyButton(
-                      tooltip: copy.notifications,
-                      badge: notifyCount,
-                      size: iconSize,
-                      onPressed: () =>
-                          AppNavigation.go(context, '/notifications'),
-                    ),
-                    _BarIconBox(
-                      child: GestureDetector(
-                        key: const Key('home-avatar'),
-                        onTap: () => AppNavigation.go(context, '/profile'),
-                        child: FittedBox(
-                          child: EquippedAvatar(
-                            imageUrl: avatarUrl,
-                            name: name,
-                            frameId: frameId,
-                            size: PubgetAvatarSize.nav,
-                            compactFrame: true,
-                          ),
+              // The shell owns Directionality. Forcing RTL here mirrored the
+              // entire bar in English while the rest of the app stayed LTR.
+              child: Row(
+                mainAxisSize: MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  const PubgetLogoMark(key: Key('home-logo'), size: logoSize),
+                  if (_showCoins)
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: PubgetKatanaCoinChip(
+                          balance: coins!,
+                          tooltip: copy.store,
+                          compact: true,
+                          onPressed: () => AppNavigation.go(context, '/store'),
                         ),
                       ),
                     ),
-                    const _BarIconBox(
-                      child: AppShellMenuButton(size: iconSize),
+                  PubgetLuxuryStoreButton(
+                    tooltip: copy.store,
+                    size: iconSize,
+                    onPressed: () => AppNavigation.go(context, '/store'),
+                  ),
+                  PubgetLuxurySearchButton(
+                    tooltip: copy.search,
+                    size: iconSize,
+                    onPressed: () => AppNavigation.go(context, '/search'),
+                  ),
+                  PubgetLuxuryNotifyButton(
+                    tooltip: copy.notifications,
+                    badge: notifyCount,
+                    size: iconSize,
+                    onPressed: () =>
+                        AppNavigation.go(context, '/notifications'),
+                  ),
+                  _BarIconBox(
+                    child: GestureDetector(
+                      key: const Key('home-avatar'),
+                      onTap: () => AppNavigation.go(context, '/profile'),
+                      child: FittedBox(
+                        child: EquippedAvatar(
+                          imageUrl: avatarUrl,
+                          name: name,
+                          frameId: frameId,
+                          size: PubgetAvatarSize.nav,
+                          compactFrame: true,
+                        ),
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                  const _BarIconBox(child: AppShellMenuButton(size: iconSize)),
+                ],
               ),
             ),
           ),

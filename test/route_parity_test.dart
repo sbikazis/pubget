@@ -47,11 +47,21 @@ void main() {
 
   test('Anime Hub production DI registers its tab catalog provider', () {
     final source = File('lib/app/pubget_app.dart').readAsStringSync();
+    final runtimeProviders = File(
+      'lib/features/anime/providers/anime_hub_runtime_providers.dart',
+    ).readAsStringSync();
+    // Production DI wires the hub's tab catalog provider through the shared
+    // runtime provider list, so the widget tests and the live /anime route
+    // exercise the same dependency graph.
+    expect(source, contains('animeHubRuntimeProviders()'));
     expect(
-      source,
+      runtimeProviders,
       contains('ChangeNotifierProvider<AnimeHubCatalogProvider>'),
     );
-    expect(source, contains('repository: context.read<AnimeRepository>()'));
+    expect(
+      runtimeProviders,
+      contains('repository: context.read<AnimeRepository>()'),
+    );
     expect(source, contains('maxRetries: 0'));
     expect(
       source,

@@ -284,6 +284,33 @@ Widget _recommendationsSection(BuildContext context) {
           provider.state == LoadingState.loading) {
         return const SizedBox.shrink();
       }
+      if (provider.state == LoadingState.error) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: copy.checkConnection,
+            failure: provider.failure,
+            onRetry: provider.load,
+            retryLabel: copy.retry,
+          ),
+        );
+      }
+      if (provider.state == LoadingState.offline) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetOfflineState(
+            message: copy.checkConnection,
+            onRetry: provider.load,
+          ),
+        );
+      }
       if (provider.recommendations.isEmpty) {
         return const SizedBox.shrink();
       }

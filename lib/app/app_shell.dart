@@ -110,7 +110,7 @@ class _AppShellState extends State<AppShell> {
                     icon: Icons.groups_outlined,
                     selectedIcon: Icons.groups,
                     label: copy.tabGroups,
-                    badge: unread.groups,
+                    badge: unread.myGroups,
                     onTap: () => _go(path, AppShellTab.groups),
                   ),
                   _TabButton(
@@ -119,7 +119,7 @@ class _AppShellState extends State<AppShell> {
                     icon: Icons.group_outlined,
                     selectedIcon: Icons.group,
                     label: copy.tabJoined,
-                    badge: unread.groups,
+                    badge: unread.joinedGroups,
                     onTap: () => _go(path, AppShellTab.joined),
                   ),
                   _TabButton(

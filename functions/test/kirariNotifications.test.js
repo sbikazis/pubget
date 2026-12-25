@@ -106,6 +106,22 @@ test("Kirari comments notify the video creator but not the commenter", async () 
 });
 
 
+test("Kirari sticker comments notify without an empty notification body", async () => {
+  const calls = [];
+  const triggers = createNotificationTriggers({
+    db: makeDb({ reel: { creatorId: "creator", status: "published", moderationStatus: "approved" } }),
+    builder: { async build(payload) { calls.push(payload); } },
+  });
+  await triggers.kirariComment({
+    params: { reelId: "reel-1", commentId: "comment-2" },
+    data: { data: () => ({
+      authorId: "fan-1", text: "", stickerKey: "reactions/heart", status: "published",
+    }) },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body, "Sent a sticker");
+});
+
 test("Kirari moderation approval notifies followers when the reel becomes visible", async () => {
   const calls = [];
   const triggers = createNotificationTriggers({

@@ -10,6 +10,7 @@ head_sampling_rate = 1
 
 [vars]
 FIREBASE_PROJECT_ID = "pubget-aaf27"
+FIREBASE_STORAGE_BUCKET = "pubget-aaf27.firebasestorage.app"
 KIRARI_R2_SERVICE_ACCOUNT_EMAIL = "452313838148-compute@developer.gserviceaccount.com"
 KIRARI_R2_SERVICE_AUDIENCE = "https://pubget-media.pubget.workers.dev"
 

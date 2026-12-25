@@ -603,11 +603,13 @@ final class RoleplayGroupContext {
     required this.type,
     this.animeId,
     required this.reservedKeys,
+    this.currentCharacter,
   });
 
   final GroupType? type;
   final String? animeId;
   final Set<String> reservedKeys;
+  final RoleplayCharacter? currentCharacter;
 }
 
 final class GroupJoinPayload {

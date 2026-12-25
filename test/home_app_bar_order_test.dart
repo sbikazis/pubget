@@ -5,7 +5,11 @@ import 'package:pubget/app/app_shell_tab.dart';
 import 'package:pubget/features/home/screens/home_page.dart';
 
 void main() {
-  Future<void> pumpBar(WidgetTester tester, {required Size size}) async {
+  Future<void> pumpBar(
+    WidgetTester tester, {
+    required Size size,
+    TextDirection direction = TextDirection.rtl,
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -14,7 +18,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: direction,
           child: AppShellScope(
             openDrawer: () {},
             currentTab: AppShellTab.discover,
@@ -33,7 +37,10 @@ void main() {
     );
   }
 
-  void expectBarLayout(WidgetTester tester) {
+  void expectBarLayout(
+    WidgetTester tester, {
+    TextDirection direction = TextDirection.rtl,
+  }) {
     final logo = tester.getRect(find.byKey(const Key('home-logo')));
     final coins = tester.getRect(find.byKey(const Key('home-coins')));
     final store = tester.getRect(find.byKey(const Key('home-store')));
@@ -42,17 +49,22 @@ void main() {
     final avatar = tester.getRect(find.byKey(const Key('home-avatar')));
     final menu = tester.getRect(find.byKey(const Key('app-shell-menu')));
 
-    // Master Spec §4.1 — RTL order, right to left.
+    // Master Spec §4.1 has a fixed RTL slot order; in LTR the same slots
+    // mirror as a unit with the shell's Directionality, never partially.
     final ordered = <Rect>[logo, coins, store, search, notify, avatar, menu];
+    final rtl = direction == TextDirection.rtl;
     for (var i = 0; i < ordered.length - 1; i++) {
       expect(
-        ordered[i].right,
-        greaterThan(ordered[i + 1].right),
-        reason: 'slot $i must sit to the right of slot ${i + 1}',
+        rtl ? ordered[i].right : ordered[i].left,
+        rtl ? greaterThan(ordered[i + 1].right) : lessThan(ordered[i + 1].left),
+        reason:
+            'slot $i must sit on the ${rtl ? 'right' : 'left'} of slot ${i + 1}',
       );
       expect(
-        ordered[i].left,
-        greaterThanOrEqualTo(ordered[i + 1].right),
+        rtl ? ordered[i].left : ordered[i].right,
+        rtl
+            ? greaterThanOrEqualTo(ordered[i + 1].right)
+            : lessThanOrEqualTo(ordered[i + 1].left),
         reason: 'slot $i overlaps slot ${i + 1}',
       );
     }
@@ -75,5 +87,16 @@ void main() {
   testWidgets('home bar has zero overlap on a narrow phone', (tester) async {
     await pumpBar(tester, size: const Size(360, 800));
     expectBarLayout(tester);
+  });
+
+  testWidgets('home bar mirrors as a unit in English, never hardcoded RTL', (
+    tester,
+  ) async {
+    await pumpBar(
+      tester,
+      size: const Size(360, 800),
+      direction: TextDirection.ltr,
+    );
+    expectBarLayout(tester, direction: TextDirection.ltr);
   });
 }

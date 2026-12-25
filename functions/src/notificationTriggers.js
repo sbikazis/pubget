@@ -307,7 +307,9 @@ function createNotificationTriggers({ db, builder }) {
       metadata: { commentId: event.params.commentId, parentId: comment.parentId || null },
       groupKey: "kirari_comments_" + reelId,
       pushWorthy: false, title: comment.parentId ? "New reply" : "New comment",
-      body: String(comment.text || "Someone commented on your video").slice(0, 180),
+      body: comment.stickerKey
+        ? "Sent a sticker"
+        : String(comment.text || "Someone commented on your video").slice(0, 180),
     });
   }
 

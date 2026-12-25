@@ -159,4 +159,30 @@ final class KirariCopy {
   String get pinnedComment => _strings.pick('Pinned', 'مثبّت');
   String get pinComment => _strings.pick('Pin comment', 'تثبيت التعليق');
   String get unpinComment => _strings.pick('Unpin comment', 'إلغاء تثبيت التعليق');
+  String get stickers => _strings.pick('Stickers', 'الملصقات');
+  String get sendSticker => _strings.pick('Send a sticker', 'إرسال ملصق');
+  String get stickerComment => _strings.pick('Sticker comment', 'تعليق بملصق');
+  String get commentRemoved => _strings.pick('Comment removed', 'تم حذف التعليق');
+  String get appeal => _strings.pick('Appeal decision', 'الطعن في القرار');
+  String get appealTitle => _strings.pick('Appeal a moderation decision', 'الطعن في قرار الاعتدال');
+  String get appealReason => _strings.pick('Why should this video be reviewed again?', 'لماذا يجب إعادة مراجعة هذا الفيديو؟');
+  String get appealEvidence => _strings.pick('Evidence URL (optional, https)', 'رابط دليل (اختياري، https)');
+  String get appealSubmit => _strings.pick('Submit appeal', 'إرسال الطعن');
+  String get cancel => _strings.pick('Cancel', 'إلغاء');
+  String get appealPending => _strings.pick('Appeal pending review', 'الطعن قيد المراجعة');
+  String get appealResolved => _strings.pick('Appeal resolved', 'تم البت في الطعن');
+  String get appealNone => _strings.pick('No appeal submitted', 'لم يتم تقديم طعن');
+  String get reelState => _strings.pick('Status', 'الحالة');
+  String get reelStateLabel => _strings.pick('Video state', 'حالة الفيديو');
+  String moderationLabel(String state) => switch (state) {
+    'removed' => _strings.pick('Removed', 'محذوف'),
+    'restricted' => _strings.pick('Restricted', 'مقيّد'),
+    'moderation_pending' => _strings.pick('Under review', 'قيد المراجعة'),
+    'rejected' => _strings.pick('Rejected', 'مرفوض'),
+    'ready' => _strings.pick('Ready', 'جاهز'),
+    'published' => _strings.pick('Published', 'منشور'),
+    _ => _strings.pick('Processing', 'قيد المعالجة'),
+  };
+  String get appealLoadError => _strings.pick('Could not load the appeal state. Please retry.', 'تعذّر تحميل حالة الطعن. حاول مجددًا.');
+  String get appealSubmitError => _strings.pick('Could not submit the appeal. Please retry.', 'تعذّر إرسال الطعن. حاول مجددًا.');
 }

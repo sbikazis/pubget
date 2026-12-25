@@ -156,7 +156,7 @@ jobs:
           node-version: '20'
 
       - name: Test Worker domains and route contracts
-        run: npx --yes vitest@3.2.4 run worker/src/index.test.ts worker/src/index.routes.test.ts worker/src/index.kirari.test.ts worker/src/firebaseAuth.test.ts worker/src/identity.test.ts worker/src/storageMigration.test.ts worker/src/groups.test.ts worker/src/chatMediaObjects.test.ts worker/src/audioObjects.test.ts worker/src/fanWorksObjects.test.ts worker/src/firestoreGateway.test.ts worker/src/firestoreGatewayWrites.test.ts worker/src/coreReads.test.ts worker/src/callables.test.ts worker/src/gameSystemWorker.test.ts worker/src/gameNotificationsFcm.test.ts worker/src/homeSectionsWorker.test.ts worker/src/chatMedia.test.ts
+        run: npx --yes vitest@3.2.4 run worker/src/index.test.ts worker/src/index.routes.test.ts worker/src/index.kirari.test.ts worker/src/firebaseAuth.test.ts worker/src/identity.test.ts worker/src/storageMigration.test.ts worker/src/groups.test.ts worker/src/chatMediaObjects.test.ts worker/src/audioObjects.test.ts worker/src/fanWorksObjects.test.ts worker/src/firestoreGateway.test.ts worker/src/firestoreGatewayWrites.test.ts worker/src/coreReads.test.ts worker/src/callables.test.ts worker/src/gameSystemWorker.test.ts worker/src/gameNotificationsFcm.test.ts worker/src/homeSectionsWorker.test.ts worker/src/groupDisband.test.ts worker/src/chatMedia.test.ts
 
   rules-gate:
     name: Firestore and Storage rules tests
@@ -198,3 +198,35 @@ jobs:
       # under `emulators:exec`, so a PR catches what a deploy would.
       - name: Rules and e2e tests
         run: npm test
+
+
+  # A successful native APK compile does not prove the Web target initializes.
+  # Fetch the public Firebase Hosting config and compile the same release
+  # artifact that the Hosting workflow will publish.
+  web-build:
+    name: Flutter Web release build with Firebase configuration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch and validate Firebase Web configuration
+        run: python3 scripts/fetch_firebase_web_config.py /tmp/pubget-firebase-web-defines.json
+
+      - name: Build Web release
+        run: flutter build web --release --dart-define-from-file=/tmp/pubget-firebase-web-defines.json

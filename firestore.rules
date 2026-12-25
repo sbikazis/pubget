@@ -60,7 +60,9 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid));
     }
     function groupMember(groupId) {
-      return signedIn() && groupExists(groupId) && member(groupId, request.auth.uid);
+      return signedIn() && groupExists(groupId) &&
+        member(groupId, request.auth.uid) &&
+        !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
     function memberRoleName(groupId) {
       return get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role;
@@ -956,7 +958,8 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
       match /characters/{characterId} {
-        allow read: if signedIn();
+        // Character reservations reveal group participation; only current members may read them.
+        allow read: if groupMember(groupId);
         allow create: if groupExists(groupId) &&
           request.resource.data.keys().hasOnly(
             ['userId','characterName','imageUrl','reservedAt']) &&
@@ -1033,14 +1036,23 @@ service cloud.firestore {
         data.get('groupId', '') is string &&
         groupMember(data.get('groupId', ''));
     }
-        function eventInMultiGroup(eventId) {
-      // Rules functions cannot loop. Multi-group membership is enforced through
-      // the loop-free participants subcollection: the app writes a
-      // participants/{uid} record only after groupMember() passes (same gate
-      // as the green single-group path). Creator/global/single-group members
-      // are already readable via eventVisibleToUser's other branches.
-      return signedIn() &&
-        exists(/databases/$(database)/documents/events/$(eventId)/participants/$(request.auth.uid));
+    function eventInMultiGroup(eventId) {
+      // Evaluate current group membership at read time. Do not trust the
+      // audienceMemberIds snapshot: it becomes stale when a member leaves or
+      // is removed. Firestore rules cannot iterate lists, so multi-group
+      // events are capped at ten target groups and each slot is checked.
+      let ids = eventDoc(eventId).get('groupIds', []);
+      return signedIn() && ids is list && ids.size() <= 10 &&
+        ((ids.size() > 0 && groupMember(ids[0])) ||
+         (ids.size() > 1 && groupMember(ids[1])) ||
+         (ids.size() > 2 && groupMember(ids[2])) ||
+         (ids.size() > 3 && groupMember(ids[3])) ||
+         (ids.size() > 4 && groupMember(ids[4])) ||
+         (ids.size() > 5 && groupMember(ids[5])) ||
+         (ids.size() > 6 && groupMember(ids[6])) ||
+         (ids.size() > 7 && groupMember(ids[7])) ||
+         (ids.size() > 8 && groupMember(ids[8])) ||
+         (ids.size() > 9 && groupMember(ids[9])));
     }
     function eventVisibleToUser(eventId) {
       return signedIn() && eventRecordExists(eventId) &&
@@ -1245,7 +1257,8 @@ service cloud.firestore {
         return signedIn() &&
           (resource.data.creatorId == request.auth.uid ||
            (resource.data.status == 'published' &&
-            resource.data.moderationStatus == 'approved'));
+            resource.data.moderationStatus == 'approved' &&
+            resource.data.visibility == 'public'));
       }
       allow read: if fanWorkVisible();
       allow create, update, delete: if false;
@@ -1283,14 +1296,16 @@ service cloud.firestore {
         allow read: if signedIn() && fanWorkExists() &&
           (fanWorkData().creatorId == request.auth.uid ||
            (fanWorkData().status == 'published' &&
-            fanWorkData().moderationStatus == 'approved'));
+            fanWorkData().moderationStatus == 'approved' &&
+            fanWorkData().visibility == 'public'));
         allow create, update, delete: if false;
       }
       match /comments/{commentId} {
         allow read: if signedIn() && fanWorkExists() &&
           (fanWorkData().creatorId == request.auth.uid ||
            (fanWorkData().status == 'published' &&
-            fanWorkData().moderationStatus == 'approved'));
+            fanWorkData().moderationStatus == 'approved' &&
+            fanWorkData().visibility == 'public'));
         allow create, update, delete: if false;
         match /likes/{uid} {
           allow read: if self(uid);

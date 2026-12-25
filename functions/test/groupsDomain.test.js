@@ -130,7 +130,7 @@ test("roleplay reservation rejects incomplete character payloads", async () => {
       auth: { uid: "alice" },
       data: {
         groupId: "g1",
-        characterKey: "hero",
+        characterKey: "",
         character: { name: "" },
       },
     }),
@@ -316,6 +316,78 @@ function fakeDb(store) {
     }),
   };
 }
+
+test("membership and character mutations fail closed once group cleanup is pending", async () => {
+  const store = {
+    "groups/g1": {
+      founderId: "founder",
+      deletionPending: true,
+      joinPolicy: "approval",
+      membersCount: 2,
+      maxMembers: 20,
+      type: "public",
+    },
+    "groups/g1/members/founder": {
+      uid: "founder",
+      role: "mikado",
+      rankV2: "mikado",
+    },
+    "groups/g1/members/bob": {
+      uid: "bob",
+      role: "ronin",
+      rankV2: "ronin",
+      roleplayCharacter: { key: "hero", name: "Hero" },
+    },
+    "groups/g1/characters/hero": {
+      reservedByUid: "bob",
+      name: "Hero",
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+
+  await assert.rejects(
+    domain.joinGroup({ auth: { uid: "carol" }, data: { groupId: "g1" } }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    domain.requestToJoin({ auth: { uid: "carol" }, data: { groupId: "g1" } }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    domain.leaveGroup({ auth: { uid: "bob" }, data: { groupId: "g1" } }),
+    (error) => error.code === "failed-precondition",
+  );
+
+  await assert.rejects(
+    domain.reserveRoleplayCharacter({
+      auth: { uid: "bob" },
+      data: {
+        groupId: "g1",
+        characterKey: "rival",
+        character: { key: "rival", name: "Rival", avatarUrl: "" },
+      },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    domain.releaseRoleplayCharacter({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", characterKey: "hero" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+
+  assert.equal(store["groups/g1"].membersCount, 2);
+  assert.equal(store["groups/g1/members/bob"] !== undefined, true);
+  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/characters/rival"], undefined);
+  assert.equal(store["groups/g1/members/carol"], undefined);
+  assert.equal(store["groups/g1/requests/carol"], undefined);
+});
 
 test("createGroup persists welcomeMessage and chatBackgroundUrl", async () => {
   const store = { "users/alice": {} };
@@ -592,6 +664,10 @@ test("the reserved roster reveals keys only, never who holds them", async () => 
     db: {
       collection: () => ({
         doc: () => ({
+          get: async () => ({
+            exists: true,
+            data: () => ({ type: "openRoleplay" }),
+          }),
           collection: () => ({
             get: async () => ({
               docs: [{ id: "hero" }, { id: "rival" }],

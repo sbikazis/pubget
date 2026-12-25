@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pubget/features/groups/data/sticker_catalog.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/kirari/screens/kirari_feed_page.dart';
 
@@ -104,6 +105,33 @@ void main() {
     expect(find.text('Pin comment'), findsNothing);
     expect(find.text('Unpin comment'), findsNothing);
     expect(find.text('Report comment'), findsOneWidget);
+  });
+
+  testWidgets('a sticker comment renders the catalog sticker instead of empty text', (
+    tester,
+  ) async {
+    final repository = _FakeCommentsRepository([
+      <String, dynamic>{
+        'id': 'sticker-1',
+        'text': '',
+        'stickerKey': 'reactions/heart',
+        'authorId': 'viewer',
+        'status': 'published',
+        'likesCount': 0,
+      },
+    ]);
+
+    await _pump(tester, repository);
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is StickerMark && widget.stickerKey == 'reactions/heart',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byWidgetPredicate((widget) =>
+        widget is Text && widget.data == 'text-sticker-1'), findsNothing);
   });
 
   testWidgets('loading another page does not duplicate a comment', (

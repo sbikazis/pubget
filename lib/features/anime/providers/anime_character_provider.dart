@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/firebase_failure_mapper.dart';
-import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
@@ -29,6 +28,7 @@ final class AnimeCharacterProvider extends ChangeNotifier {
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   bool _disposed = false;
+  int _generation = 0;
   String? _loadedId;
 
   AnimeCharacter? get character => _character;
@@ -40,48 +40,51 @@ final class AnimeCharacterProvider extends ChangeNotifier {
   Future<void> load(String characterId, {bool refresh = false}) async {
     final id = characterId.trim();
     if (id.isEmpty) {
+      _generation++;
+      _loadedId = null;
+      _character = null;
+      _stats = null;
+      _rank = null;
       _state = LoadingState.empty;
       _failure = const NotFoundError(AnimeStrings.detailsMissing);
       _safeNotify();
       return;
     }
     if (!refresh && _loadedId == id && _character != null) return;
+    final idChanged = _loadedId != id;
+    final generation = ++_generation;
     _loadedId = id;
     _state = LoadingState.loading;
     _failure = null;
-    if (!refresh) {
+    if (idChanged || !refresh) {
       _character = null;
       _stats = null;
       _rank = null;
     }
     _safeNotify();
-    unawaited(_loadAggregates(id));
-    Result<AnimeCharacter> profile;
+    unawaited(_loadAggregates(id, generation));
     try {
-      profile = await _repository.getCharacterDetails(id);
-    } on Object catch (error) {
-      profile = FailureResult<AnimeCharacter>(
-        mapFirebaseFailure(
-          error,
-          message: 'Anime character details could not be loaded.',
-        ),
+      final profile = await _repository.getCharacterDetails(id);
+      if (_disposed || _generation != generation || _loadedId != id) return;
+      profile.fold(
+        onSuccess: (character) {
+          _character = character;
+          _state = LoadingState.loaded;
+          _failure = null;
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = failure is NotFoundError
+              ? LoadingState.empty
+              : animeFailureState(failure, hasContent: _character != null);
+        },
       );
+    } on Object catch (error) {
+      if (_disposed || _generation != generation || _loadedId != id) return;
+      _failure = mapFirebaseFailure(error);
+      _state = animeFailureState(_failure!, hasContent: _character != null);
     }
-    if (_disposed || _loadedId != id) return;
-    profile.fold(
-      onSuccess: (character) {
-        _character = character;
-        _state = LoadingState.loaded;
-        _failure = null;
-      },
-      onFailure: (failure) {
-        _failure = failure;
-        _state = failure is NotFoundError
-            ? LoadingState.empty
-            : animeFailureState(failure, hasContent: _character != null);
-      },
-    );
-    _safeNotify();
+    if (!_disposed && _generation == generation) _safeNotify();
   }
 
   Future<void> retry() {
@@ -90,25 +93,26 @@ final class AnimeCharacterProvider extends ChangeNotifier {
     return load(id, refresh: true);
   }
 
-  Future<void> _loadAggregates(String characterId) async {
+  Future<void> _loadAggregates(String characterId, int generation) async {
     final social = _social;
     if (social == null) return;
-    Result<CharacterCommunityStats?> stats;
-    Result<List<CharacterCommunityStats>> ranking;
     try {
-      stats = await social.getCharacterStats(characterId);
-      ranking = await social.listPopularCharacters(limit: 100);
+      final stats = await social.getCharacterStats(characterId);
+      final ranking = await social.listPopularCharacters(limit: 100);
+      if (_disposed || _generation != generation || _loadedId != characterId) {
+        return;
+      }
+      _stats = stats.valueOrNull ?? _stats;
+      final items = ranking.valueOrNull;
+      if (items != null) {
+        final index = items.indexWhere((item) => item.characterId == characterId);
+        _rank = index < 0 ? null : index + 1;
+      }
+      _safeNotify();
     } on Object {
-      return;
+      // Community aggregates are enrichment; the canonical character page
+      // remains usable when social statistics are temporarily unavailable.
     }
-    if (_disposed || _loadedId != characterId) return;
-    _stats = stats.valueOrNull ?? _stats;
-    final items = ranking.valueOrNull;
-    if (items != null) {
-      final index = items.indexWhere((item) => item.characterId == characterId);
-      _rank = index < 0 ? null : index + 1;
-    }
-    _safeNotify();
   }
 
   void _safeNotify() {
@@ -118,6 +122,7 @@ final class AnimeCharacterProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _generation++;
     super.dispose();
   }
 }

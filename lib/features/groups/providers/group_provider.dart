@@ -44,6 +44,7 @@ final class GroupProvider extends ChangeNotifier {
   LeaveState get leaveState => _leaveState;
   Future<void>? get leaveOperation => _leaveOperation;
   bool get isMember => _membership != null;
+
   /// Mikado rank or document founder id match (ownership fallback).
   bool get isFounder =>
       _membership?.role == PubgetRank.mikado ||
@@ -66,8 +67,16 @@ final class GroupProvider extends ChangeNotifier {
   bool get canWarn => GroupAuthority.canWarn(_membership);
   bool get canViewBannedMembers =>
       GroupAuthority.canViewBannedMembers(_membership);
-  int get unreadCount =>
-      _joinedGroups.where((group) => group.hasUnread).length;
+  int get unreadCount => _joinedGroups.where((group) => group.hasUnread).length;
+
+  /// Unread in groups founded by [userId] — backs the "My Groups" tab badge.
+  int foundedUnreadCount(String userId) =>
+      foundedGroups(userId).where((group) => group.hasUnread).length;
+
+  /// Unread in groups joined but not founded by [userId] — backs the "Joined"
+  /// tab badge so it never duplicates the "My Groups" badge.
+  int memberUnreadCount(String userId) =>
+      memberGroups(userId).where((group) => group.hasUnread).length;
   bool get viewerBanned => _viewerBanned;
   bool get pendingRequest => _pendingRequest;
   bool get creating => _creating;
@@ -159,30 +168,33 @@ final class GroupProvider extends ChangeNotifier {
     _joinedState = LoadingState.loading;
     notifyListeners();
     final first = Completer<void>();
-    _joinedSubscription = _repository.watchJoinedGroups(userId).listen(
-      (result) {
-        if (_disposed) return;
-        result.fold(
-          onSuccess: (groups) {
-            _joinedGroups = groups;
-            _joinedFailure = null;
-            _joinedState =
-                groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
+    _joinedSubscription = _repository
+        .watchJoinedGroups(userId)
+        .listen(
+          (result) {
+            if (_disposed) return;
+            result.fold(
+              onSuccess: (groups) {
+                _joinedGroups = groups;
+                _joinedFailure = null;
+                _joinedState = groups.isEmpty
+                    ? LoadingState.empty
+                    : LoadingState.loaded;
+              },
+              onFailure: (failure) {
+                _joinedFailure = failure;
+                _joinedState = failure is NetworkError
+                    ? LoadingState.offline
+                    : LoadingState.error;
+              },
+            );
+            if (!first.isCompleted) first.complete();
+            notifyListeners();
           },
-          onFailure: (failure) {
-            _joinedFailure = failure;
-            _joinedState = failure is NetworkError
-                ? LoadingState.offline
-                : LoadingState.error;
+          onError: (_) {
+            if (!first.isCompleted) first.complete();
           },
         );
-        if (!first.isCompleted) first.complete();
-        notifyListeners();
-      },
-      onError: (_) {
-        if (!first.isCompleted) first.complete();
-      },
-    );
     await first.future;
   }
 
@@ -241,7 +253,10 @@ final class GroupProvider extends ChangeNotifier {
     GroupJoinPayload? join,
   }) async {
     _start();
-    final result = await _repository.requestToJoin(groupId: groupId, join: join);
+    final result = await _repository.requestToJoin(
+      groupId: groupId,
+      join: join,
+    );
     result.fold(
       onSuccess: (_) {
         _pendingRequest = true;

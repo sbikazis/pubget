@@ -104,9 +104,21 @@ function can(member, role, permission, group) {
 }
 
 async function actorContext(transaction, db, groupId, uid, HttpsError) {
-  const group = await transaction.get(groupRef(db, groupId));
-  const member = await transaction.get(memberRef(db, groupId, uid));
+  const [group, member, ban] = await Promise.all([
+    transaction.get(groupRef(db, groupId)),
+    transaction.get(memberRef(db, groupId, uid)),
+    transaction.get(groupRef(db, groupId).collection("bans").doc(uid)),
+  ]);
   if (!group.exists) throw new HttpsError("not-found", "Group not found.");
+  const groupData = group.data() || {};
+  if (groupData.deletionPending === true) {
+    throw new HttpsError("failed-precondition", "Group cleanup is in progress.");
+  }
+  // A ban is an independent deny signal. Do not rely only on the member
+  // document having been removed: legacy/partial moderation writes must fail closed.
+  if (ban.exists) {
+    throw new HttpsError("permission-denied", "You are banned from this group.");
+  }
   if (!member.exists) {
     throw new HttpsError("permission-denied", "You are not a group member.");
   }
@@ -115,7 +127,7 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
     groupRef(db, groupId).collection("roles").doc(memberData.role || "ronin"),
   );
   return {
-    group: group.data() || {},
+    group: groupData,
     member: memberData,
     role: role.exists ? role.data() : null,
   };
@@ -323,10 +335,17 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         metadata: { groupId, messageId },
       }).catch(() => {});
     }
+    const createdAt = timestampDate(response && response.createdAt);
     return {
       ok: true,
       messageId,
-      message: { ...response, createdAt: new Date().toISOString() },
+      message: {
+        ...response,
+        // A retry must return the original server creation time, not the
+        // retry's wall-clock time. New writes use a serverTimestamp sentinel
+        // until Firestore resolves it, so the callable supplies a fallback.
+        createdAt: createdAt ? createdAt.toISOString() : new Date().toISOString(),
+      },
     };
   }
 
