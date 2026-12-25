@@ -14,6 +14,15 @@ service cloud.firestore {
         (request.auth.token.admin == true || request.auth.token.moderator == true);
     }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function accountActive() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('moderationState', 'clear') != 'restricted' ||
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+          .get('restrictedUntil', null) is timestamp &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.restrictedUntil <= request.time);
+    }
+
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -60,7 +69,7 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid));
     }
     function groupMember(groupId) {
-      return signedIn() && groupExists(groupId) &&
+      return signedIn() && accountActive() && groupExists(groupId) &&
         member(groupId, request.auth.uid) &&
         !exists(/databases/$(database)/documents/groups/$(groupId)/bans/$(request.auth.uid));
     }
@@ -334,7 +343,7 @@ service cloud.firestore {
         /databases/$(database)/documents/users/$(uid)/notifications/$(notificationId));
     }
     function chatParticipant(chatId) {
-      return signedIn() &&
+      return signedIn() && accountActive() &&
         exists(/databases/$(database)/documents/privateChats/$(chatId)) &&
         (request.auth.uid in
            get(/databases/$(database)/documents/privateChats/$(chatId))
@@ -601,6 +610,23 @@ service cloud.firestore {
          false);
       allow delete: if false;
 
+      match /mutedChats/{conversationKey} {
+        allow read: if self(uid);
+        allow create, update: if self(uid) &&
+          request.resource.data.keys().hasOnly([
+            'scopeType','scopeId','muted','updatedAt','mutedUntil'
+          ]) &&
+          request.resource.data.scopeType in ['groups','privateChats'] &&
+          request.resource.data.scopeId is string &&
+          request.resource.data.scopeId.size() > 0 &&
+          request.resource.data.scopeId.size() <= 128 &&
+          request.resource.data.muted is bool &&
+          request.resource.data.updatedAt == request.time &&
+          (!request.resource.data.keys().hasAny(['mutedUntil']) ||
+           request.resource.data.mutedUntil == null ||
+           request.resource.data.mutedUntil is timestamp);
+        allow delete: if self(uid);
+      }
       match /notifications/{notificationId} {
         allow read: if self(uid);
         // Notification creation, read timestamps and counters are server-owned.
@@ -940,6 +966,28 @@ service cloud.firestore {
       match /transferConfirmations/{uid} {
         allow read, create, update, delete: if false;
       }
+      match /typing/{uid} {
+        allow read: if groupMember(groupId);
+        allow create, update: if self(uid) && groupMember(groupId) &&
+          request.resource.data.keys().hasOnly(['typingUntil','updatedAt']) &&
+          request.resource.data.typingUntil is timestamp &&
+          request.resource.data.typingUntil > request.time &&
+          request.resource.data.typingUntil <= request.time + duration.value(10, 's') &&
+          request.resource.data.updatedAt == request.time;
+        allow delete: if self(uid) && groupMember(groupId);
+      }
+      match /presence/{uid} {
+        allow read: if groupMember(groupId);
+        allow create, update: if self(uid) && groupMember(groupId) &&
+          request.resource.data.keys().hasOnly([
+            'online','lastActiveAt','lastSeenAt'
+          ]) &&
+          request.resource.data.online is bool &&
+          request.resource.data.lastActiveAt == request.time &&
+          (!request.resource.data.keys().hasAny(['lastSeenAt']) ||
+           request.resource.data.lastSeenAt is timestamp);
+        allow delete: if false;
+      }
       match /messages/{messageId} {
         allow read: if groupMember(groupId);
         // New chat writes are server-authoritative so sender identity,
@@ -1000,6 +1048,28 @@ service cloud.firestore {
       // callables so Block, Fan/Friend, and whoCanMessageMe cannot be
       // bypassed from a tampered client.
       allow create, update, delete: if false;
+      match /typing/{uid} {
+        allow read: if chatParticipant(chatId);
+        allow create, update: if self(uid) && chatParticipant(chatId) &&
+          request.resource.data.keys().hasOnly(['typingUntil','updatedAt']) &&
+          request.resource.data.typingUntil is timestamp &&
+          request.resource.data.typingUntil > request.time &&
+          request.resource.data.typingUntil <= request.time + duration.value(10, 's') &&
+          request.resource.data.updatedAt == request.time;
+        allow delete: if self(uid) && chatParticipant(chatId);
+      }
+      match /presence/{uid} {
+        allow read: if chatParticipant(chatId);
+        allow create, update: if self(uid) && chatParticipant(chatId) &&
+          request.resource.data.keys().hasOnly([
+            'online','lastActiveAt','lastSeenAt'
+          ]) &&
+          request.resource.data.online is bool &&
+          request.resource.data.lastActiveAt == request.time &&
+          (!request.resource.data.keys().hasAny(['lastSeenAt']) ||
+           request.resource.data.lastSeenAt is timestamp);
+        allow delete: if false;
+      }
       match /messages/{messageId} {
         allow read: if chatParticipant(chatId);
         allow create, update, delete: if false;

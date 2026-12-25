@@ -21,6 +21,7 @@ const MAX_BYTES: Record<string, number> = {
   gif: 10 * 1024 * 1024,
   video: 100 * 1024 * 1024,
   audio: 10 * 1024 * 1024,
+  file: 25 * 1024 * 1024,
 };
 
 const ALLOWED_TYPES: Record<string, Set<string>> = {
@@ -28,6 +29,7 @@ const ALLOWED_TYPES: Record<string, Set<string>> = {
   gif: new Set(["image/gif"]),
   video: new Set(["video/mp4", "video/webm", "video/quicktime"]),
   audio: new Set(["audio/mpeg", "audio/aac", "audio/ogg", "audio/mp4"]),
+  file: new Set(["application/pdf"]),
 };
 
 const MEDIA_KIND: Record<string, string> = {
@@ -35,6 +37,7 @@ const MEDIA_KIND: Record<string, string> = {
   gif: "image",
   video: "reels",
   audio: "audio",
+  file: "documents",
 };
 
 function fail(HttpsError: ChatMediaDependencies["HttpsError"], code: string, message: string): never {
@@ -74,13 +77,17 @@ export function createChatMediaRegistrar({
     const mediaId = data.mediaId;
     const key = data.key;
     const mediaType = data.mediaType;
+    const fileName = data.fileName;
     const storedMediaType = mediaType === "gif" ? "image" : mediaType;
 
     if ((scopeType !== "groups" && scopeType !== "privateChats") ||
         typeof scopeId !== "string" || !/^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) ||
         typeof mediaId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(mediaId) ||
         typeof key !== "string" || typeof mediaType !== "string" ||
-        !Object.hasOwn(ALLOWED_TYPES, mediaType)) {
+        !Object.hasOwn(ALLOWED_TYPES, mediaType) ||
+        (mediaType === "file" && (typeof fileName !== "string" ||
+          !fileName.trim() || fileName.length > 128 || /[\\/]/.test(fileName) ||
+          !/\.pdf$/i.test(fileName)))) {
       return fail(HttpsError, "invalid-argument", "Chat media details are invalid.");
     }
 
@@ -92,7 +99,7 @@ export function createChatMediaRegistrar({
     const filename = parts[3] ?? "";
     if (parts.length !== 4 || parts[0] !== scopeType ||
         parts[1] !== scopeId || parts[2] !== uid ||
-        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a)$/.test(filename)) {
+        !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf)$/.test(filename)) {
       return fail(HttpsError, "permission-denied", "This media does not belong to this conversation.");
     }
 
@@ -194,7 +201,11 @@ export function createChatMediaRegistrar({
         originalPath: key,
         thumbnailPath: storedMediaType === "image" ? key : null,
         mediumPath: storedMediaType === "image" ? key : null,
+        fileName: mediaType === "file" ? fileName.trim() : null,
         status: "ready",
+        // Original bytes are immediately readable; image/video derivatives
+        // are a separate retryable stage and must not gate the original.
+        derivativeStatus: storedMediaType === "audio" || mediaType === "file" ? "ready" : "pending",
         mediaBackend: "r2",
         contentType,
         sizeBytes: object.size,
@@ -219,7 +230,7 @@ export function createChatMediaRegistrar({
  * share one transaction, preventing a send/discard race from deleting a
  * message's attachment.
  */
-export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMediaDependencies) {
+export function createChatMediaDiscarder({ db, bucket, FieldValue, HttpsError }: ChatMediaDependencies) {
   return async function discardChatMedia(request: ChatMediaRequest) {
     const uid = request.auth?.uid;
     if (typeof uid !== "string" || !uid.trim()) {
@@ -238,6 +249,49 @@ export function createChatMediaDiscarder({ db, FieldValue, HttpsError }: ChatMed
     const parent = db.collection(scopeType).doc(scopeId);
     const messagesQuery = parent.collection("messages").where("mediaId", "==", mediaId);
     const mediaRef = parent.collection("media").doc(mediaId);
+    const existingMedia = await mediaRef.get();
+    if (!existingMedia.exists) {
+      // Registration may fail after the R2 PUT but before Firestore metadata
+      // exists. Queue a durable cleanup by the uploader-owned object key so
+      // a transient registration failure cannot strand an unreferenced blob.
+      const key = data.key;
+      if (typeof key !== "string" || !bucket) {
+        return { ok: true, mediaId, queued: false };
+      }
+      const parts = key.split("/");
+      const filename = parts[3] ?? "";
+      if (parts.length !== 4 || parts[0] !== scopeType ||
+          parts[1] !== scopeId || parts[2] !== uid ||
+          !/^[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov|mp3|aac|ogg|m4a|pdf)$/.test(filename)) {
+        return fail(HttpsError, "permission-denied", "This media does not belong to you.");
+      }
+      const object = await bucket.head(key);
+      if (!object) return { ok: true, mediaId, queued: false };
+      const metadata = object.customMetadata ?? {};
+      if (metadata.uploadedBy !== uid || metadata.scopeType !== scopeType ||
+          metadata.scopeId !== scopeId) {
+        return fail(HttpsError, "permission-denied", "This media does not belong to you.");
+      }
+      const keys = [key];
+      if (/\.(?:jpg|jpeg|png|webp|gif|mp4|webm|mov)$/i.test(filename)) {
+        const stem = filename.replace(/\.[^.]+$/, "");
+        keys.push(`${parts[0]}/${parts[1]}/${parts[2]}/${stem}_thumb.jpg`);
+        if (/\.(?:jpg|jpeg|png|webp|gif)$/i.test(filename)) {
+          keys.push(`${parts[0]}/${parts[1]}/${parts[2]}/${stem}_medium.jpg`);
+        }
+      }
+      const jobId = `orphan_${scopeType}_${encodeURIComponent(scopeId)}_${mediaId}`;
+      await db.collection("chatMediaCleanup").doc(jobId).set({
+        scopeType,
+        scopeId,
+        mediaId,
+        keys: [...new Set(keys)],
+        status: "pending",
+        attempts: 0,
+        requestedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      return { ok: true, mediaId, queued: true };
+    }
     await db.runTransaction(async (transaction: any) => {
       const conversation = await transaction.get(parent);
       if (!conversation.exists) {

@@ -1,13 +1,13 @@
 "use strict";
 
 const MESSAGE_TYPES = new Set([
-  "text", "image", "video", "sticker", "gif", "audio",
+  "text", "image", "video", "sticker", "gif", "audio", "file",
   "system", "event", "game",
 ]);
 const USER_MESSAGE_TYPES = new Set([
-  "text", "image", "video", "sticker", "gif", "audio",
+  "text", "image", "video", "sticker", "gif", "audio", "file",
 ]);
-const MEDIA_TYPES = new Set(["image", "video", "sticker", "gif", "audio"]);
+const MEDIA_TYPES = new Set(["image", "video", "sticker", "gif", "audio", "file"]);
 const STICKER_CATALOG = Object.freeze({
   "reactions/heart": { category: "reactions", name: "Heart" },
   "reactions/laugh": { category: "reactions", name: "Laugh" },
@@ -104,10 +104,11 @@ function can(member, role, permission, group) {
 }
 
 async function actorContext(transaction, db, groupId, uid, HttpsError) {
-  const [group, member, ban] = await Promise.all([
+  const [group, member, ban, account] = await Promise.all([
     transaction.get(groupRef(db, groupId)),
     transaction.get(memberRef(db, groupId, uid)),
     transaction.get(groupRef(db, groupId).collection("bans").doc(uid)),
+    transaction.get(db.collection("users").doc(uid)),
   ]);
   if (!group.exists) throw new HttpsError("not-found", "Group not found.");
   const groupData = group.data() || {};
@@ -118,6 +119,17 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
   // document having been removed: legacy/partial moderation writes must fail closed.
   if (ban.exists) {
     throw new HttpsError("permission-denied", "You are banned from this group.");
+  }
+  const accountData = account.exists ? account.data() || {} : {};
+  if (accountData.moderationState === "restricted") {
+    const expiry = accountData.restrictedUntil;
+    const expiryMs = expiry && typeof expiry.toMillis === "function"
+      ? expiry.toMillis()
+      : expiry instanceof Date ? expiry.getTime()
+        : typeof expiry === "number" ? expiry : NaN;
+    if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+      throw new HttpsError("permission-denied", "This account is currently restricted.");
+    }
   }
   if (!member.exists) {
     throw new HttpsError("permission-denied", "You are not a group member.");
@@ -136,6 +148,7 @@ async function actorContext(transaction, db, groupId, uid, HttpsError) {
 function expectedMediaType(type) {
   if (type === "video") return "video";
   if (type === "audio") return "audio";
+  if (type === "file") return "file";
   return "image";
 }
 
@@ -291,7 +304,8 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         senderAvatar: identity.senderAvatar,
         senderRole: context.member.role || "ronin",
         type: data.type,
-        text: data.type === "text" ? data.text.trim() : null,
+        text: data.type === "text" ? data.text.trim()
+          : data.type === "file" ? (media.fileName || "File") : null,
         mediaId: catalogSticker || !MEDIA_TYPES.has(data.type) ? null : data.mediaId,
         mediaUrl: media
           ? (media.mediumPath || media.originalPath)
@@ -626,9 +640,14 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     }
 
     if (fromGroup) {
-      const sourceMember = await memberRef(db, sourceGroupId, uid).get();
-      if (!sourceMember.exists) {
-        throw new HttpsError("permission-denied", "You are not a group member.");
+      const [sourceGroup, sourceMember, sourceBan] = await Promise.all([
+        groupRef(db, sourceGroupId).get(),
+        memberRef(db, sourceGroupId, uid).get(),
+        groupRef(db, sourceGroupId).collection("bans").doc(uid).get(),
+      ]);
+      if (!sourceGroup.exists || (sourceGroup.data() || {}).deletionPending === true ||
+          !sourceMember.exists || sourceBan.exists) {
+        throw new HttpsError("permission-denied", "You cannot access the source group.");
       }
     } else {
       // A private source must actually belong to the sender.
@@ -782,9 +801,16 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         "A structured report reason is required.",
       );
     }
-    const member = await memberRef(db, groupId, reporterId).get();
-    if (!member.exists) {
-      throw new HttpsError("permission-denied", "You are not a group member.");
+    const [group, member, ban] = await Promise.all([
+      groupRef(db, groupId).get(),
+      memberRef(db, groupId, reporterId).get(),
+      groupRef(db, groupId).collection("bans").doc(reporterId).get(),
+    ]);
+    if (!group.exists || (group.data() || {}).deletionPending === true) {
+      throw new HttpsError("not-found", "Group not found.");
+    }
+    if (!member.exists || ban.exists) {
+      throw new HttpsError("permission-denied", "You are not allowed to report in this group.");
     }
     const message = await messageRef(db, groupId, messageId).get();
     if (!message.exists) throw new HttpsError("not-found", "Message not found.");

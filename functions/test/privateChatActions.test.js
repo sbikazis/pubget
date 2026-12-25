@@ -285,6 +285,8 @@ test("deleting private media queues scoped R2 cleanup and hides the media", asyn
   assert.equal(jobs.length, 1);
   assert.deepEqual(jobs[0][1].keys.sort(), [
     "privateChats/chat-alice-bob/alice/a.jpg",
+    "privateChats/chat-alice-bob/alice/a_medium.jpg",
+    "privateChats/chat-alice-bob/alice/a_thumb.jpg",
     "privateChats/chat-alice-bob/alice/m.jpg",
     "privateChats/chat-alice-bob/alice/t.jpg",
   ]);
@@ -311,6 +313,8 @@ test("deleting group media queues cleanup in the same transaction", async () => 
   assert.equal(jobs.length, 1);
   assert.deepEqual(jobs[0][1].keys.sort(), [
     "groups/club/alice/a.jpg",
+    "groups/club/alice/a_medium.jpg",
+    "groups/club/alice/a_thumb.jpg",
     "groups/club/alice/m.jpg",
     "groups/club/alice/t.jpg",
   ]);
@@ -629,4 +633,23 @@ test("a deleted private message cannot be forwarded", async () => {
     }),
     (error) => error.code === "failed-precondition",
   );
+});
+
+
+test("an actively restricted account cannot read or mutate a private conversation through callables", async () => {
+  const seed = seedPrivateChat();
+  seed["users/alice"] = {
+    moderationState: "restricted",
+    restrictedUntil: new Date(Date.now() + 60_000),
+  };
+  const db = createFakeDb(seed, { strictOrder: true });
+  const chat = privateHandlers(db);
+  await assert.rejects(
+    chat.markMessagesRead({
+      ...auth("alice"),
+      data: { chatId: "chat-alice-bob", messageIds: ["m1"] },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(CHAT + "/messages/m1").text, "original");
 });

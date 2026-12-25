@@ -38,6 +38,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
   final Set<String> _deliveredMessageIds = <String>{};
   final Set<String> _readMessageIds = <String>{};
   final Set<String> _pendingReadIds = <String>{};
+  final Set<String> _pendingDeliveredIds = <String>{};
+  Timer? _receiptRetryTimer;
+  int _receiptRetryAttempt = 0;
   final Map<String, int> _autoRetryAttempt = <String, int>{};
   final Map<String, Timer> _autoRetryTimers = <String, Timer>{};
   final Set<String> _autoRetryInFlight = <String>{};
@@ -119,6 +122,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     _deliveredMessageIds.clear();
     _readMessageIds.clear();
     _pendingReadIds.clear();
+    _pendingDeliveredIds.clear();
+    _receiptRetryTimer?.cancel();
+    _receiptRetryAttempt = 0;
     _hasMore = true;
     _loadingMore = false;
     _readInFlight = false;
@@ -162,6 +168,8 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     if (generation != _sessionGeneration) return;
     _cancelAllAutoRetries();
     _pendingReadIds.clear();
+    _pendingDeliveredIds.clear();
+    _receiptRetryTimer?.cancel();
     _pending.clear();
     _groupId = null;
     _currentUserId = null;
@@ -837,30 +845,59 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     required int generation,
   }) async {
     if (_readInFlight || !_isSession(groupId, generation)) return;
-    final ids = _pendingReadIds
+    final readIds = _pendingReadIds
         .where((id) => !_readMessageIds.contains(id))
         .take(50)
         .toList(growable: false);
-    if (ids.isEmpty) return;
+    final deliveredIds = _pendingDeliveredIds
+        .where((id) => !_deliveredMessageIds.contains(id))
+        .take(50)
+        .toList(growable: false);
+    if (readIds.isEmpty && deliveredIds.isEmpty) return;
     _readInFlight = true;
-    final result = await _repository.markAsRead(
-      groupId: groupId,
-      messageIds: ids,
-    );
+    final result = readIds.isNotEmpty
+        ? await _repository.markAsRead(groupId: groupId, messageIds: readIds)
+        : await _repository.markAsDelivered(
+            groupId: groupId, messageIds: deliveredIds,
+          );
     if (!_isSession(groupId, generation)) return;
     _readInFlight = false;
     if (result.isSuccess) {
-      _readMessageIds.addAll(ids);
-      _deliveredMessageIds.addAll(ids);
-      _pendingReadIds.removeAll(ids);
+      _receiptRetryAttempt = 0;
+      _receiptRetryTimer?.cancel();
+      if (readIds.isNotEmpty) {
+        _readMessageIds.addAll(readIds);
+        _deliveredMessageIds.addAll(readIds);
+        _pendingReadIds.removeAll(readIds);
+        _pendingDeliveredIds.removeAll(readIds);
+      } else {
+        _deliveredMessageIds.addAll(deliveredIds);
+        _pendingDeliveredIds.removeAll(deliveredIds);
+      }
     } else {
       _failure = result.failureOrNull;
       _safeNotify();
+      _scheduleReceiptRetry(groupId, generation);
       return;
     }
     if (_isSession(groupId, generation)) {
       await _drainReadReceipts(groupId: groupId, generation: generation);
     }
+  }
+
+  void _scheduleReceiptRetry(String groupId, int generation) {
+    if (_disposed || !_isSession(groupId, generation) ||
+        _receiptRetryTimer?.isActive == true) return;
+    final delay = chatSendBackoffDelay(_receiptRetryAttempt.clamp(0, 8));
+    _receiptRetryAttempt++;
+    _receiptRetryTimer = Timer(delay, () {
+      _receiptRetryTimer = null;
+      if (_isSession(groupId, generation)) {
+        unawaited(_drainReadReceipts(
+          groupId: groupId, generation: generation,
+        ));
+      }
+    });
   }
 
   Future<Result<void>> updateBackground(String? backgroundUrl) {
@@ -1091,6 +1128,15 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     // be retried instead of waiting for a second DNS probe to succeed.
     if (_network?.canAttemptRequest == true) {
       _kickPendingRetries(forceImmediate: true);
+      final groupId = _groupId;
+      if (groupId != null) {
+        _receiptRetryTimer?.cancel();
+        _receiptRetryTimer = null;
+        _receiptRetryAttempt = 0;
+        unawaited(_drainReadReceipts(
+          groupId: groupId, generation: _sessionGeneration,
+        ));
+      }
     }
   }
 
@@ -1232,24 +1278,13 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     final uid = _currentUserId;
     final generation = _sessionGeneration;
     if (groupId == null || uid == null) return;
-    final ids = incoming
-        .where(
-          (message) =>
-              message.senderId != uid &&
-              !message.isOptimistic &&
-              !_deliveredMessageIds.contains(message.id),
-        )
-        .map((message) => message.id)
-        .take(50)
-        .toList(growable: false);
-    if (ids.isEmpty) return;
-    final result = await _repository.markAsDelivered(
-      groupId: groupId,
-      messageIds: ids,
-    );
-    if (_isSession(groupId, generation) && result.isSuccess) {
-      _deliveredMessageIds.addAll(ids);
-    }
+    _pendingDeliveredIds.addAll(incoming
+        .where((message) =>
+            message.senderId != uid &&
+            !message.isOptimistic &&
+            !_deliveredMessageIds.contains(message.id))
+        .map((message) => message.id));
+    await _drainReadReceipts(groupId: groupId, generation: generation);
   }
 
   @override
@@ -1257,6 +1292,7 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     _disposed = true;
     _network?.removeListener(_onNetworkChanged);
     _cancelAllAutoRetries();
+    _receiptRetryTimer?.cancel();
     for (final notifier in _uploadUi.values) {
       notifier.dispose();
     }

@@ -1,6 +1,24 @@
 "use strict";
 
 function createNotificationTriggers({ db, builder }) {
+  async function filterConversationMuted(recipientIds, scopeType, scopeId) {
+    const now = Date.now();
+    const checks = await Promise.all(recipientIds.map(async (uid) => {
+      const snapshot = await db.collection("users").doc(uid)
+        .collection("mutedChats").doc(`${scopeType}_${scopeId}`)
+        .get().catch(() => null);
+      if (!snapshot || !snapshot.exists) return uid;
+      const data = snapshot.data() || {};
+      if (data.muted !== true) return uid;
+      const until = data.mutedUntil;
+      const untilMs = until && typeof until.toMillis === "function"
+        ? until.toMillis()
+        : until instanceof Date ? until.getTime() : null;
+      return untilMs !== null && untilMs <= now ? uid : null;
+    }));
+    return checks.filter(Boolean);
+  }
+
   async function groupMessage(event) {
     const message = event.data && event.data.data();
     if (!message || !message.senderId || message.type === "system") return;
@@ -16,6 +34,10 @@ function createNotificationTriggers({ db, builder }) {
     const recipientIds = members.docs.map((doc) => doc.id)
       .filter((uid) => uid !== message.senderId && uid !== "system");
     if (!recipientIds.length) return;
+    const allowedRecipients = await filterConversationMuted(
+      recipientIds, "groups", groupId,
+    );
+    if (!allowedRecipients.length) return;
     const senderName = sender.data()?.username || "شخص ما";
     const groupName = group.data()?.name || "مجموعة";
     const body = typeof message.text === "string" && message.text.trim()
@@ -23,7 +45,7 @@ function createNotificationTriggers({ db, builder }) {
       : `${senderName}: رسالة جديدة`;
     return builder.build({
       id: `group_message_${groupId}_${messageId}`,
-      recipientIds,
+      recipientIds: allowedRecipients,
       type: "group_message",
       actorId: message.senderId,
       targetId: groupId,
@@ -124,6 +146,10 @@ function createNotificationTriggers({ db, builder }) {
       (uid) => uid && uid !== message.senderId,
     );
     if (!recipientIds.length) return;
+    const allowedRecipients = await filterConversationMuted(
+      recipientIds, "privateChats", chatId,
+    );
+    if (!allowedRecipients.length) return;
     const sender = await db.collection("users").doc(message.senderId).get();
     const senderName = (sender.exists && sender.data()?.username) ||
       message.senderName ||
@@ -133,7 +159,7 @@ function createNotificationTriggers({ db, builder }) {
       : "رسالة خاصة جديدة";
     return builder.build({
       id: `private_message_${chatId}_${messageId}`,
-      recipientIds,
+      recipientIds: allowedRecipients,
       type: "private_message",
       actorId: message.senderId,
       targetId: chatId,
