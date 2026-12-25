@@ -416,13 +416,6 @@ AppRoute _routeFromUri(Uri uri) {
       return ParameterizedRoute(path: '/anime', parameters: query);
     }
     final second = segments[1];
-    if (second == 'cast') {
-      return entity(
-        path: '/anime/cast',
-        key: 'animeId',
-        id: query['animeId'] ?? '',
-      );
-    }
     if (second == 'character') {
       return segments.length == 3
           ? entity(
