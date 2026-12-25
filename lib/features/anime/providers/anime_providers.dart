@@ -714,6 +714,8 @@ final class AnimeDetailsProvider extends ChangeNotifier {
   bool _disposed = false;
   String? _loadedId;
   String? _userId;
+  String? _favoriteProfileId;
+  int _favoriteBindingGeneration = 0;
   List<String> _favoriteIds = const <String>[];
   bool _savingFavorite = false;
   OnboardingProvider? _onboarding;
@@ -744,10 +746,19 @@ final class AnimeDetailsProvider extends ChangeNotifier {
     required List<String> favoriteIds,
     OnboardingProvider? onboarding,
   }) {
+    final profileId = onboarding?.profile?.id;
+    if (_userId != userId || _favoriteProfileId != profileId) {
+      _favoriteBindingGeneration += 1;
+      _favoriteIds = const <String>[];
+    }
     _userId = userId;
+    _favoriteProfileId = profileId;
     _onboarding = onboarding;
     if (_savingFavorite) return;
-    if (onboarding?.profile == null) return;
+    if (userId == null || profileId != userId) {
+      _favoriteIds = const <String>[];
+      return;
+    }
     _favoriteIds = List<String>.unmodifiable(favoriteIds);
   }
 
@@ -863,9 +874,12 @@ final class AnimeDetailsProvider extends ChangeNotifier {
     if (anime == null ||
         userId == null ||
         profiles == null ||
+        _favoriteProfileId != userId ||
         _savingFavorite) {
       return;
     }
+    final bindingGeneration = _favoriteBindingGeneration;
+    final onboarding = _onboarding;
     final current = [..._favoriteIds];
     final exists = current.contains(anime.id);
     if (!exists && current.length >= 50) {
@@ -889,10 +903,18 @@ final class AnimeDetailsProvider extends ChangeNotifier {
       result = FailureResult<PubgetUser>(animeFailureFromError(error));
     }
     if (_disposed) return;
+    if (_userId != userId ||
+        _favoriteProfileId != userId ||
+        _favoriteBindingGeneration != bindingGeneration) {
+      _savingFavorite = false;
+      _favoriteIds = const <String>[];
+      _safeNotify();
+      return;
+    }
     result.fold(
       onSuccess: (profile) {
         _favoriteIds = profile.favoriteAnimeIds;
-        _onboarding?.applyFavoriteAnimeIds(profile.favoriteAnimeIds);
+        onboarding?.applyFavoriteAnimeIds(profile.favoriteAnimeIds);
         _analytics?.logEvent(
           exists ? 'anime_unfavorite' : 'anime_favorite',
           parameters: {'animeId': anime.id},

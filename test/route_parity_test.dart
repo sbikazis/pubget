@@ -39,10 +39,39 @@ void main() {
     '/group': 'groupId',
     '/profile': 'uid',
     '/anime/details': 'animeId',
+    '/anime/cast': 'animeId',
     '/anime/character': 'characterId',
     '/anime/studio': 'studioId',
     '/store/item': 'itemId',
   };
+
+  test('Anime Hub production DI registers its tab catalog provider', () {
+    final source = File('lib/app/pubget_app.dart').readAsStringSync();
+    final runtimeProviders = File(
+      'lib/features/anime/providers/anime_hub_runtime_providers.dart',
+    ).readAsStringSync();
+    // Production DI wires the hub's tab catalog provider through the shared
+    // runtime provider list, so the widget tests and the live /anime route
+    // exercise the same dependency graph.
+    expect(source, contains('animeHubRuntimeProviders()'));
+    expect(
+      runtimeProviders,
+      contains('ChangeNotifierProvider<AnimeHubCatalogProvider>'),
+    );
+    expect(
+      runtimeProviders,
+      contains('repository: context.read<AnimeRepository>()'),
+    );
+    expect(source, contains('maxRetries: 0'));
+    expect(
+      source,
+      contains('requestTimeout: const Duration(seconds: 6)'),
+    );
+    expect(
+      source,
+      contains('circuitCooldown: const Duration(seconds: 20)'),
+    );
+  });
 
   test('every production share link resolves to a registered page', () {
     final registered = registeredPaths();
@@ -89,6 +118,7 @@ void main() {
       '/reels/character/c1',
       '/reels/creator/u1',
       '/anime/character/c1',
+      '/anime/cast?animeId=52991',
       '/anime/characters/favorites',
       '/anime/ratings/pubget',
       '/anime/studio?studioId=1',

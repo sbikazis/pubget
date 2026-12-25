@@ -27,6 +27,12 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       <String, AnimeCustomList>{};
   final Map<String, AnimeCustomListDetail> _customListDetails =
       <String, AnimeCustomListDetail>{};
+  final Set<String> _customListLoading = <String>{};
+  final Map<String, Failure> _customListFailures = <String, Failure>{};
+  final Map<String, int> _customListRequestGenerations = <String, int>{};
+  int _customListRequestGeneration = 0;
+  LoadingState _customListsState = LoadingState.initial;
+  Failure? _customListsFailure;
   final Map<String, List<CustomListMembership>> _membershipsByAnime =
       <String, List<CustomListMembership>>{};
   LoadingState _state = LoadingState.initial;
@@ -60,10 +66,21 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   List<AnimeCustomList> get customLists =>
       List<AnimeCustomList>.unmodifiable(_customListsById.values);
 
+  /// Aggregate state of the custom-lists subsection, independent from the
+  /// main watchlist state so a failed custom-list read can show a retryable
+  /// error instead of an empty collection.
+  LoadingState get customListsState => _customListsState;
+
+  Failure? get customListsFailure => _customListsFailure;
+
   AnimeCustomList? customListById(String listId) => _customListsById[listId];
 
   AnimeCustomListDetail? customListDetail(String listId) =>
       _customListDetails[listId];
+
+  bool customListLoading(String listId) => _customListLoading.contains(listId);
+
+  Failure? customListFailure(String listId) => _customListFailures[listId];
 
   List<CustomListMembership> membershipsFor(String animeId) =>
       _membershipsByAnime[animeId] ?? const <CustomListMembership>[];
@@ -78,6 +95,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _characterFavorites.clear();
     _customListsById.clear();
     _customListDetails.clear();
+    _customListLoading.clear();
+    _customListFailures.clear();
+    _customListRequestGenerations.clear();
+    _customListsState = LoadingState.initial;
+    _customListsFailure = null;
     _membershipsByAnime.clear();
     _state = LoadingState.initial;
     _failure = null;
@@ -97,7 +119,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     }
     final generation = ++_loadGeneration;
     _state = _entries.isEmpty ? LoadingState.loading : LoadingState.refreshing;
+    _customListsState = _customListsById.isEmpty
+        ? LoadingState.loading
+        : LoadingState.refreshing;
     _failure = null;
+    _customListsFailure = null;
     _safeNotify();
     try {
       final values = await Future.wait<Object>([
@@ -136,14 +162,26 @@ final class AnimeLibraryProvider extends ChangeNotifier {
         _customListsById
           ..clear()
           ..addEntries(items.map((item) => MapEntry(item.id, item)));
+        _customListsState = LoadingState.loaded;
+        _customListsFailure = null;
       },
-      onFailure: (_) {},
+      onFailure: (failure) {
+        _customListsFailure = failure;
+        _customListsState = _customListsById.isEmpty
+            ? LoadingState.error
+            : LoadingState.offline;
+      },
     );
       _safeNotify();
     } on Object catch (error) {
       if (_disposed || generation != _loadGeneration) return;
-      _failure = mapFirebaseFailure(error);
+      final mapped = mapFirebaseFailure(error);
+      _failure = mapped;
+      _customListsFailure = mapped;
       _state = _entries.isEmpty ? LoadingState.error : LoadingState.offline;
+      _customListsState = _customListsById.isEmpty
+          ? LoadingState.error
+          : LoadingState.offline;
       _safeNotify();
     }
   }
@@ -393,20 +431,34 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomList(String listId, {String? userId}) async {
-    final result = await _repository.getCustomList(
-      listId: listId,
-      userId: userId,
+    final userGeneration = _loadGeneration;
+    final requestGeneration = ++_customListRequestGeneration;
+    _customListRequestGenerations[listId] = requestGeneration;
+    _customListLoading.add(listId);
+    _customListFailures.remove(listId);
+    _safeNotify();
+    final result = await _safe(
+      () => _repository.getCustomList(listId: listId, userId: userId),
     );
-    if (_disposed) return;
+    if (_disposed ||
+        userGeneration != _loadGeneration ||
+        _customListRequestGenerations[listId] != requestGeneration) {
+      return;
+    }
     result.fold(
       onSuccess: (detail) {
         _customListDetails[listId] = detail;
         if (detail.list.id.isNotEmpty) {
           _customListsById[detail.list.id] = detail.list;
         }
+        _customListFailures.remove(listId);
       },
-      onFailure: (_) {},
+      onFailure: (failure) {
+        _customListFailures[listId] = failure;
+      },
     );
+    _customListLoading.remove(listId);
+    _customListRequestGenerations.remove(listId);
     _safeNotify();
   }
 
@@ -499,6 +551,16 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       onSuccess: (_) => const Success<void>(null),
       onFailure: FailureResult<void>.new,
     );
+  }
+
+  Future<Result<T>> _safe<T>(Future<Result<T>> Function() action) async {
+    try {
+      return await action();
+    } on Object catch (error) {
+      return FailureResult<T>(
+        mapFirebaseFailure(error, message: 'Anime library request failed.'),
+      );
+    }
   }
 
   void _safeNotify() {

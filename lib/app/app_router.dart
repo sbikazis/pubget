@@ -545,6 +545,7 @@ const _requiredEntityKeys = <String, String>{
   '/work': 'workId',
   '/group': 'groupId',
   '/anime/details': 'animeId',
+  '/anime/cast': 'animeId',
   '/anime/character': 'characterId',
   '/store/item': 'itemId',
 };

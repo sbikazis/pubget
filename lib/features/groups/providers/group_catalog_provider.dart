@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/group_catalog_models.dart';
 import '../models/group_models.dart';
@@ -173,7 +174,7 @@ final class GroupCatalogProvider extends ChangeNotifier {
     } else {
       _animeFailure = null;
     }
-    final result = await _repository.browseAnime(request, page: page);
+    final result = await _safe(() => _repository.browseAnime(request, page: page));
     if (_disposed || generation != _animeGeneration) return;
     _animeLoadingMore = false;
     result.fold(
@@ -339,7 +340,9 @@ final class GroupCatalogProvider extends ChangeNotifier {
     } else {
       _charactersFailure = null;
     }
-    final result = await _repository.browseCharacters(request, page: page);
+    final result = await _safe(
+      () => _repository.browseCharacters(request, page: page),
+    );
     if (_disposed || generation != _charactersGeneration) return;
     _charactersLoadingMore = false;
     result.fold(
@@ -387,6 +390,16 @@ final class GroupCatalogProvider extends ChangeNotifier {
       ...current,
       ...incoming.where((item) => seen.add(item.key)),
     ];
+  }
+
+  Future<Result<T>> _safe<T>(
+    Future<Result<T>> Function() action,
+  ) async {
+    try {
+      return await action();
+    } on Object catch (error) {
+      return FailureResult<T>(catalogFailure(error));
+    }
   }
 
   LoadingState _stateFor(Failure failure) => switch (failure) {
