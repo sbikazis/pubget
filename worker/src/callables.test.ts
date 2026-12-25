@@ -171,6 +171,31 @@ describe("authenticated callable bridge", () => {
     });
   });
 
+  test("maps cancelled callable outcomes to HTTP bad request", async () => {
+    const handler = createCallableHandler({
+      verifyToken: async () => ({ uid: "alice" }),
+      createDb: async () => ({}),
+      createDomains: () => ({
+        social: {
+          giveRespect: async () => {
+            throw new CallableError("cancelled", "Request was cancelled.");
+          },
+        },
+      }),
+    });
+
+    const response = await handler(
+      request("/callables/giveRespect", { toUserId: "bob", value: 1 }),
+      env,
+    );
+
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: "cancelled",
+      error: "Request was cancelled.",
+    });
+  });
+
   test("maps Firestore REST write rejections to their real HTTP status", async () => {
     const handler = createCallableHandler({
       verifyToken: async () => ({ uid: "alice" }),
@@ -240,12 +265,13 @@ describe("authenticated callable bridge", () => {
 
   test("allows only public Kirari reads without a Firebase token", async () => {
     const getFeed = vi.fn(async () => ({ items: [] }));
+    const getReelsByEntity = vi.fn(async () => ({ items: [{ id: "reel-1" }] }));
     const startUpload = vi.fn(async () => ({ reelId: "reel-1" }));
     const verifyToken = vi.fn(async () => ({ uid: "alice" }));
     const handler = createCallableHandler({
       verifyToken,
       createDb: async () => ({}),
-      createDomains: () => ({ kirari: { getFeed, startUpload } }),
+      createDomains: () => ({ kirari: { getFeed, getReelsByEntity, startUpload } }),
     });
 
     const guest = await handler(
@@ -258,6 +284,26 @@ describe("authenticated callable bridge", () => {
       data: { type: "forYou" },
     });
     expect(verifyToken).not.toHaveBeenCalled();
+
+    const taggedGuest = await handler(
+      request("/callables/getKirariReelsByEntity", {
+        entityType: "anime", entityId: "jikan:21", limit: 8,
+      }, ""), env,
+    );
+    expect(taggedGuest?.status).toBe(401);
+    expect(getReelsByEntity).not.toHaveBeenCalled();
+
+    const tagged = await handler(
+      request("/callables/getKirariReelsByEntity", {
+        entityType: "anime", entityId: "jikan:21", limit: 8,
+      }, "valid-token"), env,
+    );
+    expect(tagged?.status).toBe(200);
+    expect(await tagged?.json()).toEqual({ items: [{ id: "reel-1" }] });
+    expect(getReelsByEntity).toHaveBeenCalledWith({
+      auth: { uid: "alice", token: {} },
+      data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
+    });
 
     const privateWrite = await handler(
       request("/callables/startKirariUpload", {}, ""), env,

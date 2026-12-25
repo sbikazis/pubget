@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/groups/models/group_catalog_models.dart';
@@ -8,73 +7,95 @@ import 'package:pubget/features/groups/providers/group_catalog_provider.dart';
 import 'package:pubget/features/groups/repositories/group_catalog_repository.dart';
 
 void main() {
-  test('a thrown character catalog read becomes a recoverable error', () async {
-    final repository = _FakeCatalogRepository()..throwCharacterReads = true;
-    final provider = GroupCatalogProvider(repository: repository);
-    addTearDown(provider.dispose);
-
-    await provider.openCharacters(const GroupCharacterRequest.open());
-
-    expect(provider.charactersState, LoadingState.error);
-    expect(provider.charactersFailure, isA<UnknownError>());
-    expect(provider.characters, isEmpty);
-    expect(provider.charactersLoadingMore, isFalse);
-  });
-
-  test('character catalog retry recovers after a thrown read', () async {
-    final repository = _FakeCatalogRepository()..throwCharacterReads = true;
-    final provider = GroupCatalogProvider(repository: repository);
-    addTearDown(provider.dispose);
-
-    await provider.openCharacters(const GroupCharacterRequest.open());
-    repository.throwCharacterReads = false;
-    await provider.retryCharacters();
-
-    expect(provider.charactersState, LoadingState.loaded);
-    expect(provider.characters.single.key, 'character-1');
-    expect(provider.charactersFailure, isNull);
-  });
-
-  test('a thrown pagination read keeps the roster and exposes page failure', () async {
-    final repository = _FakeCatalogRepository();
-    final provider = GroupCatalogProvider(repository: repository);
-    addTearDown(provider.dispose);
-
-    await provider.openCharacters(const GroupCharacterRequest.open());
-    repository.throwSecondCharacterPage = true;
-    await provider.loadMoreCharacters();
-
-    expect(provider.charactersState, LoadingState.loaded);
-    expect(provider.characters.single.key, 'character-1');
-    expect(provider.charactersPageFailure, isA<UnknownError>());
-    expect(provider.charactersLoadingMore, isFalse);
-  });
-
-  test('a thrown anime catalog read does not leave its picker loading', () async {
-    final repository = _FakeCatalogRepository()..throwAnimeReads = true;
-    final provider = GroupCatalogProvider(repository: repository);
+  test('anime catalog thrown failure exits loading and retry succeeds', () async {
+    final repository = _FakeGroupCatalogRepository()..throwAnime = true;
+    final provider = GroupCatalogProvider(
+      repository: repository,
+      debounce: Duration.zero,
+    );
     addTearDown(provider.dispose);
 
     await provider.openAnime(const GroupCatalogRequest());
-
     expect(provider.animeState, LoadingState.error);
-    expect(provider.animeFailure, isA<UnknownError>());
+    expect(provider.animeFailure, isNotNull);
+
+    repository.throwAnime = false;
+    await provider.retryAnime();
+    expect(provider.animeState, LoadingState.loaded);
+    expect(provider.anime, hasLength(1));
+    expect(provider.animeFailure, isNull);
+  });
+
+  test('character catalog thrown failure exits loading and retry succeeds', () async {
+    final repository = _FakeGroupCatalogRepository()..throwCharacters = true;
+    final provider = GroupCatalogProvider(
+      repository: repository,
+      debounce: Duration.zero,
+    );
+    addTearDown(provider.dispose);
+
+    await provider.openCharacters(
+      const GroupCharacterRequest.forAnime('jikan:52991'),
+    );
+    expect(provider.charactersState, LoadingState.error);
+    expect(provider.charactersFailure, isNotNull);
+
+    repository.throwCharacters = false;
+    await provider.retryCharacters();
+    expect(provider.charactersState, LoadingState.loaded);
+    expect(provider.characters, hasLength(1));
+    expect(provider.charactersFailure, isNull);
+  });
+
+  test('failed pagination clears loading and can retry the next page', () async {
+    final repository = _FakeGroupCatalogRepository();
+    final provider = GroupCatalogProvider(
+      repository: repository,
+      debounce: Duration.zero,
+    );
+    addTearDown(provider.dispose);
+
+    await provider.openAnime(const GroupCatalogRequest());
+    expect(provider.animeHasNextPage, isTrue);
+
+    repository.throwAnime = true;
+    await provider.loadMoreAnime();
     expect(provider.animeLoadingMore, isFalse);
+    expect(provider.animeState, LoadingState.loaded);
+    expect(provider.animePageFailure, isNotNull);
+    expect(provider.anime, hasLength(1));
+
+    repository.throwAnime = false;
+    await provider.retryAnimePage();
+    expect(provider.animeLoadingMore, isFalse);
+    expect(provider.animeState, LoadingState.loaded);
+    expect(provider.anime, hasLength(2));
+    expect(provider.animePageFailure, isNull);
   });
 }
 
-final class _FakeCatalogRepository implements GroupCatalogRepository {
-  bool throwCharacterReads = false;
-  bool throwSecondCharacterPage = false;
-  bool throwAnimeReads = false;
+final class _FakeGroupCatalogRepository implements GroupCatalogRepository {
+  bool throwAnime = false;
+  bool throwCharacters = false;
 
   @override
   Future<Result<GroupCatalogPage>> browseAnime(
     GroupCatalogRequest request, {
     int page = 1,
   }) async {
-    if (throwAnimeReads) throw StateError('anime catalog unavailable');
-    return const Success<GroupCatalogPage>(GroupCatalogPage.empty());
+    if (throwAnime) throw StateError('anime catalog failed');
+    return Success(
+      GroupCatalogPage(
+        items: <CatalogAnime>[
+          CatalogAnime(
+            id: page == 1 ? 'jikan:52991' : 'jikan:21',
+            title: page == 1 ? 'Frieren' : 'One Piece',
+          ),
+        ],
+        page: page,
+        hasNextPage: page == 1,
+      ),
+    );
   }
 
   @override
@@ -82,16 +103,13 @@ final class _FakeCatalogRepository implements GroupCatalogRepository {
     GroupCharacterRequest request, {
     int page = 1,
   }) async {
-    if (throwCharacterReads ||
-        (throwSecondCharacterPage && page > 1)) {
-      throw StateError('character catalog unavailable');
-    }
-    return Success<GroupCharacterPage>(
+    if (throwCharacters) throw StateError('character catalog failed');
+    return Success(
       GroupCharacterPage(
-        items: const <RoleplayCharacter>[
+        items: <RoleplayCharacter>[
           RoleplayCharacter(
-            key: 'character-1',
-            name: 'Character One',
+            key: page == 1 ? 'jikan:10' : 'jikan:11',
+            name: page == 1 ? 'Frieren' : 'Fern',
             avatarUrl: '',
           ),
         ],

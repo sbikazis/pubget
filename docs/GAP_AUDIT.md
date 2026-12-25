@@ -500,7 +500,7 @@ Authorization stops (like Prompt 20) are called out. No implementation in this p
    Closed: automated caption/tag gate (no human queue); Respect on feed via `socialGraph`. Remaining: visual/audio vendor.
 
 8. **Notifications unread + inbox repair + missing types** — **done for retry/badges (Prompt 08)**  
-   Closed: inbox retry/`hasMore`; shell + Drawer unread badges. Remaining: missing notification types.
+   Closed: inbox retry/`hasMore`; shell + Drawer unread badges; smart grouping by `groupKey`; bilingual inbox; push for event/game/achievement/member-warning types.
 
 9. **First 10 minutes + Home session mix + block filters**  
    Closes: 🟠 first-session, 🟡 Home order, systemic block holes.

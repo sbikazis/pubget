@@ -28,8 +28,19 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Flutter Web reads Firebase options only from dart-defines. Fetch the
+      # public, project-verified Hosting init config before compiling; a bare
+      # build succeeds but ships an app-wide Firebase initialization error.
+      - name: Fetch and validate Firebase Web configuration
+        run: python3 scripts/fetch_firebase_web_config.py /tmp/pubget-firebase-web-defines.json
+
       - name: Build Flutter Web
-        run: flutter build web --release
+        run: flutter build web --release --dart-define-from-file=/tmp/pubget-firebase-web-defines.json
 
       - name: Install pinned Firebase CLI
         run: |

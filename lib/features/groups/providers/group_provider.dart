@@ -45,6 +45,7 @@ final class GroupProvider extends ChangeNotifier {
   LeaveState get leaveState => _leaveState;
   Future<void>? get leaveOperation => _leaveOperation;
   bool get isMember => _membership != null;
+
   /// Mikado rank or document founder id match (ownership fallback).
   bool get isFounder =>
       _membership?.role == PubgetRank.mikado ||
@@ -67,8 +68,16 @@ final class GroupProvider extends ChangeNotifier {
   bool get canWarn => GroupAuthority.canWarn(_membership);
   bool get canViewBannedMembers =>
       GroupAuthority.canViewBannedMembers(_membership);
-  int get unreadCount =>
-      _joinedGroups.where((group) => group.hasUnread).length;
+  int get unreadCount => _joinedGroups.where((group) => group.hasUnread).length;
+
+  /// Unread in groups founded by [userId] — backs the "My Groups" tab badge.
+  int foundedUnreadCount(String userId) =>
+      foundedGroups(userId).where((group) => group.hasUnread).length;
+
+  /// Unread in groups joined but not founded by [userId] — backs the "Joined"
+  /// tab badge so it never duplicates the "My Groups" badge.
+  int memberUnreadCount(String userId) =>
+      memberGroups(userId).where((group) => group.hasUnread).length;
   bool get viewerBanned => _viewerBanned;
   bool get pendingRequest => _pendingRequest;
   bool get creating => _creating;

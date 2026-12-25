@@ -55,16 +55,16 @@ class _AnimeHubPageState extends State<AnimeHubPage>
     if (!mounted) return;
     final catalogs = context.read<AnimeHubCatalogProvider>();
     // Only the landing destination fetches eagerly; the rest wait for the tab.
-    await catalogs.openLanding();
-    if (!mounted) return;
     final social = maybeAnimeHubSocial(context, listen: false);
+    final tasks = <Future<void>>[catalogs.openLanding()];
     if (social != null) {
-      await Future.wait(<Future<void>>[
+      tasks.addAll(<Future<void>>[
         social.loadTopRated(),
         social.loadMostListed(),
         social.loadPopularCharacters(),
       ]);
     }
+    await Future.wait(tasks);
   }
 
   void _onTabChanged() {
@@ -283,6 +283,33 @@ Widget _recommendationsSection(BuildContext context) {
       if (provider.state == LoadingState.initial ||
           provider.state == LoadingState.loading) {
         return const SizedBox.shrink();
+      }
+      if (provider.state == LoadingState.error) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetErrorState(
+            title: copy.unableToLoad,
+            message: copy.checkConnection,
+            failure: provider.failure,
+            onRetry: provider.load,
+            retryLabel: copy.retry,
+          ),
+        );
+      }
+      if (provider.state == LoadingState.offline) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetOfflineState(
+            message: copy.checkConnection,
+            onRetry: provider.load,
+          ),
+        );
       }
       if (provider.recommendations.isEmpty) {
         return const SizedBox.shrink();

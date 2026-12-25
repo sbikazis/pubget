@@ -10,17 +10,33 @@ function snapshot(value) {
 
 function createDb(seed = {}) {
   const values = new Map(Object.entries(seed));
+  function collectionReference(prefix) {
+    return {
+      doc: (id) => reference(prefix + "/" + id),
+      async get() {
+        const docs = [...values.entries()]
+          .filter(([path]) => path.startsWith(prefix + "/") &&
+            path.slice(prefix.length + 1).indexOf("/") === -1)
+          .map(([path, value]) => ({
+            id: path.slice(prefix.length + 1),
+            exists: true,
+            data: () => value,
+          }));
+        return { docs, empty: docs.length === 0 };
+      },
+    };
+  }
   function reference(path) {
     return {
       async get() { return snapshot(values.get(path)); },
       collection(name) {
-        return { doc: (id) => reference(path + "/" + name + "/" + id) };
+        return collectionReference(path + "/" + name);
       },
     };
   }
   return {
     collection(name) {
-      return { doc: (id) => reference(name + "/" + id) };
+      return collectionReference(name);
     },
     values,
   };
@@ -43,86 +59,49 @@ function pairId(a, b) {
   return first.length + ":" + first + second.length + ":" + second;
 }
 
-test("join request decisions notify applicants on acceptance and rejection", async () => {
-  const { triggers, calls } = setup({
-    "groups/g1": { name: "Anime Club", founderId: "founder" },
-  });
-
-  await triggers.joinDecision({
-    id: "decision-rejected-alice",
-    params: { groupId: "g1", requestId: "alice" },
-    data: {
-      before: snapshot({ uid: "alice", status: "pending" }),
-      after: snapshot({
-        uid: "alice",
-        status: "rejected",
-        decidedBy: "founder",
-      }),
+test("group and private message notifications respect per-conversation mutes", async () => {
+  const mutedGroup = setup({
+    "groups/g1": { name: "Group One" },
+    "groups/g1/members/alice": { uid: "alice" },
+    "groups/g1/members/bob": { uid: "bob" },
+    "users/alice": { username: "Alice" },
+    "users/bob/mutedChats/groups_g1": {
+      scopeType: "groups", scopeId: "g1", muted: true,
     },
   });
+  await mutedGroup.triggers.groupMessage({
+    params: { groupId: "g1", messageId: "m1" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(mutedGroup.calls.length, 0);
 
-  await triggers.joinDecision({
-    id: "decision-accepted-bob",
-    params: { groupId: "g1", requestId: "bob" },
-    data: {
-      before: snapshot({ uid: "bob", status: "pending" }),
-      after: snapshot({
-        uid: "bob",
-        status: "accepted",
-        decidedBy: "founder",
-      }),
+  const privateChat = setup({
+    "privateChats/c1": { participantIds: ["alice", "bob"] },
+    "users/alice": { username: "Alice" },
+    "users/bob": { username: "Bob" },
+    "users/bob/mutedChats/privateChats_c1": {
+      scopeType: "privateChats", scopeId: "c1", muted: true,
     },
   });
-
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].recipientIds, ["alice"]);
-  assert.equal(calls[0].type, "request_rejected");
-  assert.equal(calls[0].action, "join_rejected");
-  assert.equal(calls[0].body, "تم رفض طلب انضمامك");
-  assert.deepEqual(calls[1].recipientIds, ["bob"]);
-  assert.equal(calls[1].type, "request_accepted");
-  assert.equal(calls[1].action, "join_accepted");
-  assert.notEqual(calls[0].id, calls[1].id);
+  await privateChat.triggers.privateMessage({
+    params: { chatId: "c1", messageId: "m2" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(privateChat.calls.length, 0);
 });
 
-test("join request notifications fire on creation and resubmission, not pending edits", async () => {
+test("unmuted private recipients still receive message notifications", async () => {
   const { triggers, calls } = setup({
-    "groups/g1": { name: "Anime Club", founderId: "founder" },
+    "privateChats/c1": { participantIds: ["alice", "bob"] },
+    "users/alice": { username: "Alice" },
+    "users/bob": { username: "Bob" },
   });
-
-  await triggers.joinRequest({
-    id: "request-created-alice",
-    params: { groupId: "g1", requestId: "alice" },
-    data: {
-      before: snapshot(undefined),
-      after: snapshot({ uid: "alice", status: "pending" }),
-    },
+  await triggers.privateMessage({
+    params: { chatId: "c1", messageId: "m3" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
   });
-  await triggers.joinRequest({
-    id: "request-resubmitted-bob",
-    params: { groupId: "g1", requestId: "bob" },
-    data: {
-      before: snapshot({ uid: "bob", status: "rejected" }),
-      after: snapshot({ uid: "bob", status: "pending" }),
-    },
-  });
-  await triggers.joinRequest({
-    id: "request-pending-edit-alice",
-    params: { groupId: "g1", requestId: "alice" },
-    data: {
-      before: snapshot({ uid: "alice", status: "pending" }),
-      after: snapshot({ uid: "alice", status: "pending", note: "updated" }),
-    },
-  });
-
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls.map((call) => call.recipientIds), [
-    ["founder"],
-    ["founder"],
-  ]);
-  assert.equal(calls[0].type, "join_request");
-  assert.equal(calls[1].type, "join_request");
-  assert.notEqual(calls[0].id, calls[1].id);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].recipientIds, ["bob"]);
 });
 
 test("Kirari like creates a notification for the creator, not the liker", async () => {

@@ -8,50 +8,6 @@ import 'package:pubget/features/fan_works/repositories/fan_work_repository.dart'
 import 'package:pubget/features/fan_works/repositories/memory_fan_work_draft_store.dart';
 
 void main() {
-  test('a thrown Home feed read becomes a retryable error state', () async {
-    final repository = _FakeFanWorkRepository()
-      ..throwFeedRead = true
-      ..pages = <FanWorkListPage>[
-        FanWorkListPage(items: <FanWork>[_work('a')], hasMore: false),
-      ];
-    final feed = FanWorkFeedProvider(repository: repository);
-    addTearDown(feed.dispose);
-
-    await feed.load();
-
-    expect(feed.state, LoadingState.error);
-    expect(feed.failure, isA<UnknownError>());
-    expect(feed.items, isEmpty);
-
-    repository.throwFeedRead = false;
-    await feed.load(refresh: true);
-    expect(feed.state, LoadingState.loaded);
-    expect(feed.items.single.id, 'a');
-  });
-
-  test('a thrown next-page read keeps the visible Fan Works and can retry', () async {
-    final repository = _FakeFanWorkRepository()
-      ..pages = <FanWorkListPage>[
-        FanWorkListPage(items: <FanWork>[_work('a')], hasMore: true),
-        FanWorkListPage(items: <FanWork>[_work('b')], hasMore: false),
-      ];
-    final feed = FanWorkFeedProvider(repository: repository);
-    addTearDown(feed.dispose);
-
-    await feed.load();
-    repository.throwNextPageRead = true;
-    await feed.loadMore();
-
-    expect(feed.state, LoadingState.loaded);
-    expect(feed.items.map((work) => work.id), <String>['a']);
-    expect(feed.failure, isA<UnknownError>());
-
-    repository.throwNextPageRead = false;
-    await feed.retryNextPage();
-    expect(feed.items.map((work) => work.id), <String>['a', 'b']);
-    expect(feed.failure, isNull);
-  });
-
   test('feed pagination appends, skips duplicates, and retries a failed page', () async {
     final repository = _FakeFanWorkRepository()
       ..pages = <FanWorkListPage>[
@@ -76,6 +32,30 @@ void main() {
     await feed.load();
     expect(feed.offlineCached, isTrue);
     expect(feed.items, isNotEmpty);
+  });
+
+  test('thrown feed reads become retryable instead of staying loading', () async {
+    final repository = _FakeFanWorkRepository()
+      ..feedError = StateError('feed transport failed')
+      ..pages = <FanWorkListPage>[
+        FanWorkListPage(items: <FanWork>[_work('recovered')], hasMore: true),
+      ];
+    final feed = FanWorkFeedProvider(repository: repository);
+    addTearDown(feed.dispose);
+
+    await feed.load(animeId: '52991');
+    expect(feed.state, LoadingState.error);
+    expect(feed.failure, isNotNull);
+
+    repository.feedError = null;
+    await feed.load(animeId: '52991', refresh: true);
+    expect(feed.state, LoadingState.loaded);
+    expect(feed.items.single.id, 'recovered');
+
+    repository.feedError = StateError('next page failed');
+    await feed.loadMore();
+    expect(feed.state, LoadingState.loaded);
+    expect(feed.failure, isNotNull);
   });
 
   test('empty page marks the end of the feed', () async {
@@ -221,8 +201,7 @@ final class _FakeFanWorkRepository implements FanWorkRepository {
   int _pageIndex = 0;
   Failure? feedFailure;
   Failure? nextFailure;
-  bool throwFeedRead = false;
-  bool throwNextPageRead = false;
+  Object? feedError;
   Failure? saveFailure;
   Failure? publishFailure;
   Result<FanWork>? watchWorkResult;
@@ -284,9 +263,7 @@ final class _FakeFanWorkRepository implements FanWorkRepository {
     FanWork? after,
     int limit = 20,
   }) async {
-    if (throwFeedRead || (after != null && throwNextPageRead)) {
-      throw StateError('Fan Works feed unavailable');
-    }
+    if (feedError != null) throw feedError!;
     if (after == null) {
       _pageIndex = 0;
       if (feedFailure != null) return FailureResult(feedFailure!);

@@ -1477,6 +1477,91 @@ test("free-plan source fallback refuses edits that require FFmpeg", async () => 
   );
 });
 
+test("anime and character context rails return only approved published Kirari reels", async () => {
+  const queryCalls = [];
+  const rows = [
+    { id: "reel-1", data: () => ({ creatorId: "creator-1", status: "published", moderationStatus: "approved", caption: "A tagged reel" }) },
+    { id: "reel-blocked", data: () => ({ creatorId: "blocked-creator", status: "published", moderationStatus: "approved" }) },
+    { id: "reel-muted", data: () => ({ creatorId: "muted-creator", status: "published", moderationStatus: "approved" }) },
+  ];
+  const reelCollection = {
+    where(field, operator, value) {
+      queryCalls.push([field, operator, value]);
+      return reelCollection;
+    },
+    orderBy() { return reelCollection; },
+    limit() { return reelCollection; },
+    get: async () => ({ docs: rows }),
+    doc: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ exists: false }) }) }) }),
+  };
+  const blockedDoc = {
+    data: () => ({ status: "blocked", userA: "viewer", userB: "blocked-creator", userIds: ["viewer", "blocked-creator"] }),
+  };
+  const friendshipQuery = {
+    where(field) {
+      return { get: async () => ({ docs: field === "userA" ? [blockedDoc] : [] }) };
+    },
+  };
+  const db = {
+    collection(name) {
+      if (name === "kirari") return reelCollection;
+      if (name === "friendships") return friendshipQuery;
+      if (name === "users") {
+        return { doc: () => ({ collection: () => ({ get: async () => ({ docs: [{ id: "muted-creator" }] }) }) }) };
+      }
+      if (name === "public_profiles") {
+        return {
+          doc: () => ({
+            get: async () => ({
+              exists: true,
+              data: () => ({ username: "creator" }),
+            }),
+          }),
+        };
+      }
+      throw new Error("unexpected guest collection " + name);
+    },
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+
+  const anime = await domain.getReelsByEntity({
+    auth: { uid: "viewer" },
+    data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
+  });
+  assert.equal(anime.items.length, 1);
+  assert.equal(anime.items[0].id, "reel-1");
+  assert.equal(anime.items[0].creatorUsername, "creator");
+  assert.ok(queryCalls.some(([field, op, value]) =>
+    field === "animeIds" && op === "array-contains" && value === "jikan:21"));
+  assert.ok(queryCalls.some(([field, op, value]) =>
+    field === "status" && op === "==" && value === "published"));
+  assert.ok(queryCalls.some(([field, op, value]) =>
+    field === "moderationStatus" && op === "==" && value === "approved"));
+
+  queryCalls.length = 0;
+  const character = await domain.getReelsByEntity({
+    auth: { uid: "viewer" },
+    data: { entityType: "character", entityId: "anilist:22", limit: 8 },
+  });
+  assert.equal(character.items.length, 1);
+  assert.ok(queryCalls.some(([field, op, value]) =>
+    field === "characterIds" && op === "array-contains" && value === "anilist:22"));
+
+  await assert.rejects(
+    domain.getReelsByEntity({ auth: { uid: "viewer" }, data: { entityType: "profile", entityId: "creator" } }),
+    (error) => error.code === "invalid-argument",
+  );
+  await assert.rejects(
+    domain.getReelsByEntity({ auth: { uid: "viewer" }, data: { entityType: "anime", entityId: "bad id" } }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
 test("guest audio catalog reads do not require a Firebase identity", async () => {
   const query = {
     where: () => query,

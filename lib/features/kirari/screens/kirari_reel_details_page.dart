@@ -245,14 +245,23 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
     super.dispose();
   }
 
+  /// Identity is optional for public reels. A missing provider means "guest",
+  /// never a crash — the same rule the Worker uses for public reads.
+  String _viewerId() {
+    try {
+      return context.read<AuthProvider>().currentUser?.id ?? '';
+    } on Object {
+      return '';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = KirariCopy.of(context);
     final reel = _reel;
     final controller = _controller;
-    final currentUserId = context.read<AuthProvider?>()?.currentUser?.id ?? '';
-    final isOwner = reel != null && currentUserId.isNotEmpty &&
-        currentUserId == reel.creatorId;
+    // Ownership is decided by the server: `appealEligible` is only true for
+    // the owner, so the UI must not require an AuthProvider just to render.
     final canAppeal = reel?.appealEligible == true;
     final appealStatus = _appealStatus?['status'] as String?;
     return Scaffold(
@@ -445,7 +454,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                               onTap: () => AppNavigation.go(context, PubgetLinks.audioPath(reel.audioId!)),
                             ),
                           ],
-                          if (isOwner && appealStatus != null) ...[
+                          if (canAppeal && appealStatus != null) ...[
                             const SizedBox(height: 12),
                             Text(
                               appealStatus == 'pending'
@@ -473,7 +482,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                                 builder: (_) => KirariCommentsSheet(
                                   reel: reel,
                                   repository: context.read<KirariRepository>(),
-                                  currentUserId: context.read<AuthProvider>().currentUser?.id ?? '',
+                                  currentUserId: _viewerId(),
                                 ),
                               ),
                               icon: const Icon(Icons.mode_comment_outlined), label: Text('${reel.commentsCount}'),

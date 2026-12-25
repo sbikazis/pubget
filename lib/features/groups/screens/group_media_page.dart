@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/media/media_reference.dart';
 import '../models/chat_models.dart';
 import '../providers/chat_media_library.dart';
 import '../repositories/chat_repository.dart';
 import 'media_viewer_page.dart';
 
-enum _MediaFilter { all, images, videos, gifs, stickers, audio }
+enum _MediaFilter { all, images, videos, gifs, stickers, audio, files }
 
 class GroupMediaPage extends StatefulWidget {
   const GroupMediaPage({required this.groupId, super.key});
@@ -154,23 +156,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
                             final message = filtered[index];
                             return InkWell(
                               onTap: message.isMedia
-                                  ? () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => MediaViewerPage(
-                                            messages: filtered
-                                                .where((item) => item.isMedia)
-                                                .toList(growable: false),
-                                            initialIndex: filtered
-                                                .where((item) => item.isMedia)
-                                                .toList(growable: false)
-                                                .indexWhere(
-                                                  (item) =>
-                                                      item.id == message.id,
-                                                )
-                                                .clamp(0, 9999),
-                                          ),
-                                        ),
-                                      )
+                                  ? () => _openMediaMessage(message, filtered)
                                   : null,
                               child: Stack(
                                 fit: StackFit.expand,
@@ -237,6 +223,30 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
     );
   }
 
+  Future<void> _openMediaMessage(
+    ChatMessage message,
+    List<ChatMessage> filtered,
+  ) async {
+    if (message.type == ChatMessageType.file) {
+      final url = await resolveMediaDownloadUrl(message.mediaUrl ?? '');
+      if (url != null) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+    final media = filtered
+        .where((item) => item.isMedia && item.type != ChatMessageType.file)
+        .toList(growable: false);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaViewerPage(
+          messages: media,
+          initialIndex: media.indexWhere((item) => item.id == message.id).clamp(0, 9999),
+        ),
+      ),
+    );
+  }
+
   bool _matches(ChatMessage message) {
     final q = _query.text.trim().toLowerCase();
     if (q.isNotEmpty) {
@@ -252,6 +262,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
       _MediaFilter.gifs => message.type == ChatMessageType.gif,
       _MediaFilter.stickers => message.type == ChatMessageType.sticker,
       _MediaFilter.audio => message.type == ChatMessageType.audio,
+      _MediaFilter.files => message.type == ChatMessageType.file,
     };
   }
 
@@ -262,6 +273,7 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
         _MediaFilter.gifs => copy.chatMediaFilterGifs,
         _MediaFilter.stickers => copy.chatMediaFilterStickers,
         _MediaFilter.audio => copy.chatMediaFilterAudio,
+        _MediaFilter.files => copy.pick('Files', 'ملفات'),
       };
 
 }

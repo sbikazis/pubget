@@ -229,6 +229,7 @@ final class FirebaseHomeRepository implements HomeRepository {
           .collection('fanWorks')
           .where('status', isEqualTo: 'published')
           .where('moderationStatus', isEqualTo: 'approved')
+          .where('visibility', isEqualTo: 'public')
           .where('searchTitle', isGreaterThanOrEqualTo: normalized)
           .where('searchTitle', isLessThanOrEqualTo: end)
           .limit(20)

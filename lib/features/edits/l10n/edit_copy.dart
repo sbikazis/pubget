@@ -51,6 +51,14 @@ final class EditCopy {
   String get draftStatus => _s.pick('Draft', 'مسودة');
   String get readyStatus => _s.pick('Ready to publish', 'جاهز للنشر');
   String get failedStatus => _s.pick('Needs attention', 'يحتاج إجراءً');
+  String get uploadServiceUnavailable => _s.pick(
+    'The upload service is temporarily unavailable. Please retry.',
+    'خدمة الرفع غير متاحة مؤقتًا. أعد المحاولة من فضلك.',
+  );
+  String get uploadTimedOut => _s.pick(
+    'The upload took too long. Please retry.',
+    'استغرق الرفع وقتًا طويلًا. أعد المحاولة من فضلك.',
+  );
   String get publishedNotificationTitle =>
       _s.pick('Reel published', 'تم نشر الريل');
   String get publishedNotificationBody => _s.pick(
@@ -305,6 +313,8 @@ final class EditCopy {
     if (failure is CancelledError) {
       return _s.pick('Upload canceled.', 'تم إلغاء الرفع.');
     }
+    if (failure is UnavailableError) return uploadServiceUnavailable;
+    if (failure is TimeoutError) return uploadTimedOut;
     final raw = failure.message.toLowerCase();
     if (raw.contains('not authorized') || raw.contains('permission')) {
       return _s.pick(

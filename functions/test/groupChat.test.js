@@ -106,6 +106,9 @@ function createFakeDb(seed = {}) {
             data: () => (data === undefined ? undefined : clone(data)),
           };
         },
+        async set(data) {
+          store.set(path, clone(data));
+        },
         // Phase 10 — report callables now also enqueue a moderation case with
         // `doc().set()`, so the fake needs the same surface as Firestore.
         async set(data, options) {
@@ -511,5 +514,98 @@ test("edit enforces the server-side fifteen minute window", async () => {
       data: { groupId: "g1", messageId: "m-text", text: "too late" },
     }),
     (error) => error.code === "failed-precondition",
+  );
+});
+
+test("an explicit group ban denies chat callables even if membership is stale", async () => {
+  const seed = seedChat();
+  seed["groups/g1/bans/alice"] = { reason: "moderation" };
+  const db = createFakeDb(seed);
+  const chat = chatHandlers(db);
+
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageId: "banned-send", type: "text", text: "still here?" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  await assert.rejects(
+    chat.markMessagesRead({
+      auth: { uid: "alice" },
+      data: { groupId: "g1", messageIds: ["m-text"] },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.has("groups/g1/messages/banned-send"), false);
+});
+
+
+test("group chat rejects a banned account even when its member document remains", async () => {
+  const db = createFakeDb({
+    "groups/g1": { founderId: "alice", membersCount: 2 },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin" },
+    "groups/g1/bans/bob": { uid: "bob" },
+  });
+  const chat = createGroupChat({
+    db,
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", messageId: "m-banned", type: "text", text: "hello" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.has("groups/g1/messages/m-banned"), false);
+});
+
+test("group chat rejects an actively restricted account", async () => {
+  const db = createFakeDb({
+    "groups/g1": { founderId: "alice", membersCount: 2 },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin" },
+    "users/bob": {
+      moderationState: "restricted",
+      restrictedUntil: new Date(Date.now() + 60_000),
+    },
+  });
+  const chat = createGroupChat({
+    db,
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", messageId: "m-restricted", type: "text", text: "hello" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.has("groups/g1/messages/m-restricted"), false);
+});
+
+
+test("a banned member with a stale membership record cannot report group messages", async () => {
+  const db = createFakeDb({
+    "groups/g1": { founderId: "alice", membersCount: 2 },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin" },
+    "groups/g1/bans/bob": { uid: "bob" },
+    "groups/g1/messages/m1": {
+      senderId: "alice", type: "text", text: "reported content", deletedAt: null,
+    },
+  });
+  const chat = createGroupChat({
+    db,
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", increment: (n) => n },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    chat.reportMessage({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", messageId: "m1", reason: "spam" },
+    }),
+    (error) => error.code === "permission-denied",
   );
 });

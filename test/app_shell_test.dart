@@ -148,6 +148,36 @@ void main() {
     expect(AppShellDrawerDestinations.items, hasLength(13));
   });
 
+  testWidgets('bottom bar badges are independent per tab', (tester) async {
+    final env = await _pumpShell(tester);
+    env.unread.sync(myGroups: 2, joinedGroups: 3, privateChats: 1);
+    await tester.pumpAndSettle();
+
+    String badgeIn(Key tabKey) {
+      final badge = find.descendant(
+        of: find.byKey(tabKey),
+        matching: find.byType(Badge),
+      );
+      expect(badge, findsOneWidget, reason: 'missing badge for $tabKey');
+      final label = tester.widget<Badge>(badge).label;
+      return label is Text ? (label.data ?? '') : '$label';
+    }
+
+    expect(badgeIn(const Key('shell-tab-groups')), '2');
+    expect(badgeIn(const Key('shell-tab-joined')), '3');
+    expect(badgeIn(const Key('shell-tab-private')), '1');
+    for (final key in <Key>[
+      const Key('shell-tab-discover'),
+      const Key('shell-tab-edits'),
+    ]) {
+      expect(
+        find.descendant(of: find.byKey(key), matching: find.byType(Badge)),
+        findsNothing,
+        reason: '$key must not reuse another tab\'s badge',
+      );
+    }
+  });
+
   testWidgets('tab switches keep IndexedStack children alive', (tester) async {
     final env = await _pumpShell(tester);
     expect(find.text('Discover body count 0'), findsOneWidget);
@@ -190,7 +220,11 @@ void main() {
   });
 }
 
-typedef _ShellEnv = ({AppRouterDelegate delegate, AuthProvider auth});
+typedef _ShellEnv = ({
+  AppRouterDelegate delegate,
+  AuthProvider auth,
+  UnreadEngine unread,
+});
 
 Future<_ShellEnv> _pumpShell(
   WidgetTester tester, {
@@ -234,11 +268,14 @@ Future<_ShellEnv> _pumpShell(
     initialRoute: const ParameterizedRoute(path: '/home'),
   );
 
+  final unread = UnreadEngine();
+  addTearDown(unread.dispose);
+
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
-        ChangeNotifierProvider<UnreadEngine>(create: (_) => UnreadEngine()),
+        ChangeNotifierProvider<UnreadEngine>.value(value: unread),
       ],
       child: MaterialApp(
         locale: locale,
@@ -256,7 +293,7 @@ Future<_ShellEnv> _pumpShell(
     ),
   );
   await tester.pumpAndSettle();
-  return (delegate: delegate, auth: auth);
+  return (delegate: delegate, auth: auth, unread: unread);
 }
 
 class _StubTab extends StatefulWidget {

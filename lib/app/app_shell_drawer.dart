@@ -110,7 +110,8 @@ class AppShellDrawer extends StatelessWidget {
 
   static int unreadCountFor(String id, UnreadEngine unread) => switch (id) {
     'private' => unread.privateChats,
-    'groups' || 'joined' => unread.groups,
+    'groups' => unread.myGroups,
+    'joined' => unread.joinedGroups,
     'notifications' => unread.notifications,
     _ => 0,
   };

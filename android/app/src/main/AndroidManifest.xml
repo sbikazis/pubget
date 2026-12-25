@@ -64,6 +64,13 @@
                 <data android:scheme="https"
                     android:host="pubget-aaf27.web.app"
                     android:pathPrefix="/open"/>
+                <!-- Anime Hub and its contextual Kirari reel links are canonical app destinations. -->
+                <data android:scheme="https"
+                    android:host="pubget-aaf27.web.app"
+                    android:pathPrefix="/anime"/>
+                <data android:scheme="https"
+                    android:host="pubget-aaf27.web.app"
+                    android:pathPrefix="/kirari/reel"/>
             </intent-filter>
 
             <!-- للتوافق مع القديم -->

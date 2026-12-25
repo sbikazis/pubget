@@ -78,6 +78,7 @@ const CORS: Record<string, string> = {
 
 export interface CallableEnv {
   FIREBASE_PROJECT_ID: string;
+  FIREBASE_STORAGE_BUCKET?: string;
   FIRESTORE_SERVICE_ACCOUNT_EMAIL: string;
   FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY: string;
   MEDIA_BUCKET?: R2Bucket;
@@ -229,6 +230,7 @@ const KIRARI_ROUTES: Record<string, string> = {
   publishKirariAudioTrack: "publishAudioTrack",
   getKirariComments: "getComments",
   getKirariReelsByAudio: "getReelsByAudio",
+  getKirariReelsByEntity: "getReelsByEntity",
   getKirariCreatorReels: "getCreatorReels",
   getKirariCreatorAnalytics: "getCreatorAnalytics",
   getSavedKirariReels: "getSavedReels",
@@ -456,6 +458,58 @@ function codeForFirestoreStatus(status: number): string {
 }
 
 /** GCS-shaped adapter: the domain only needs `file(key).copy(...)`. */
+function createLegacyGroupStorage(env: CallableEnv) {
+  const bucket = env.FIREBASE_STORAGE_BUCKET ||
+    `${env.FIREBASE_PROJECT_ID}.firebasestorage.app`;
+  return {
+    async deletePrefix(prefix: string) {
+      const token = await getGoogleAccessToken(
+        env.FIRESTORE_SERVICE_ACCOUNT_EMAIL,
+        env.FIRESTORE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g, "\n"),
+        ["https://www.googleapis.com/auth/devstorage.read_write"],
+      );
+      let pageToken: string | undefined;
+      do {
+        const url = new URL(
+          `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o`,
+        );
+        url.searchParams.set("prefix", prefix);
+        url.searchParams.set("maxResults", "1000");
+        if (pageToken) url.searchParams.set("pageToken", pageToken);
+        const response = await fetch(url.toString(), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          throw new Error(`Legacy group media listing failed (${response.status}).`);
+        }
+        const result = await response.json() as {
+          items?: Array<{ name?: string }>;
+          nextPageToken?: string;
+        };
+        const names = (result.items ?? [])
+          .map((item) => item.name)
+          .filter((name): name is string => Boolean(name && name.startsWith(prefix)));
+        for (let offset = 0; offset < names.length; offset += 25) {
+          const responses = await Promise.all(names.slice(offset, offset + 25).map((name) =>
+            fetch(
+              `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(name)}`,
+              {
+                method: "DELETE",
+                headers: { Authorization: `Bearer ${token}` },
+              },
+            ),
+          ));
+          const failure = responses.find((response) => !response.ok && response.status !== 404);
+          if (failure) {
+            throw new Error(`Legacy group media deletion failed (${failure.status}).`);
+          }
+        }
+        pageToken = result.nextPageToken;
+      } while (pageToken);
+    },
+  };
+}
+
 function createGcsLikeBucket(r2: R2Bucket | undefined) {
   if (!r2) return undefined;
   return {
@@ -656,7 +710,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     HttpsError: CallableError,
   });
   const discardChatMedia = createChatMediaDiscarder({
-    db, FieldValue, HttpsError: CallableError,
+    db, bucket: env.MEDIA_BUCKET, FieldValue, HttpsError: CallableError,
   });
   const events = createEventsDomain({
     db, FieldValue, HttpsError: CallableError, economy, achievements,
@@ -733,8 +787,13 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
   const mafiaLeave = createMafiaLeaveGame({
     db, FieldValue, HttpsError: CallableError, checkWinCondition,
   });
+  const legacyGroupStorage = createLegacyGroupStorage(env);
   const groupDisband = createGroupDisband({
-    db, FieldValue, HttpsError: CallableError, bucket: env.MEDIA_BUCKET,
+    db,
+    FieldValue,
+    HttpsError: CallableError,
+    bucket: env.MEDIA_BUCKET,
+    legacyStorage: legacyGroupStorage,
   });
   const homeSections = createHomeSections({ db, HttpsError: CallableError });
   return {
@@ -770,6 +829,27 @@ export async function runGameSchedulers(env: CallableEnv) {
     postFromActivity: chatCards.postFromActivity,
   });
 
+  // Group deletion recovery runs before unrelated game maintenance. A
+  // game scheduler outage must not strand a group behind deletionPending.
+  let groupDisbandRecovery: {
+    scanned: number;
+    resumed: number;
+    failed: number;
+    unavailable?: boolean;
+  };
+  try {
+    groupDisbandRecovery = await runGroupDisbandRecoveryBatch({
+      db,
+      FieldValue,
+      HttpsError: CallableError,
+      bucket: env.MEDIA_BUCKET,
+      legacyStorage: createLegacyGroupStorage(env),
+      batchSize: 10,
+    });
+  } catch (error) {
+    console.error("Group disband recovery batch failed", error);
+    groupDisbandRecovery = { scanned: 0, resumed: 0, failed: 0, unavailable: true };
+  }
   const expired = await domains.games.processExpiredGames();
   // Group deletion is a durable staged job. Retry unfinished jobs from the
   // minute-level scheduler so a founder does not need to reopen the app.

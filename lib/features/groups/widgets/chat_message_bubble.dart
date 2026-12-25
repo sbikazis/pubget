@@ -933,6 +933,14 @@ class _MessageContent extends StatelessWidget {
         label: copy.voiceMessage,
       );
     }
+    if (message.type == ChatMessageType.file) {
+      return _FileAttachmentTile(
+        message: message,
+        textColor: textColor,
+        onTap: onMediaTap,
+        onRetry: onRetryMedia == null ? null : () => onRetryMedia!(message),
+      );
+    }
     if (message.type == ChatMessageType.sticker) {
       return InkWell(
         key: const Key('sticker-tap-target'),
@@ -973,6 +981,108 @@ class _MessageContent extends StatelessWidget {
     return FormattedChatText(
       text: message.text?.trim().isNotEmpty == true ? message.text! : '',
       color: textColor,
+    );
+  }
+}
+
+class _FileAttachmentTile extends StatelessWidget {
+  const _FileAttachmentTile({
+    required this.message,
+    required this.textColor,
+    required this.onTap,
+    required this.onRetry,
+  });
+
+  final ChatMessage message;
+  final Color textColor;
+  final VoidCallback? onTap;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = message.sendState == ChatSendState.pending;
+    final failed = message.sendState == ChatSendState.failed;
+    final fileName = (message.text ?? '').trim().isEmpty
+        ? 'Document'
+        : message.text!.trim();
+    return InkWell(
+      key: Key('chat-file-${message.id}'),
+      onTap: pending || failed ? null : onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 190, maxWidth: 280),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 42,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: textColor.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  fileName.toLowerCase().endsWith('.pdf')
+                      ? Icons.picture_as_pdf_rounded
+                      : Icons.description_outlined,
+                  color: textColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      fileName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      pending
+                          ? 'Uploading…'
+                          : failed
+                              ? 'Upload failed'
+                              : fileName.toLowerCase().endsWith('.pdf')
+                                  ? 'PDF document'
+                                  : 'Text document',
+                      style: TextStyle(
+                        color: textColor.withValues(alpha: 0.70),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (pending)
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: textColor,
+                  ),
+                )
+              else if (failed && onRetry != null)
+                IconButton(
+                  tooltip: 'Retry upload',
+                  onPressed: onRetry,
+                  icon: Icon(Icons.refresh_rounded, color: textColor),
+                )
+              else
+                Icon(Icons.download_rounded, color: textColor, size: 20),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

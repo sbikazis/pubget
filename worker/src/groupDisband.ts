@@ -1,10 +1,10 @@
 /**
  * Group disband/rollback callable migrated from Firebase Functions.
  *
- * A durable top-level job record survives partial recursive deletion. Every
- * stage is idempotent, so a founder retry can resume even if the group root or
- * some member documents were already removed. Legacy Firebase Storage objects
- * remain outside this Worker's reach and are intentionally not deleted here.
+ * A durable top-level job record survives partial recursive deletion. The
+ * staged cleanup removes R2 and legacy Firebase Storage media, notifications,
+ * and the Firestore tree. Founder retries and the scheduled recovery worker
+ * resume interrupted stages without replaying completed destructive work.
  */
 
 const MAX_FAREWELL_LENGTH = 500;
@@ -36,8 +36,18 @@ function createdAtMillis(value: unknown): number {
   return NaN;
 }
 
+function accountIsRestricted(value: Record<string, unknown> | null | undefined): boolean {
+  if (!value || value.moderationState !== "restricted") return false;
+  const expiry = value.restrictedUntil as any;
+  const expiryMs = expiry && typeof expiry.toMillis === "function"
+    ? expiry.toMillis()
+    : expiry instanceof Date ? expiry.getTime()
+      : typeof expiry === "number" ? expiry : NaN;
+  return !Number.isFinite(expiryMs) || expiryMs > Date.now();
+}
+
 async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
-  if (!bucket) return;
+  if (!bucket) throw new Error("R2 group media cleanup is not configured.");
   let cursor: string | undefined;
   do {
     const page = await bucket.list({ prefix, cursor, limit: 1000 });
@@ -47,16 +57,107 @@ async function deleteR2Prefix(bucket: R2Bucket | undefined, prefix: string) {
   } while (cursor);
 }
 
+export async function cleanupLinkedRecords(db: any, groupId: string, FieldValue: any) {
+  // Single-group events belong to the deleted group and their full event tree
+  // (participants, responses, comments, reactions and reports) is removed.
+  const singleGroupEvents = await db.collection("events")
+    .where("groupId", "==", groupId).get();
+  for (const event of singleGroupEvents.docs) {
+    await db.recursiveDelete(event.ref.path);
+  }
+
+  // Multi-group events survive for their remaining target groups. If the
+  // deleted group was the final target, remove the event tree instead of
+  // leaving an event whose only audience no longer exists.
+  const multiGroupEvents = await db.collection("events")
+    .where("groupIds", "array-contains", groupId).get();
+  for (const event of multiGroupEvents.docs) {
+    const data = event.data() || {};
+    const remaining = Array.isArray(data.groupIds)
+      ? data.groupIds.filter((id: unknown) => id !== groupId)
+      : [];
+    if (remaining.length === 0) {
+      await db.recursiveDelete(event.ref.path);
+    } else if (remaining.length === 1) {
+      await event.ref.update({
+        scope: "group",
+        groupId: remaining[0],
+        groupIds: [],
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      await event.ref.update({
+        scope: "multiGroup",
+        groupId: null,
+        groupIds: remaining,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  // Live and completed game documents are group-scoped runtime state. The
+  // separate game_history collection is intentionally retained as history.
+  const games = await db.collection("games").where("groupId", "==", groupId).get();
+  for (const game of games.docs) {
+    await db.recursiveDelete(game.ref.path);
+  }
+
+  // Mafia games are stored outside the group subtree. Leaving them behind
+  // would expose stale lobbies and game state after the owning group is gone.
+  const mafiaGames = await db.collection("mafia_games")
+    .where("groupId", "==", groupId).get();
+  for (const game of mafiaGames.docs) {
+    await db.recursiveDelete(game.ref.path);
+  }
+
+  // Group creation idempotency locks live under users/{uid}, outside the
+  // group tree. Remove locks that point to this group so a later create retry
+  // cannot resolve to a deleted group id.
+  const creationLocks = await db.collectionGroup("groupCreateKeys")
+    .where("groupId", "==", groupId).get();
+  for (const lock of creationLocks.docs) {
+    await db.recursiveDelete(lock.ref.path);
+  }
+
+  // Notifications created by notificationBuilder use targetId (not
+  // groupId) for their group reference. Legacy notifications may still carry
+  // groupId, so sweep both shapes and deduplicate by document path.
+  const [byGroupId, byTargetId] = await Promise.all([
+    db.collectionGroup("notifications").where("groupId", "==", groupId).get(),
+    db.collectionGroup("notifications").where("targetId", "==", groupId).get(),
+  ]);
+  const groupTargetTypes = new Set([
+    "group_message",
+    "join_request",
+    "request_accepted",
+  ]);
+  const staleNotifications = new Map<string, any>();
+  for (const notification of byGroupId.docs) {
+    if ((notification.data() || {}).type === "group_disbanded") continue;
+    staleNotifications.set(notification.ref.path, notification);
+  }
+  for (const notification of byTargetId.docs) {
+    const type = (notification.data() || {}).type;
+    if (!groupTargetTypes.has(type)) continue;
+    staleNotifications.set(notification.ref.path, notification);
+  }
+  for (const notification of staleNotifications.values()) {
+    await db.recursiveDelete(notification.ref.path);
+  }
+}
+
 export function createGroupDisband({
   db,
   FieldValue,
   HttpsError,
   bucket,
+  legacyStorage,
 }: {
   db: any;
   FieldValue: any;
   HttpsError: HttpsErrorLike;
   bucket?: R2Bucket;
+  legacyStorage?: { deletePrefix: (prefix: string) => Promise<void> };
 }) {
   async function disbandGroup(request: {
     auth?: { uid?: string };
@@ -94,9 +195,10 @@ export function createGroupDisband({
 
     try {
       const result = await db.runTransaction(async (transaction: any) => {
-        const [groupSnap, jobSnap] = await Promise.all([
+        const [groupSnap, jobSnap, accountSnap] = await Promise.all([
           transaction.get(groupRef),
           transaction.get(jobRef),
+          transaction.get(db.collection("users").doc(uid)),
         ]);
         const savedJob = jobSnap.exists ? jobSnap.data() || {} : null;
 
@@ -113,6 +215,12 @@ export function createGroupDisband({
         if (founderId !== uid) {
           throw new HttpsError("permission-denied", "Only the group founder may remove this group.");
         }
+        // Once deletionPending is committed, retries must remain possible even
+        // if the founder is later restricted; the durable cleanup job owns recovery.
+        if (current.deletionPending !== true &&
+            accountIsRestricted(accountSnap.exists ? accountSnap.data() || {} : null)) {
+          throw new HttpsError("permission-denied", "This account is currently restricted.");
+        }
         if (current.deletionPending === true &&
             (current.deletionRequestedBy !== uid || current.deletionMode !== mode)) {
           throw new HttpsError("failed-precondition", "Group deletion is already in progress.");
@@ -120,7 +228,7 @@ export function createGroupDisband({
         if (savedJob && (savedJob.founderId !== uid || savedJob.mode !== mode)) {
           throw new HttpsError("failed-precondition", "A different cleanup job already owns this group.");
         }
-        if (!savedJob && mode === "rollback") {
+        if (!savedJob && mode === "rollback" && current.deletionPending !== true) {
           const ageMs = Date.now() - createdAtMillis(current.createdAt);
           if (!Number.isInteger(current.membersCount) || current.membersCount > 1 ||
               !Number.isFinite(ageMs) || ageMs < 0 || ageMs > ROLLBACK_MAX_AGE_MS) {
@@ -139,26 +247,7 @@ export function createGroupDisband({
             deletionMarkedAt: FieldValue.serverTimestamp(),
           });
         }
-        // The cleanup job and deletion lock are committed atomically. A crash
-        // after the lock must never strand a group without a scheduler-visible
-        // recovery record.
-        const durableJob = savedJob || {
-          groupId,
-          founderId,
-          mode,
-          groupData: {
-            founderId,
-            ownerId: current.ownerId || null,
-            name: displayText(current.name, "مجموعة"),
-          },
-          memberIds: [],
-          stage: "marked",
-          createdAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-          attempts: 0,
-        };
-        if (!savedJob) transaction.create(jobRef, durableJob);
-        return { group: current, job: durableJob };
+        return { group: current, job: savedJob };
       });
       if (result === null) return { ok: true, alreadyDeleted: true };
       groupData = result.group;
@@ -172,8 +261,42 @@ export function createGroupDisband({
     const founderId = (groupData.founderId || groupData.ownerId || uid) as string;
     const resumed = jobData !== null;
     try {
-      const stages = ["marked", "snapshotted", "r2_deleted", "notifications_written", "complete"];
-      let stageIndex = stages.indexOf(String(jobData.stage || "marked"));
+      if (!jobData) {
+        const membersSnap = await groupRef.collection("members").get();
+        const memberIds = membersSnap.docs
+          .map((member: { id: string }) => member.id)
+          .filter(validId);
+        jobData = {
+          groupId,
+          founderId,
+          mode,
+          groupData: {
+            founderId,
+            ownerId: groupData.ownerId || null,
+            name: displayText(groupData.name, "مجموعة"),
+          },
+          memberIds,
+          stage: "snapshotted",
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          attempts: 0,
+        };
+        await jobRef.set(jobData);
+        console.info("group_disband stage=snapshotted", { groupId, mode, memberCount: memberIds.length });
+      }
+
+      const memberIds = Array.isArray(jobData.memberIds)
+        ? jobData.memberIds.filter(validId)
+        : [];
+      const stages = [
+        "snapshotted",
+        "r2_deleted",
+        "legacy_storage_deleted",
+        "linked_records_cleaned",
+        "notifications_written",
+        "complete",
+      ];
+      let stageIndex = stages.indexOf(String(jobData.stage || "snapshotted"));
       if (stageIndex < 0) stageIndex = 0;
 
       const saveStage = async (stage: string) => {
@@ -186,45 +309,41 @@ export function createGroupDisband({
       };
 
       if (stageIndex < 1) {
-        // Snapshot recipients only after the durable job exists. If this read
-        // fails, the minute scheduler can resume from "marked" and retry it.
-        const membersSnap = await groupRef.collection("members").get();
-        const memberIds = membersSnap.docs
-          .map((member: { id: string }) => member.id)
-          .filter(validId);
-        await jobRef.set({
-          memberIds,
-          stage: "snapshotted",
-          updatedAt: FieldValue.serverTimestamp(),
-        }, { merge: true });
-        jobData = { ...jobData, memberIds, stage: "snapshotted" };
-        stageIndex = 1;
-        console.info("group_disband stage=snapshotted", { groupId, mode, memberCount: memberIds.length });
-      }
-
-      const memberIds = Array.isArray(jobData.memberIds)
-        ? jobData.memberIds.filter(validId)
-        : [];
-
-      if (stageIndex < 2) {
         await deleteR2Prefix(bucket, `groups/${groupId}/`);
         await saveStage("r2_deleted");
+        stageIndex = 1;
+      }
+
+      if (stageIndex < 2) {
+        if (!legacyStorage) {
+          throw new Error("Legacy Firebase Storage cleanup is not configured.");
+        }
+        await legacyStorage.deletePrefix(`groups/${groupId}/`);
+        await saveStage("legacy_storage_deleted");
         stageIndex = 2;
       }
 
-      if (mode === "disband" && stageIndex < 3) {
+      if (stageIndex < 3) {
+        await cleanupLinkedRecords(db, groupId, FieldValue);
+        await saveStage("linked_records_cleaned");
+        stageIndex = 3;
+      }
+
+      if (mode === "disband" && stageIndex < 4) {
         const groupName = displayText(groupData.name, "مجموعة");
         const farewell = typeof data.farewellMessage === "string"
           ? data.farewellMessage.trim()
           : "";
         const body = (farewell || `تم تفكيك مجموعة "${groupName}".`).slice(0, 1000);
-        const batch = db.batch();
         for (const memberId of memberIds) {
           if (memberId === founderId) continue;
-          batch.create(
-            db.collection("users").doc(memberId).collection("notifications")
-              .doc(`group_disbanded_${groupId}`),
-            {
+          // Create each stable notification independently. This also repairs
+          // partial notification sets left by the older bulk-writer path:
+          // existing recipients are preserved while missing ones are added.
+          const notificationRef = db.collection("users").doc(memberId)
+            .collection("notifications").doc(`group_disbanded_${groupId}`);
+          try {
+            await notificationRef.create({
               title: "تم تفكيك المجموعة",
               body,
               type: "group_disbanded",
@@ -233,30 +352,24 @@ export function createGroupDisband({
               commentId: null,
               createdAt: FieldValue.serverTimestamp(),
               isRead: false,
-            },
-          );
-        }
-        try {
-          await batch.commit();
-        } catch (error) {
-          // The batch may have committed while its response was lost. Stable
-          // notification IDs plus create-only writes make replay safe without
-          // resetting a recipient's read state.
-          const code = (error as { code?: unknown })?.code;
-          const message = error instanceof Error ? error.message : String(error);
-          if (code !== 6 && code !== "already-exists" &&
-              !/ALREADY_EXISTS|already exists/i.test(message)) {
-            throw error;
+            });
+          } catch (error) {
+            const code = (error as { code?: unknown })?.code;
+            const message = error instanceof Error ? error.message : String(error);
+            if (code !== 6 && code !== "already-exists" &&
+                !/ALREADY_EXISTS|already exists/i.test(message)) {
+              throw error;
+            }
           }
         }
         await saveStage("notifications_written");
-        stageIndex = 3;
-      } else if (mode === "rollback" && stageIndex < 3) {
+        stageIndex = 4;
+      } else if (mode === "rollback" && stageIndex < 4) {
         await saveStage("notifications_written");
-        stageIndex = 3;
+        stageIndex = 4;
       }
 
-      if (stageIndex < 4) {
+      if (stageIndex < 5) {
         await (db as { recursiveDelete: (ref: unknown) => Promise<void> })
           .recursiveDelete(groupRef.path);
         await saveStage("complete");
@@ -288,22 +401,31 @@ export async function runGroupDisbandRecoveryBatch({
   FieldValue,
   HttpsError,
   bucket,
+  legacyStorage,
   batchSize = 10,
 }: {
   db: any;
   FieldValue: any;
   HttpsError: HttpsErrorLike;
   bucket?: R2Bucket;
+  legacyStorage?: { deletePrefix: (prefix: string) => Promise<void> };
   batchSize?: number;
 }) {
+  const limit = Math.max(1, Math.min(25, batchSize));
   const pending = await db.collection(CLEANUP_COLLECTION)
     .where("stage", "!=", "complete")
-    .limit(Math.max(1, Math.min(25, batchSize)))
+    .limit(limit)
     .get();
-  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket });
+  const pendingGroups = await db.collection("groups")
+    .where("deletionPending", "==", true)
+    .limit(limit)
+    .get();
+  const service = createGroupDisband({ db, FieldValue, HttpsError, bucket, legacyStorage });
   let resumed = 0;
   let failed = 0;
+  const processed = new Set<string>();
   for (const job of pending.docs) {
+    processed.add(job.id);
     const data = job.data() || {};
     if (!validId(job.id) || !validId(data.founderId) ||
         (data.mode !== "disband" && data.mode !== "rollback")) {
@@ -325,5 +447,40 @@ export async function runGroupDisbandRecoveryBatch({
       });
     }
   }
-  return { scanned: pending.docs.length, resumed, failed };
+
+  // Recover the narrow crash window after deletionPending is committed but
+  // before the durable job snapshot is written. Such groups have no job row,
+  // so scanning jobs alone would leave them blocked forever.
+  for (const group of pendingGroups.docs) {
+    if (processed.has(group.id)) continue;
+    const job = await db.collection(CLEANUP_COLLECTION).doc(group.id).get();
+    if (job.exists) continue;
+    const data = group.data() || {};
+    const founderId = data.deletionRequestedBy || data.founderId || data.ownerId;
+    const mode = data.deletionMode;
+    if (!validId(group.id) || !validId(founderId) ||
+        (mode !== "disband" && mode !== "rollback")) {
+      failed += 1;
+      console.error("group_disband recovery_orphan_marker_invalid", { groupId: group.id });
+      continue;
+    }
+    try {
+      await service.disbandGroup({
+        auth: { uid: founderId },
+        data: { groupId: group.id, mode },
+      });
+      resumed += 1;
+    } catch (error) {
+      failed += 1;
+      console.error("group_disband recovery_orphan_marker_failed", {
+        groupId: group.id,
+        error,
+      });
+    }
+  }
+  return {
+    scanned: pending.docs.length + pendingGroups.docs.length,
+    resumed,
+    failed,
+  };
 }

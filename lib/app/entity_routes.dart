@@ -16,6 +16,7 @@ import 'app_router.dart';
 /// `/reel/:reelId`.
 abstract final class EntityRoutes {
   static const reel = '/reel';
+  static const kirariReel = '/kirari/reel';
   static const audio = '/audio';
   static const hashtag = '/hashtag';
   static const moderation = '/admin/kirari-moderation';
@@ -23,6 +24,8 @@ abstract final class EntityRoutes {
   static Map<String, ParameterizedPageBuilder> pages() =>
       <String, ParameterizedPageBuilder>{
         reel: (parameters) => _ReelEntityPage(reelId: parameters['reelId'] ?? ''),
+        kirariReel: (parameters) =>
+            KirariReelDetailsPage(reelId: parameters['reelId'] ?? ''),
         audio: (parameters) => AudioPage(audioId: parameters['audioId'] ?? ''),
         hashtag: (parameters) => HashtagPage(tag: parameters['tag'] ?? ''),
         moderation: (_) => const KirariModerationPage(),

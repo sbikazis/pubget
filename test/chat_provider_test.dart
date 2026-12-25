@@ -19,6 +19,26 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  test('failed delivery receipt is retried after connectivity returns', () async {
+    final repository = _FakeChatRepository();
+    final network = _TestNetworkService();
+    repository.markDeliveredResult =
+        const FailureResult(NetworkError(ChatFailureCodes.network));
+    final provider = ChatProvider(repository: repository, network: network);
+    addTearDown(provider.dispose);
+    addTearDown(network.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'bob');
+
+    repository.stream.add(Success(<ChatMessage>[_serverMessage('incoming-1')]));
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 1);
+
+    repository.markDeliveredResult = const Success(null);
+    network.pulse();
+    await pumpEventQueue();
+    expect(repository.markDeliveredCalls, 2);
+  });
+
   test(
     'optimistic message remains pending until server confirmation',
     () async {
@@ -73,6 +93,21 @@ void main() {
       expect(provider.messages, isEmpty);
     },
   );
+
+  test('late edit response cannot insert an old group message into a new session', () async {
+    final repository = _DelayedEditRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'group-a', currentUserId: 'alice');
+
+    final edit = provider.editMessage(messageId: 'old-message', text: 'edited');
+    await provider.open(groupId: 'group-b', currentUserId: 'alice');
+    repository.editCompleter.complete(Success(_serverMessage('old-message', text: 'edited')));
+    await edit;
+
+    expect(provider.groupId, 'group-b');
+    expect(provider.messages, isEmpty);
+  });
 
   test('stale leave completion cannot detach a newly opened group', () async {
     final repository = _FakeChatRepository(
@@ -403,6 +438,35 @@ void main() {
     );
   });
 
+  test('older-page merge uses the oldest cursor and deduplicates overlap', () async {
+    final repository = _FakeChatRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final t1 = DateTime(2026, 1, 1, 10);
+    final t2 = DateTime(2026, 1, 1, 11);
+    final t3 = DateTime(2026, 1, 1, 12);
+    repository.stream.add(Success(<ChatMessage>[
+      _serverMessageAt('newest', t3),
+      _serverMessageAt('middle', t2),
+    ]));
+    await pumpEventQueue();
+    repository.olderMessages.addAll(<ChatMessage>[
+      _serverMessageAt('older', t1),
+      _serverMessageAt('middle', t2),
+    ]);
+
+    await provider.loadMore();
+
+    expect(repository.lastOlderCursor?.id, 'middle');
+    expect(
+      provider.messages.map((message) => message.id),
+      orderedEquals(<String>['older', 'middle', 'newest']),
+    );
+    expect(provider.messages.where((message) => message.id == 'middle'), hasLength(1));
+  });
+
   test('reply target is attached to the next text send', () async {
     final repository = _FakeChatRepository();
     final provider = ChatProvider(repository: repository);
@@ -664,6 +728,8 @@ final class _FakeChatRepository implements ChatRepository {
   late final StreamController<Result<List<ChatMessage>>> stream;
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
   var sendCalls = 0;
+  var markDeliveredCalls = 0;
+  Result<void> markDeliveredResult = const Success(null);
 
   void completeNext(Result<ChatMessage> result) {
     final next = pendingCompleters.firstWhere((c) => !c.isCompleted);
@@ -688,12 +754,18 @@ final class _FakeChatRepository implements ChatRepository {
     required String mediaId,
   }) async => const Success<ChatMediaUpload?>(null);
 
+  final olderMessages = <ChatMessage>[];
+  ChatMessage? lastOlderCursor;
+
   @override
   Future<Result<List<ChatMessage>>> getOlderMessages({
     required String groupId,
     required ChatMessage before,
     int limit = 40,
-  }) async => const Success(<ChatMessage>[]);
+  }) async {
+    lastOlderCursor = before;
+    return Success<List<ChatMessage>>(olderMessages);
+  }
 
   @override
   Future<Result<ChatMessage>> sendMessage({
@@ -762,7 +834,10 @@ final class _FakeChatRepository implements ChatRepository {
   Future<Result<void>> markAsDelivered({
     required String groupId,
     required List<String> messageIds,
-  }) async => const Success(null);
+  }) async {
+    markDeliveredCalls += 1;
+    return markDeliveredResult;
+  }
 
   @override
   Future<Result<void>> markAsRead({
@@ -835,4 +910,15 @@ final class _TestNetworkService extends NetworkService {
   bool get isOnline => true;
 
   void pulse() => notifyListeners();
+}
+
+final class _DelayedEditRepository extends _FakeChatRepository {
+  final editCompleter = Completer<Result<ChatMessage>>();
+
+  @override
+  Future<Result<ChatMessage>> editMessage({
+    required String groupId,
+    required String messageId,
+    required String text,
+  }) => editCompleter.future;
 }

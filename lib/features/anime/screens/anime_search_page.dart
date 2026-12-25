@@ -556,8 +556,11 @@ class _AggregatedSearchStripState extends State<_AggregatedSearchStrip> {
   Future<void> _load() async {
     final copy = AnimeCopy.of(context);
     final query = widget.query.trim();
+    if (query.length < 2) {
+      if (mounted) setState(() => _hits = const <SearchHit>[]);
+      return;
+    }
     final repository = _repositoryOf(context);
-    if (query.length < 2 || repository == null) return;
     final list = context.read<AnimeListProvider>();
     final animeHits = <SearchHit>[
       for (final anime in list.items)
@@ -572,16 +575,27 @@ class _AggregatedSearchStripState extends State<_AggregatedSearchStrip> {
             canonicalUrl: PubgetLinks.anime(anime.id),
           ),
     ];
-    final result = await repository.search(query);
-    if (!mounted || query != widget.query.trim()) return;
-    final discoveryHits = SearchHit.fromDiscovery(
-      result.valueOrNull ?? const DiscoverySearchResults(),
-    ).where((hit) => hit.type != SearchHitType.user).toList(growable: false);
-    final hits = _uniqueHits([
-      ...animeHits,
-      ...discoveryHits,
-    ]).take(8).toList(growable: false);
-    setState(() => _hits = hits);
+    if (repository == null) {
+      if (mounted && query == widget.query.trim()) {
+        setState(() => _hits = _uniqueHits(animeHits).take(8).toList());
+      }
+      return;
+    }
+    try {
+      final result = await repository.search(query);
+      if (!mounted || query != widget.query.trim()) return;
+      final discoveryHits = SearchHit.fromDiscovery(
+        result.valueOrNull ?? const DiscoverySearchResults(),
+      ).where((hit) => hit.type != SearchHitType.user).toList(growable: false);
+      final hits = _uniqueHits([
+        ...animeHits,
+        ...discoveryHits,
+      ]).take(8).toList(growable: false);
+      setState(() => _hits = hits);
+    } on Object {
+      if (!mounted || query != widget.query.trim()) return;
+      setState(() => _hits = _uniqueHits(animeHits).take(8).toList());
+    }
   }
 
   static List<SearchHit> _uniqueHits(List<SearchHit> hits) {

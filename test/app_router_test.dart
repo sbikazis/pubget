@@ -263,6 +263,10 @@ void main() {
     expect(browse.path, '/anime/browse');
     expect(browse.parameters['kind'], 'trending');
 
+    final cast = await parse('/anime/cast?animeId=52991');
+    expect(cast.path, '/anime/cast');
+    expect(cast.parameters['animeId'], '52991');
+
     final genre = await parse('/anime/genre?genreId=1&name=Action');
     expect(genre.path, '/anime/genre');
     expect(genre.parameters['genreId'], '1');

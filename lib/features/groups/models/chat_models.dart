@@ -20,6 +20,9 @@ ChatMessageType chatMediaTypeFor({
   if (contentType.startsWith('video/')) return ChatMessageType.video;
   if (contentType.startsWith('audio/')) return ChatMessageType.audio;
   final name = fileName.toLowerCase();
+  if (contentType == 'application/pdf' || name.endsWith('.pdf')) {
+    return ChatMessageType.file;
+  }
   if (contentType == 'image/gif' || name.endsWith('.gif')) {
     return ChatMessageType.gif;
   }
@@ -33,6 +36,7 @@ enum ChatMessageType {
   sticker,
   gif,
   audio,
+  file,
   system,
   event,
   game,
@@ -337,6 +341,7 @@ final class ChatMessage {
       type == ChatMessageType.image ||
       type == ChatMessageType.video ||
       type == ChatMessageType.gif ||
+      type == ChatMessageType.file ||
       (type == ChatMessageType.sticker && !isCatalogSticker);
 
   /// True when the media pipeline recorded a usable pixel size.

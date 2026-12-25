@@ -1111,7 +1111,7 @@ function createEventsDomain({
     const scopeValid = scope === "global"
       ? !groupId && groupIds.length === 0
       : scope === "multiGroup"
-        ? !groupId && groupIds.length >= 2 && groupIds.length <= 20
+        ? !groupId && groupIds.length >= 2 && groupIds.length <= 10
         : scope === "group" && Boolean(groupId) && groupIds.length === 0;
     if (!type || !validString(input.title, TITLE_MAX)) {
       throw new HttpsError("invalid-argument", "A valid type and title are required.");
@@ -1936,6 +1936,11 @@ function createEventsDomain({
     if (!member.exists) {
       throw new HttpsError("permission-denied", "Only current group members can view its Events.");
     }
+    const ban = await groupRef(db, normalizedGroupId)
+      .collection("bans").doc(uid).get();
+    if (ban.exists) {
+      throw new HttpsError("permission-denied", "You are banned from this group.");
+    }
     const rawLimit = Number(request.data && request.data.limit);
     const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 50)) : 20;
     const [singleGroup, multiGroup] = await Promise.all([
@@ -2293,6 +2298,12 @@ function createEventsDomain({
         .map((value) => value.trim())
       : [];
     const requested = [...new Set(rawGroupIds)];
+    if (requested.length > 10) {
+      throw new HttpsError(
+        "invalid-argument",
+        "An Event can target at most ten groups.",
+      );
+    }
     const makeGlobal = request.data && request.data.toGlobal === true;
     if (!makeGlobal && requested.length === 0) {
       throw new HttpsError(
@@ -2357,6 +2368,12 @@ function createEventsDomain({
       const alreadyTargeted = new Set(nextGroupIds);
       const added = requested.filter((id) => !alreadyTargeted.has(id));
       nextGroupIds = [...new Set([...nextGroupIds, ...added])];
+      if (nextScope !== "global" && nextGroupIds.length > 10) {
+        throw new HttpsError(
+          "failed-precondition",
+          "An Event can target at most ten groups.",
+        );
+      }
       if (makeGlobal) {
         if (scope !== "global") {
           nextScope = "global";

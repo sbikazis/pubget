@@ -371,6 +371,32 @@ test("event templates map to real event types", () => {
   assert.equal(TEMPLATES.theoryNight.type, "theory");
 });
 
+test("multi-group Events enforce the ten-group rules visibility ceiling", async () => {
+  const events = handlers(createFakeDb(seedGroup()));
+  const groupIds = Array.from({ length: 11 }, (_, index) => `g${index + 1}`);
+  await assert.rejects(
+    events.saveEventDraft({
+      auth: { uid: "alice" },
+      data: {
+        type: "poll",
+        title: "Too many groups",
+        scope: "multiGroup",
+        groupIds,
+        question: "Q?",
+        options: [{ label: "A" }, { label: "B" }],
+      },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+  await assert.rejects(
+    events.crosspostEvent({
+      auth: { uid: "alice" },
+      data: { eventId: "missing-event", groupIds },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
 test("unauthenticated event mutations are rejected", async () => {
   const chat = handlers(createFakeDb());
   await assert.rejects(

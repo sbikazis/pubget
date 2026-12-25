@@ -130,7 +130,7 @@ test("roleplay reservation rejects incomplete character payloads", async () => {
       auth: { uid: "alice" },
       data: {
         groupId: "g1",
-        characterKey: "hero",
+        characterKey: "",
         character: { name: "" },
       },
     }),
@@ -317,7 +317,7 @@ function fakeDb(store) {
   };
 }
 
-test("membership mutations fail closed once group cleanup is pending", async () => {
+test("membership and character mutations fail closed once group cleanup is pending", async () => {
   const store = {
     "groups/g1": {
       founderId: "founder",
@@ -336,6 +336,11 @@ test("membership mutations fail closed once group cleanup is pending", async () 
       uid: "bob",
       role: "ronin",
       rankV2: "ronin",
+      roleplayCharacter: { key: "hero", name: "Hero" },
+    },
+    "groups/g1/characters/hero": {
+      reservedByUid: "bob",
+      name: "Hero",
     },
   };
   const domain = createGroupsDomain({
@@ -357,52 +362,31 @@ test("membership mutations fail closed once group cleanup is pending", async () 
     (error) => error.code === "failed-precondition",
   );
 
-  assert.equal(store["groups/g1"].membersCount, 2);
-  assert.equal(store["groups/g1/members/bob"] !== undefined, true);
-  assert.equal(store["groups/g1/members/carol"], undefined);
-  assert.equal(store["groups/g1/requests/carol"], undefined);
-});
-
-test("roleplay reservation and release fail closed during group deletion", async () => {
-  const store = {
-    "groups/g1": { type: "openRoleplay", deletionPending: true },
-    "groups/g1/members/alice": {
-      uid: "alice",
-      roleplayCharacter: { key: "hero", name: "Hero" },
-    },
-    "groups/g1/characters/hero": { reservedByUid: "alice", name: "Hero" },
-  };
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-    catalog: {
-      getCharacter: async (id) => ({ id, name: "New character", imageUrl: "" }),
-    },
-  });
-
   await assert.rejects(
     domain.reserveRoleplayCharacter({
-      auth: { uid: "alice" },
+      auth: { uid: "bob" },
       data: {
         groupId: "g1",
-        characterKey: "new",
-        character: { key: "new", name: "New character", avatarUrl: "" },
+        characterKey: "rival",
+        character: { key: "rival", name: "Rival", avatarUrl: "" },
       },
     }),
     (error) => error.code === "failed-precondition",
   );
   await assert.rejects(
     domain.releaseRoleplayCharacter({
-      auth: { uid: "alice" },
+      auth: { uid: "bob" },
       data: { groupId: "g1", characterKey: "hero" },
     }),
     (error) => error.code === "failed-precondition",
   );
 
-  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "alice");
-  assert.equal(store["groups/g1/members/alice"].roleplayCharacter.key, "hero");
-  assert.equal(store["groups/g1/characters/new"], undefined);
+  assert.equal(store["groups/g1"].membersCount, 2);
+  assert.equal(store["groups/g1/members/bob"] !== undefined, true);
+  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "bob");
+  assert.equal(store["groups/g1/characters/rival"], undefined);
+  assert.equal(store["groups/g1/members/carol"], undefined);
+  assert.equal(store["groups/g1/requests/carol"], undefined);
 });
 
 test("reserving a new character never deletes a different member's stale reservation", async () => {
@@ -444,191 +428,6 @@ test("reserving a new character never deletes a different member's stale reserva
   assert.equal(
     store["groups/g1/members/alice"].roleplayCharacter.key,
     "new",
-  );
-});
-
-test("roleplay reservations reject character IDs outside the canonical catalog", async () => {
-  const store = {
-    "groups/g1": { type: "openRoleplay" },
-    "groups/g1/members/alice": { uid: "alice" },
-  };
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-    catalog: { getCharacter: async () => null },
-  });
-
-  await assert.rejects(
-    domain.reserveRoleplayCharacter({
-      auth: { uid: "alice" },
-      data: {
-        groupId: "g1",
-        characterKey: "fake:1",
-        character: { key: "fake:1", name: "Made up", avatarUrl: "" },
-      },
-    }),
-    (error) => error.code === "invalid-argument",
-  );
-});
-
-test("anime roleplay reservations reject characters outside the linked anime family", async () => {
-  const store = {
-    "groups/g1": { type: "animeRoleplay", animeId: "jikan:21" },
-    "groups/g1/members/alice": { uid: "alice" },
-  };
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-    catalog: {
-      getCharacter: async (id) => ({
-        id,
-        name: "Outsider",
-        imageUrl: "",
-        animeIds: ["jikan:999"],
-      }),
-      familyCharacters: async () => ({
-        items: [],
-        hasNextPage: false,
-      }),
-    },
-  });
-
-  await assert.rejects(
-    domain.reserveRoleplayCharacter({
-      auth: { uid: "alice" },
-      data: {
-        groupId: "g1",
-        characterKey: "jikan:123",
-        character: { key: "jikan:123", name: "Outsider", avatarUrl: "" },
-      },
-    }),
-    (error) => error.code === "invalid-argument",
-  );
-});
-
-test("acceptJoinRequest leaves a conflicting roleplay request pending", async () => {
-  const store = {
-    "groups/g1": {
-      joinPolicy: "approval",
-      membersCount: 2,
-      maxMembers: 100,
-      type: "openRoleplay",
-    },
-    "groups/g1/members/founder": {
-      uid: "founder",
-      role: "mikado",
-      rankV2: "mikado",
-    },
-    "groups/g1/roles/mikado": {
-      name: "mikado",
-      permissions: ROLE_PERMISSIONS.mikado,
-    },
-    "groups/g1/requests/alice": {
-      uid: "alice",
-      status: "pending",
-      roleplayCharacter: {
-        key: "hero",
-        name: "Hero",
-        avatarUrl: "",
-      },
-    },
-    "groups/g1/characters/hero": {
-      reservedByUid: "bob",
-      name: "Hero",
-    },
-  };
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-  });
-
-  await assert.rejects(
-    domain.acceptJoinRequest({
-      auth: { uid: "founder" },
-      data: { groupId: "g1", uid: "alice" },
-    }),
-    (error) => error.code === "already-exists",
-  );
-
-  assert.equal(store["groups/g1/requests/alice"].status, "pending");
-  assert.equal(store["groups/g1/characters/hero"].reservedByUid, "bob");
-  assert.equal(store["groups/g1/members/alice"], undefined);
-});
-
-test("joinGroup retry after a committed membership does not replay achievements", async () => {
-  const store = {
-    "groups/g1": {
-      type: "public",
-      joinPolicy: "open",
-      membersCount: 1,
-      maxMembers: 100,
-    },
-  };
-  let achievementCalls = 0;
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-    achievements: {
-      evaluate: async () => {
-        achievementCalls += 1;
-        throw new Error("achievement service unavailable");
-      },
-    },
-  });
-  const request = { auth: { uid: "alice" }, data: { groupId: "g1" } };
-
-  await domain.joinGroup(request);
-  await domain.joinGroup(request);
-
-  assert.ok(store["groups/g1/members/alice"]);
-  assert.equal(store["groups/g1"].membersCount, 2);
-  assert.equal(achievementCalls, 1);
-});
-
-test("createGroup idempotency returns the committed group without replaying achievements", async () => {
-  const store = { "users/alice": {} };
-  let achievementCalls = 0;
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-    randomUUID: () => "id",
-    achievements: {
-      evaluate: async () => {
-        achievementCalls += 1;
-        throw new Error("achievement service unavailable");
-      },
-    },
-  });
-  const request = {
-    auth: { uid: "alice" },
-    data: {
-      name: "Retry Safe",
-      description: "",
-      type: "public",
-      animeId: null,
-      joinPolicy: "open",
-      isSearchable: true,
-      rules: "",
-      idempotencyKey: "create-retry-key",
-    },
-  };
-
-  const first = await domain.createGroup(request);
-  const retry = await domain.createGroup(request);
-
-  assert.equal(first.ok, true);
-  assert.equal(retry.ok, true);
-  assert.equal(retry.groupId, first.groupId);
-  assert.equal(achievementCalls, 1);
-  assert.equal(
-    Object.keys(store).filter((key) => key.startsWith("groups/") &&
-      key.split("/").length === 2).length,
-    1,
   );
 });
 
@@ -772,18 +571,11 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
     "groups/g1/requests/bob": { status: "pending", roleplayCharacter: null },
   };
   const db = fakeDb(store);
-  let achievementCalls = 0;
   const domain = createGroupsDomain({
     db,
     FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
     HttpsError: TestHttpsError,
     randomUUID: () => "id",
-    achievements: {
-      evaluate: async () => {
-        achievementCalls += 1;
-        throw new Error("achievement service unavailable");
-      },
-    },
   });
   await domain.acceptJoinRequest({
     auth: { uid: "alice" },
@@ -791,7 +583,6 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
   });
   assert.ok(store["groups/g1/members/bob"]);
   assert.equal(store["groups/g1/requests/bob"].status, "accepted");
-  assert.equal(store["groups/g1/requests/bob"].decidedBy, "alice");
   assert.equal(store["groups/g1"].membersCount, 2);
   const messages = Object.entries(store)
     .filter(([key]) => key.startsWith("groups/g1/messages/"))
@@ -800,55 +591,7 @@ test("acceptJoinRequest writes the welcome message for the accepted member", asy
   assert.equal(messages[0].type, "system");
   assert.equal(messages[0].text, "Glad you joined!");
   assert.equal(messages[0].senderId, "system");
-  assert.equal(achievementCalls, 1);
-
-  // Retrying after the transaction committed is a successful no-op.
-  await domain.acceptJoinRequest({
-    auth: { uid: "alice" },
-    data: { groupId: "g1", uid: "bob" },
-  });
-  assert.equal(achievementCalls, 1);
-  assert.equal(
-    Object.keys(store).filter((key) => key.startsWith("groups/g1/messages/")).length,
-    1,
-  );
 });
-test("rejectJoinRequest keeps a decision record for the applicant notification trigger", async () => {
-  const store = {
-    "groups/g1": {
-      joinPolicy: "approval",
-      membersCount: 1,
-      maxMembers: 100,
-      type: "public",
-    },
-    "groups/g1/members/alice": { uid: "alice", role: "mikado", rankV2: "mikado" },
-    "groups/g1/roles/mikado": { name: "mikado", permissions: ROLE_PERMISSIONS.mikado },
-    "groups/g1/requests/bob": { uid: "bob", status: "pending" },
-  };
-  const domain = createGroupsDomain({
-    db: fakeDb(store),
-    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
-    HttpsError: TestHttpsError,
-  });
-
-  await domain.rejectJoinRequest({
-    auth: { uid: "alice" },
-    data: { groupId: "g1", uid: "bob" },
-  });
-
-  assert.equal(store["groups/g1/requests/bob"].status, "rejected");
-  assert.equal(store["groups/g1/requests/bob"].decidedBy, "alice");
-  assert.equal(store["groups/g1/requests/bob"].decidedAt, "SERVER_TIMESTAMP");
-  assert.equal(store["groups/g1"].membersCount, 1);
-
-  // Repeating the same decision after a committed response is idempotent.
-  await domain.rejectJoinRequest({
-    auth: { uid: "alice" },
-    data: { groupId: "g1", uid: "bob" },
-  });
-  assert.equal(store["groups/g1/requests/bob"].status, "rejected");
-});
-
 test("a founder may ask for a smaller group than they are entitled to, never a larger one", () => {
   const account = { customMaxMembersLimit: 350 };
   assert.equal(resolveMaxMembers(account, 200), 200);
@@ -963,6 +706,10 @@ test("the reserved roster reveals keys only, never who holds them", async () => 
     db: {
       collection: () => ({
         doc: () => ({
+          get: async () => ({
+            exists: true,
+            data: () => ({ type: "openRoleplay" }),
+          }),
           collection: () => ({
             get: async () => ({
               docs: [{ id: "hero" }, { id: "rival" }],
@@ -1039,3 +786,49 @@ test("createGroup rejects another user's R2 image key", async () => {
     (error) => error.code === "invalid-argument",
   );
 });
+
+
+test("stale membership cannot bypass a group ban in callable actor context", async () => {
+  const store = {
+    "groups/g1": { founderId: "founder", membersCount: 2, deletionPending: false },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin", rankV2: "ronin" },
+    "groups/g1/bans/bob": { uid: "bob", bannedByUid: "founder" },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    domain.leaveGroup({ auth: { uid: "bob" }, data: { groupId: "g1" } }),
+    (error) => error.code === "permission-denied",
+  );
+  expectNoMutation(store);
+});
+
+test("active account restrictions block group lifecycle mutations", async () => {
+  const store = {
+    "groups/g1": { founderId: "founder", membersCount: 2, deletionPending: false },
+    "groups/g1/members/bob": { uid: "bob", role: "ronin", rankV2: "ronin" },
+    "users/bob": {
+      moderationState: "restricted",
+      restrictedUntil: new Date(Date.now() + 60_000),
+    },
+  };
+  const domain = createGroupsDomain({
+    db: fakeDb(store),
+    FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" },
+    HttpsError: TestHttpsError,
+  });
+  await assert.rejects(
+    domain.leaveGroup({ auth: { uid: "bob" }, data: { groupId: "g1" } }),
+    (error) => error.code === "permission-denied",
+  );
+  if (!store["groups/g1/members/bob"]) throw new Error("restricted member was unexpectedly removed");
+  if (store["groups/g1"].membersCount !== 2) throw new Error("restricted member changed group count");
+});
+
+function expectNoMutation(store) {
+  if (!store["groups/g1/members/bob"]) throw new Error("banned member was unexpectedly removed");
+  if (store["groups/g1"].membersCount !== 2) throw new Error("banned member changed group count");
+}

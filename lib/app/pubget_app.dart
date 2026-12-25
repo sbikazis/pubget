@@ -34,6 +34,7 @@ import '../features/groups/models/group_models.dart';
 import '../features/groups/data/group_image_uploader.dart';
 import '../features/groups/providers/group_members_provider.dart';
 import '../features/groups/providers/chat_provider.dart';
+import '../features/groups/services/conversation_realtime_state.dart';
 import '../features/groups/providers/group_provider.dart';
 import '../features/groups/providers/roleplay_provider.dart';
 import '../features/groups/repositories/firebase_group_repositories.dart';
@@ -70,6 +71,7 @@ import '../features/edits/widgets/global_edit_upload_bar.dart';
 import '../features/anime/data/anime_http_client.dart';
 import '../features/anime/models/anime_models.dart';
 import '../features/anime/providers/anime_providers.dart';
+import '../features/anime/providers/anime_hub_runtime_providers.dart';
 import '../features/anime/repositories/anime_repository.dart';
 import '../features/anime/repositories/anilist_anime_repository.dart';
 import '../features/anime/repositories/cached_anime_repository.dart';
@@ -77,6 +79,7 @@ import '../features/anime/repositories/firestore_cached_anime_repository.dart';
 import '../features/anime/repositories/jikan_anime_repository.dart';
 import '../features/anime/repositories/provider_chain_anime_repository.dart';
 import '../features/anime/screens/anime_browse_page.dart';
+import '../features/anime/screens/anime_cast_page.dart';
 import '../features/anime/screens/anime_character_page.dart';
 import '../features/anime/screens/anime_details_page.dart';
 import '../features/anime/screens/anime_favorite_characters_page.dart';
@@ -224,9 +227,9 @@ class PubgetApp extends StatelessWidget {
         ),
         provider.Provider<PrivateChatRepository>.value(value: repositories.$12),
         provider.Provider<EventRepository>.value(value: repositories.$13),
-        provider.ChangeNotifierProvider<ValueNotifier<AnimeProviderStatus>>.value(
-          value: animeProviderStatus,
-        ),
+        provider.ChangeNotifierProvider<
+          ValueNotifier<AnimeProviderStatus>
+        >.value(value: animeProviderStatus),
         provider.Provider<AnimeRepository>(
           create: (context) {
             final network = context.read<NetworkService>();
@@ -238,11 +241,22 @@ class PubgetApp extends StatelessWidget {
                 JikanAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // Jikan is primary. A short circuit cooldown prevents a
+                    // burst of catalog requests from serially paying the full
+                    // timeout during an outage before AniList fallback runs.
+                    maxRetries: 0,
+                    requestTimeout: const Duration(seconds: 6),
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
                 AniListAnimeRepository(
                   http: ResilientAnimeHttpClient(
                     inner: PackageAnimeHttpClient(),
+                    // The fallback also fails fast when both providers are
+                    // unavailable, instead of serially retrying every request.
+                    maxRetries: 0,
+                    requestTimeout: const Duration(seconds: 6),
+                    circuitCooldown: const Duration(seconds: 20),
                   ),
                 ),
               ],
@@ -399,6 +413,7 @@ class PubgetApp extends StatelessWidget {
         >(
           create: (context) => PrivateChatListProvider(
             repository: context.read<PrivateChatRepository>(),
+            realtimeState: ConversationRealtimeState(),
           ),
           update: (_, auth, list) {
             final uid = auth.currentUser?.id;
@@ -474,6 +489,7 @@ class PubgetApp extends StatelessWidget {
             repository: context.read<AnimeHubSocialRepository>(),
           ),
         ),
+        ...animeHubRuntimeProviders(),
         provider.ChangeNotifierProvider<GameListProvider>(
           create: (context) =>
               GameListProvider(repository: context.read<GameRepository>()),
@@ -569,17 +585,21 @@ class PubgetApp extends StatelessWidget {
             return notifications;
           },
         ),
-        provider.ChangeNotifierProxyProvider3<
+        provider.ChangeNotifierProxyProvider4<
+          AuthProvider,
           NotificationProvider,
           PrivateChatListProvider,
           GroupProvider,
           UnreadEngine
         >(
           create: (_) => UnreadEngine(),
-          update: (_, notifications, list, groups, unread) {
+          update: (_, auth, notifications, list, groups, unread) {
+            final uid = auth.currentUser?.id;
             unread!.sync(
               notifications: notifications.unreadCount,
               groups: groups.unreadCount,
+              myGroups: uid == null ? 0 : groups.foundedUnreadCount(uid),
+              joinedGroups: uid == null ? 0 : groups.memberUnreadCount(uid),
               privateChats: list.unreadCount,
               mentions: notifications.mentionsUnreadCount,
             );
@@ -644,39 +664,25 @@ class PubgetApp extends StatelessWidget {
       ),
       FirebaseUserRepository(firestore: FirebaseFirestore.instance),
       FirebaseProfileRepository(firestore: FirebaseFirestore.instance),
-      FirebaseSocialRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebaseGroupRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseSocialRepository(firestore: FirebaseFirestore.instance),
+      FirebaseGroupRepository(firestore: FirebaseFirestore.instance),
       FirebaseGroupMembersRepository(firestore: FirebaseFirestore.instance),
       FirebaseRoleplayRepository(firestore: FirebaseFirestore.instance),
-      FirebaseChatRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseChatRepository(firestore: FirebaseFirestore.instance),
       FirebaseNotificationRepository(
         firestore: FirebaseFirestore.instance,
         workerClient: workerClient,
         messaging: FirebaseMessaging.instance,
       ),
       FirebaseHomeRepository(firestore: FirebaseFirestore.instance),
-      FirebaseEditsRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebasePrivateChatRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
-      FirebaseEventRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseEditsRepository(firestore: FirebaseFirestore.instance),
+      FirebasePrivateChatRepository(firestore: FirebaseFirestore.instance),
+      FirebaseEventRepository(firestore: FirebaseFirestore.instance),
       FirebaseGameRepository(
         firestore: FirebaseFirestore.instance,
         workerClient: workerClient,
       ),
-      FirebaseFanWorkRepository(
-        firestore: FirebaseFirestore.instance,
-      ),
+      FirebaseFanWorkRepository(firestore: FirebaseFirestore.instance),
       FirebaseEconomyRepository(),
       FirebaseMafiaRepository(
         firestore: FirebaseFirestore.instance,
@@ -888,7 +894,10 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
           inviteId: parameters['inviteId'] ?? '',
         ),
         '/group-chat': (parameters) =>
-            GroupChatPage(groupId: parameters['groupId'] ?? ''),
+            GroupChatPage(
+              groupId: parameters['groupId'] ?? '',
+              realtimeState: ConversationRealtimeState(),
+            ),
         '/group-media': (parameters) =>
             GroupMediaPage(groupId: parameters['groupId'] ?? ''),
         '/group-members': (parameters) =>
@@ -904,6 +913,7 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
         '/private-chat': (parameters) => PrivateChatScreen(
           chatId: parameters['chatId'] ?? '',
           otherUserId: parameters['uid'],
+          realtimeState: ConversationRealtimeState(),
         ),
         '/event': (parameters) =>
             EventDetailsScreen(eventId: parameters['eventId'] ?? ''),
@@ -925,6 +935,8 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
         },
         '/anime/details': (parameters) =>
             AnimeDetailsPage(animeId: parameters['animeId'] ?? ''),
+        '/anime/cast': (parameters) =>
+            AnimeCastPage(animeId: parameters['animeId'] ?? ''),
         '/anime/browse': (parameters) {
           final match = AnimeCatalogKind.values.where(
             (kind) => kind.routeValue == parameters['kind'],
