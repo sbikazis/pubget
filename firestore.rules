@@ -1135,7 +1135,8 @@ service cloud.firestore {
           normalizedStatus != 'archived' &&
           (data.get('scope', 'group') == 'global' ||
            (groupId is string && groupId != '' && groupMember(groupId)) ||
-           exists(/databases/$(database)/documents/events/$(eventId)/participants/$(request.auth.uid)))));
+           (data.get('scope', 'group') == 'multiGroup' &&
+            eventInMultiGroup(eventId))));
     }
     function eventVisibleToUser(eventId) {
       return eventRecordExists(eventId) &&
