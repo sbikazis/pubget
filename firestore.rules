@@ -1136,7 +1136,7 @@ service cloud.firestore {
           (data.get('scope', 'group') == 'global' ||
            (groupId is string && groupId != '' && groupMember(groupId)) ||
            (data.get('scope', 'group') == 'multiGroup' &&
-            eventInMultiGroup(eventId))));
+            eventInMultiGroup(eventId)))));
     }
     function eventVisibleToUser(eventId) {
       return eventRecordExists(eventId) &&
