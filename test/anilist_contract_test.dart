@@ -108,7 +108,7 @@ void main() {
   test('character details fall through to native id and include voice actors', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Character":null}}',
-      '{"data":{"Character":{"id":42,"name":{"full":"Monkey D. Luffy"},"description":"Captain","voiceActors":[{"id":44,"name":{"full":"Mayumi Tanaka"},"language":"Japanese","image":{"large":"https://example.test/voice.jpg"}}]}}}',
+      '{"data":{"Character":{"id":42,"name":{"full":"Monkey D. Luffy"},"description":"Captain","voiceActors":{"nodes":[{"id":44,"name":{"full":"Mayumi Tanaka"},"language":"Japanese","image":{"large":"https://example.test/voice.jpg"}}]}}}}',
     ]);
     final repository = AniListAnimeRepository(http: http);
 
