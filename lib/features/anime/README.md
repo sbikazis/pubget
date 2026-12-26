@@ -35,6 +35,7 @@ Jikan v4 (`https://api.jikan.moe/v4`), no API key.
 | `getTop` | `GET /top/anime` |
 | `getAiring` | `GET /top/anime?filter=airing` |
 | `getThisSeason` | `GET /seasons/now` |
+| `getLatest` | `GET /anime?status=airing&order_by=start_date&sort=desc` |
 | `getUpcoming` | `GET /seasons/upcoming` |
 | `getCharacters` | `GET /anime/{id}/characters` |
 | `getGenres` | `GET /genres/anime?filter=genres` |
