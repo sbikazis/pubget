@@ -310,6 +310,9 @@ query Character(\$_id: Int, \$_idMal: Int) {
     image { large medium }
     description
     favourites
+    voiceActors(sort: [RELEVANCE]) {
+      nodes { id name { full native } language image { large medium } }
+    }
     media(page: 1, perPage: 25, sort: [POPULARITY_DESC]) {
       nodes {
         id
