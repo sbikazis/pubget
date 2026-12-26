@@ -324,23 +324,35 @@ query Character(\$_id: Int, \$_idMal: Int) {
     }
   }
 }''';
-    final payload = await _graphQl(query, _idVariables(normalized));
-    return payload.fold(
-      onSuccess: (json) {
-        try {
-          final map = _map(_map(json['data'])?['Character']);
-          final item = map == null ? null : mapAniListCharacter(map);
-          if (item == null) {
-            return const FailureResult(
-              NotFoundError('This character could not be found.'),
+    // Character IDs have the same provider-specific split as anime IDs:
+    // prefer MAL, then try AniList's native ID when the first lookup misses.
+    for (final variables in _idVariableOptions(normalized)) {
+      final payload = await _graphQl(query, variables);
+      final decoded = payload.fold<Result<AnimeCharacter?>>(
+        onSuccess: (json) {
+          try {
+            final map = _map(_map(json['data'])?['Character']);
+            return Success<AnimeCharacter?>(
+              map == null ? null : mapAniListCharacter(map),
+            );
+          } on Object catch (error) {
+            return FailureResult<AnimeCharacter?>(
+              animeFailureFromError(error),
             );
           }
-          return Success<AnimeCharacter>(item);
-        } on Object catch (error) {
-          return animeHttpFailure<AnimeCharacter>(error);
-        }
-      },
-      onFailure: FailureResult<AnimeCharacter>.new,
+        },
+        onFailure: FailureResult<AnimeCharacter?>.new,
+      );
+      final failure = decoded.failureOrNull;
+      if (failure != null) {
+        if (failure is NotFoundError) continue;
+        return FailureResult<AnimeCharacter>(failure);
+      }
+      final character = decoded.valueOrNull;
+      if (character != null) return Success<AnimeCharacter>(character);
+    }
+    return const FailureResult(
+      NotFoundError('This character could not be found.'),
     );
   }
 
