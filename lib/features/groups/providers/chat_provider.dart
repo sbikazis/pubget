@@ -1190,7 +1190,11 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     final groupId = _groupId;
     final generation = _sessionGeneration;
     if (groupId == null) return;
-    if ((_autoRetryAttempt[id] ?? 0) >= kChatSendMaxAggressiveRetries) {
+    // The attempt counter is incremented when a retry is scheduled. An
+    // attempt equal to the cap is therefore the final allowed retry; only a
+    // value above the cap should be rejected here. The scheduler itself stops
+    // creating another retry after that final attempt fails.
+    if ((_autoRetryAttempt[id] ?? 0) > kChatSendMaxAggressiveRetries) {
       if (message.sendState == ChatSendState.pending) {
         _messages[index] = message.copyWith(
           sendState: ChatSendState.failed,
