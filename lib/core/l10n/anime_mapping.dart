@@ -591,8 +591,8 @@ final class AppTranslationMapping {
   String get unableToLoad =>
       pick('Unable to load anime right now.', 'تعذّر تحميل الأنمي الآن.');
   String get checkConnection => pick(
-    'Please check your connection and try again.',
-    'تحقق من الاتصال وحاول مرة أخرى.',
+    'The anime catalog could not be reached. Your internet connection may still be working.',
+    'تعذّر الوصول إلى خدمة الأنمي؛ قد يكون اتصال الإنترنت لديك يعمل بشكل طبيعي.',
   );
   String get retry => pick('Retry', 'إعادة المحاولة');
   String get cachedBanner => pick('Showing cached data', 'عرض بيانات محفوظة');
