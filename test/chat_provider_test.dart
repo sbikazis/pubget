@@ -147,41 +147,42 @@ void main() {
       );
       await send;
 
+      // Wait for the fake repository to observe each retry request. Merely
+      // pumping a fixed number of microtasks is racy because retry first
+      // persists its outbox entry before invoking sendMessage.
       for (
         var attempt = 0;
         attempt < kChatSendMaxAggressiveRetries;
         attempt++
       ) {
+        final expectedCalls = attempt + 2; // initial send + this retry
         network.pulse();
-        for (
-          var tick = 0;
-          tick < 20 &&
-              repository.pendingCompleters.every(
-                (completer) => completer.isCompleted,
-              );
-          tick++
-        ) {
+        for (var tick = 0;
+            tick < 100 && repository.sendCalls < expectedCalls;
+            tick++) {
           await pumpEventQueue();
         }
-        if (repository.pendingCompleters.every(
-          (completer) => completer.isCompleted,
-        )) {
-          break;
-        }
+        expect(repository.sendCalls, expectedCalls);
         repository.completeNext(
           const FailureResult(NetworkError(ChatFailureCodes.network)),
         );
         await pumpEventQueue();
       }
 
-      expect(repository.sendCalls, kChatSendMaxAggressiveRetries);
+      expect(
+        repository.sendCalls,
+        kChatSendMaxAggressiveRetries + 1,
+      );
       expect(provider.messages.single.sendState, ChatSendState.failed);
 
       final manual = provider.retry(provider.messages.single);
-      expect(
-        repository.pendingCompleters.where((c) => !c.isCompleted),
-        isNotEmpty,
-      );
+      final expectedManualCalls = kChatSendMaxAggressiveRetries + 2;
+      for (var tick = 0;
+          tick < 100 && repository.sendCalls < expectedManualCalls;
+          tick++) {
+        await pumpEventQueue();
+      }
+      expect(repository.sendCalls, expectedManualCalls);
       repository.completeNext(
         Success(_serverMessage(provider.messages.single.id)),
       );
