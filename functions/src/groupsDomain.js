@@ -250,68 +250,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
     return { group, member, data: member.data() || {} };
   }
 
-  async function canonicalRoleplayCharacter(groupType, animeId, candidate) {
-    if (!ROLEPLAY_GROUP_TYPES.has(groupType)) {
-      throw new HttpsError(
-        "invalid-argument",
-        "This group does not use roleplay characters.",
-      );
-    }
-    if (!catalog || typeof catalog.getCharacter !== "function") {
-      throw new HttpsError("unavailable", "The character catalog is unavailable.");
-    }
-
-    let canonical;
-    try {
-      canonical = await catalog.getCharacter(candidate.key);
-    } catch (_) {
-      throw new HttpsError("unavailable", "The character catalog is temporarily unavailable.");
-    }
-    if (!canonical || canonical.id !== candidate.key ||
-        !validString(canonical.name, 80)) {
-      throw new HttpsError("invalid-argument", "The selected character is not in the catalog.");
-    }
-
-    if (groupType === "animeRoleplay") {
-      if (!validString(animeId, 128) ||
-          typeof catalog.familyCharacters !== "function") {
-        throw new HttpsError("failed-precondition", "The linked anime roster is unavailable.");
-      }
-      let found = false;
-      try {
-        for (let page = 1; page <= 4; page += 1) {
-          const roster = await catalog.familyCharacters(animeId, {
-            page,
-            limit: 25,
-            query: canonical.name,
-          });
-          if ((roster.items || []).some((item) => item.id === canonical.id)) {
-            found = true;
-            break;
-          }
-          if (!roster.hasNextPage || !roster.items || roster.items.length === 0) {
-            break;
-          }
-        }
-      } catch (_) {
-        throw new HttpsError("unavailable", "The linked anime roster is temporarily unavailable.");
-      }
-      if (!found) {
-        throw new HttpsError(
-          "invalid-argument",
-          "The selected character does not belong to this anime.",
-        );
-      }
-    }
-
-    return {
-      key: canonical.id,
-      name: canonical.name.trim(),
-      avatarUrl: typeof canonical.imageUrl === "string"
-        ? canonical.imageUrl.trim()
-        : "",
-    };
-  }
 
   async function createGroup(request) {
     const uid = authUid(request, HttpsError);
@@ -346,13 +284,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         }
         return { ok: true, groupId: priorGroupId, group: priorGroup.data() };
       }
-    }
-    if (data.character) {
-      data.character = await canonicalRoleplayCharacter(
-        data.type,
-        data.animeId,
-        data.character,
-      );
     }
     let groupRef = db.collection("groups").doc();
     let reused = false;
