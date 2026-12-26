@@ -152,10 +152,10 @@ isAdult''';
 
   @override
   Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) => _page(
-    extra: const <String, Object?>{},
+    extra: const <String, Object?>{'status': 'RELEASING'},
     page: page,
     limit: limit,
-    // Newest broadcast entries first, mirroring the Jikan start-date sort.
+    // Newest currently releasing entries first, matching Jikan's airing filter.
     sort: 'START_DATE_DESC',
   );
 
