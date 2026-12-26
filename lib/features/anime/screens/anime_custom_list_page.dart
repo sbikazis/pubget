@@ -109,7 +109,7 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
               message: animeFailureMessage(copy, failure),
               onRetry: () {
                 _titleLookupAttempted.clear();
-                return _loadListAndTitles();
+                Future<void>.microtask(_loadListAndTitles);
               },
             )
           : PubgetLoadingStateView(
