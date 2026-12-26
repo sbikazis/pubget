@@ -48,7 +48,8 @@ Rate limit: requests are serialized (~350ms gap), HTTP 429 uses `Retry-After`
 
 ## Caching
 
-In-memory `TtlCache`. TTL examples: details/characters 6h, genres/seasons
+In-memory `TtlCache`. The Latest Updates cache key is versioned with its
+currently-airing filter so older completed-title results are not reused. TTL examples: details/characters 6h, genres/seasons
 index 24h, trending/popular/top 15m, airing 10m, search 5m. Offline + cache
 returns cached data with `fromCache`. Offline + no cache returns `NetworkError`.
 
