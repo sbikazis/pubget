@@ -105,6 +105,22 @@ void main() {
     expect(http.query, contains('media(page: 1, perPage: 20'));
   });
 
+  test('character details fall through to native id and include voice actors', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Character":null}}',
+      '{"data":{"Character":{"id":42,"name":{"full":"Monkey D. Luffy"},"description":"Captain","voiceActors":[{"id":44,"name":{"full":"Mayumi Tanaka"},"language":"Japanese","image":{"large":"https://example.test/voice.jpg"}}]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getCharacterDetails('42');
+
+    expect(result.valueOrNull?.name, 'Monkey D. Luffy');
+    expect(result.valueOrNull?.voiceActors.single.name, 'Mayumi Tanaka');
+    expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 42});
+    expect(http.payloads.last['variables'], <String, Object?>{'_id': 42});
+    expect(http.payloads.last['query'], contains('voiceActors'));
+  });
+
   test('details falls through to the native id after a MAL miss', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Media":null}}',
