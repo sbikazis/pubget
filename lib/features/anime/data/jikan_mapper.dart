@@ -78,6 +78,7 @@ AnimeCharacter? mapJikanCharacterEntry(Object? raw) {
     name: name,
     imageUrl: _images(character['images']).displayUrl,
     role: _string(map['role']),
+    about: _string(character['about']),
     favorites: _int(map['favorites'] ?? character['favorites']),
     url: _string(character['url']),
     voiceActors: List<VoiceActor>.unmodifiable(
