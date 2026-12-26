@@ -72,6 +72,23 @@ void main() {
     },
   );
 
+  test('character details fall back when provider IDs are not shared', () async {
+    final primary = FakeAnimeRepository(
+      characterDetailsFailure: const NotFoundError(),
+    );
+    final secondary = FakeAnimeRepository();
+    final chain = ProviderChainAnimeRepository(
+      providers: <AnimeRepository>[primary, secondary],
+    );
+
+    final result = await chain.getCharacterDetails('anilist-native-id');
+
+    expect(result, isA<Success<dynamic>>());
+    expect(primary.characterDetailsCalls, 1);
+    expect(secondary.characterDetailsCalls, 1);
+    expect(chain.status.value, AnimeProviderStatus.secondary);
+  });
+
   test('recovers to primary once it starts succeeding again', () async {
     var calls = 0;
     final primary = _FlakyRepository(() {
