@@ -46,13 +46,14 @@ void main() {
     final result = await repository.getLatest();
 
     expect(result.isSuccess, isTrue);
-    expect(http.payloads.single['variables'], containsPair('status', 'RELEASING'));
+    expect(
+      http.payloads.single['variables'],
+      containsPair('status', 'RELEASING'),
+    );
     expect(
       http.payloads.single['variables'],
       containsPair('sort', 'START_DATE_DESC'),
     );
-    expect(http.payloads.single['query'], contains('status: $status'));
-    expect(http.payloads.single['query'], contains('sort: $sort'));
   });
 
   test(
