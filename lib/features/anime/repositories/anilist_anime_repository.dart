@@ -635,14 +635,6 @@ query Media(\$_id: Int, \$_idMal: Int) {
     ];
   }
 
-  /// Same id-space fallback for the MAL-single-map call sites: the canonical
-  /// id normally resolves through `idMal`, and the native id is only tried
-  /// when that lookup finds nothing.
-  Map<String, Object?> _idVariables(String id) {
-    final numeric = int.tryParse(id.trim());
-    return <String, Object?>{'_idMal': ?numeric};
-  }
-
   Future<Result<Map<String, dynamic>?>> _mediaPayload(
     String query,
     String id,
