@@ -265,6 +265,32 @@ void main() {
     expect(list.state, isNot(LoadingState.error));
   });
 
+  test('airing and age filters produce distinct concurrent search requests', () async {
+    final repository = FakeAnimeRepository()..gate = Completer<void>();
+    final list = AnimeListProvider(
+      repository: repository,
+      debounce: Duration.zero,
+    );
+    addTearDown(list.dispose);
+
+    list.searchChanged('frieren');
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.searchCalls, 1);
+
+    list.applyFilter(
+      const AnimeSearchFilter(
+        text: 'frieren',
+        airing: AnimeAiringFilter.airing,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.searchCalls, 2);
+
+    repository.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(list.state, LoadingState.loaded);
+  });
+
   test('retrySearch repeats the last constrained request', () async {
     final repository = FakeAnimeRepository(failure: const UnavailableError());
     final list = AnimeListProvider(
