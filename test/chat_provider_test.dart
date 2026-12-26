@@ -727,13 +727,20 @@ final class _FakeChatRepository implements ChatRepository {
   final Duration cancelDelay;
   late final StreamController<Result<List<ChatMessage>>> stream;
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
+  final queuedCompletions = <Result<ChatMessage>>[];
   var sendCalls = 0;
   var markDeliveredCalls = 0;
   Result<void> markDeliveredResult = const Success(null);
 
   void completeNext(Result<ChatMessage> result) {
-    final next = pendingCompleters.firstWhere((c) => !c.isCompleted);
-    next.complete(result);
+    final pending = pendingCompleters.where((c) => !c.isCompleted);
+    if (pending.isEmpty) {
+      // sendText now persists its outbox record before starting the network
+      // request, so tests may resolve the request before that async boundary.
+      queuedCompletions.add(result);
+      return;
+    }
+    pending.first.complete(result);
   }
 
   @override
@@ -784,6 +791,9 @@ final class _FakeChatRepository implements ChatRepository {
     sendCalls += 1;
     final completer = Completer<Result<ChatMessage>>();
     pendingCompleters.add(completer);
+    if (queuedCompletions.isNotEmpty) {
+      completer.complete(queuedCompletions.removeAt(0));
+    }
     return completer.future;
   }
 
