@@ -1339,6 +1339,7 @@ test("fan works are owner-or-public readable and never client-writable", async (
       .collection("fanWorks")
       .where("status", "==", "published")
       .where("moderationStatus", "==", "approved")
+      .where("visibility", "==", "public")
       .limit(20)
       .get(),
   );
