@@ -297,3 +297,11 @@ separate staff-only page (staff render as info-only cards). No PR or merge
    aggregation; ranking pages keep their dedicated `listTopRated`/
    `listMostListed` reads. No production deploy, no merge to main from this
    phase.
+
+
+## 34. Current Anime and cross-provider character detail recovery
+
+1. The **Latest Updates** destination means currently releasing anime, not every title ordered only by original start date. Jikan MUST request `status=airing`; AniList MUST request `status=RELEASING`.
+2. The latest catalog cache key MUST be versioned when this semantic filter changes so a previously cached completed-title page cannot survive the correction.
+3. Character detail lookup MUST attempt the secondary provider after a primary `NotFoundError`, because Jikan and AniList character IDs do not share a guaranteed identity space. Other permanent not-found lookups retain their existing no-fallback behavior.
+4. A custom-list item with no stored title MUST be hydrated through `getAnimeSummaries` using its canonical anime ID. The UI MUST NOT present the numeric ID as the anime title; the ID may remain an internal navigation key.
