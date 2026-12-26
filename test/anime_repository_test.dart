@@ -67,6 +67,14 @@ void main() {
     expect(result.valueOrNull!.single.name, 'Frieren');
   });
 
+  test('latest updates are limited to currently airing titles', () async {
+    final result = await repository.getLatest();
+    expect(result.isSuccess, isTrue);
+    expect(http.calls.single.queryParameters['status'], 'airing');
+    expect(http.calls.single.queryParameters['order_by'], 'start_date');
+    expect(http.calls.single.queryParameters['sort'], 'desc');
+  });
+
   test('trending popular top and airing all succeed', () async {
     expect((await repository.getTrending()).isSuccess, isTrue);
     expect((await repository.getPopular()).isSuccess, isTrue);
