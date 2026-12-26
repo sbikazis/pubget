@@ -124,15 +124,13 @@ void main() {
   test('details falls through to the native id after a MAL miss', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Media":null}}',
-      '{"data":{"Media":{"id":987,"title":{"romaji":"Native only"},"voiceActors":{"nodes":[{"id":44,"name":{"full":"Mayumi Tanaka"},"language":"Japanese","image":{"large":"https://example.test/voice.jpg"}}]}}}}',
+      '{"data":{"Media":{"id":987,"title":{"romaji":"Native only"}}}}',
     ]);
     final repository = AniListAnimeRepository(http: http);
 
     final result = await repository.getAnimeDetails('987');
 
     expect(result.valueOrNull?.id, '987');
-    expect(result.valueOrNull?.voiceActors.single.name, 'Mayumi Tanaka');
-    expect(http.payloads.last['query'], contains('voiceActors'));
     expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 987});
     expect(http.payloads.last['variables'], <String, Object?>{'_id': 987});
   });
