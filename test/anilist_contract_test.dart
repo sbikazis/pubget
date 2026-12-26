@@ -37,6 +37,19 @@ final class _QueueHttpClient implements AnimeHttpClient {
 }
 
 void main() {
+  test('latest updates request currently releasing titles', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"media":[]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getLatest();
+
+    expect(result.isSuccess, isTrue);
+    expect(http.payloads.single['variables'], containsPair('status', 'RELEASING'));
+    expect(http.payloads.single['query'], contains('START_DATE_DESC'));
+  });
+
   test(
     'summaries resolve both canonical id spaces with the full manifest',
     () async {
