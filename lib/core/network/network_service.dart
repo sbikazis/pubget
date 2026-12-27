@@ -6,10 +6,9 @@ import 'network_probe.dart';
 
 /// Axis Zero — three verdicts, not two.
 ///
-/// `unknown` is the honest answer when the platform says the link is up but a
-/// one-shot reachability probe fails. It must never be presented as a confirmed
-/// outage: the user may have perfectly working internet and a broken DNS
-/// resolver, a captive portal, or a transiently blocked 204 endpoint.
+/// `unknown` is the honest answer until connectivity is verified. A failed
+/// one-shot probe is not a confirmed outage: the user may have working internet
+/// and a broken DNS resolver, captive portal, or transiently blocked endpoint.
 enum NetworkStatus { online, offline, unknown }
 
 /// A lightweight reachability *hint*, never an authority on Firebase health.
@@ -124,6 +123,9 @@ class NetworkService extends ChangeNotifier {
       _publish(NetworkStatus.offline);
       return;
     }
+    // A link-up event invalidates the previous offline verdict immediately.
+    // Requests may proceed while reachability is re-verified.
+    _publish(NetworkStatus.unknown);
     unawaited(refresh());
   }
 
@@ -163,6 +165,13 @@ class NetworkService extends ChangeNotifier {
     }
 
     if (_disposed) return;
+
+    // A stale in-flight probe must not overwrite a newer authoritative
+    // platform event that says the link is down.
+    if (_linkChanges != null && !_linkIsUp) {
+      _publish(NetworkStatus.offline);
+      return;
+    }
 
     if (online) {
       _publish(NetworkStatus.online);
