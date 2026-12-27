@@ -125,8 +125,12 @@ void main() {
   test('offline mode does not purchase', () async {
     final repository = _FakeEconomyRepository()
       ..snapshot = _snapshot(balance: 200);
-    final network = NetworkService(probe: () async => false);
-    await network.refresh();
+    final network = NetworkService(
+      probe: () async => false,
+      initialLinkState: () async => false,
+    );
+    network.start();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
     final provider = EconomyProvider(repository: repository, network: network);
     addTearDown(provider.dispose);
     await provider.load();
