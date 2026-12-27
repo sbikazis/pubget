@@ -124,3 +124,17 @@ tests remain part of CI. The audit is scoped to active `lib/` feature paths;
 `lib_legacy/` is retained compatibility code and must not be treated as proof
 that every legacy screen is migrated. Remaining release acceptance includes
 full CI, runtime route smoke tests and device-level offline/reconnect scenarios.
+
+### Upload-specific integration findings
+
+- The generic `MediaUploadService` previously replayed an upload after transient
+  failures even though each R2 provider call mints a fresh object key/session.
+  A lost response after a successful write could therefore create an orphan
+  duplicate. It now performs one write per attempt; ambiguous failures surface
+  for reconciliation instead of automatic replay.
+- Fan Works keeps its persisted resumable-session/chunk acknowledgement flow;
+  retrying a chunk is tied to the same server-issued session.
+- Kirari keeps its persisted R2 multipart upload ID, part ETags and fingerprint,
+  so recovery resumes the same multipart object instead of creating a second
+  object.
+- These are distinct upload contracts; a generic retry loop must not wrap them.
