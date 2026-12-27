@@ -38,6 +38,15 @@ void main() {
     );
   });
 
+  test('auth throttling is rate-limited, not reported as offline', () {
+    final failure = FirebaseAuthRepository.mapFailure(
+      FirebaseAuthException(code: 'too-many-requests'),
+    );
+
+    expect(failure, isA<RateLimitedError>());
+    expect(failure, isNot(isA<NetworkError>()));
+  });
+
   test('cancelled Google sign-in becomes a silent cancelled error', () {
     final failure = FirebaseAuthRepository.mapFailure(
       const GoogleSignInException(code: GoogleSignInExceptionCode.canceled),
