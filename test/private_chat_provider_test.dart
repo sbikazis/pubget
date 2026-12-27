@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
+import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/groups/models/chat_models.dart';
 import 'package:pubget/features/private_chat/models/private_chat_models.dart';
 import 'package:pubget/features/private_chat/providers/private_chat_list_provider.dart';
@@ -308,6 +309,18 @@ void main() {
       'reactions': <String, int>{},
     }, id: 'm1');
     expect(message.createdAt, DateTime.parse('2026-09-01T08:00:00.000Z'));
+  });
+
+  test('chat list stream errors are not mislabeled as offline', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    await list.open('alice');
+    repository.chats.addError(StateError('backend unavailable'));
+    await pumpEventQueue();
+
+    expect(list.failure, isA<UnknownError>());
+    expect(list.state, LoadingState.error);
   });
 
   test('list unreadCount matches conversations unread for the current user', () async {
