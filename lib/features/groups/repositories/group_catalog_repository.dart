@@ -176,7 +176,7 @@ final class FirebaseGroupCatalogRepository implements GroupCatalogRepository {
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {
-      return Success<T>(await runWithRetry(action, mapError: catalogFailure));
+      return Success<T>(await runWithRetry(action, mapError: catalogFailure, retrySafe: true));
     } on Object catch (error) {
       return FailureResult<T>(catalogFailure(error));
     }
