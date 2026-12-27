@@ -90,6 +90,31 @@ jobs:
           done
           test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
 
+      # The release fallback in Gradle is debug-signed when no key.properties
+      # is present. That is compile-only and cannot be used to verify Firebase
+      # Google OAuth unless its ephemeral debug SHA-1 is registered. Device
+      # artifacts must use the stable upload key already used by build.yml.
+      - name: Configure production upload signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing KEY_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          {
+            printf 'storePassword=%s\\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\\n' "$KEY_ALIAS"
+            printf 'storeFile=release.jks\\n'
+          } > android/key.properties
+          chmod 600 android/app/release.jks android/key.properties
+
       - name: Build Android release APKs
         run: |
           set +e
@@ -102,6 +127,33 @@ jobs:
             tail -n 180 /tmp/flutter-apk-build.log
             exit $status
           fi
+
+      - name: Verify Google OAuth signing certificate
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          SHA1="$( "$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest/ {print tolower($2); exit}' | tr -d ':')"
+          test -n "$SHA1" || { echo "Could not read APK signer SHA-1"; exit 1; }
+          python3 - "$SHA1" <<'PY'
+          import json, sys
+          from pathlib import Path
+          actual = sys.argv[1].lower().replace(':', '')
+          config = json.loads(Path('android/app/google-services.json').read_text())
+          registered = {
+              client.get('android_info', {}).get('certificate_hash', '').lower().replace(':', '')
+              for app in config.get('client', [])
+              for client in app.get('oauth_client', [])
+              if client.get('client_type') == 1
+          }
+          if actual not in registered:
+              raise SystemExit(
+                  'APK signer SHA-1 is not registered in google-services.json; '
+                  'refusing to publish an APK whose Google Sign-In cannot be trusted.'
+              )
+          print('APK signer SHA-1 is registered for this Android OAuth client.')
+          PY
 
       - name: Upload release APKs for device verification
         if: success()
