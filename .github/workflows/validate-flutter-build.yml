@@ -108,10 +108,10 @@ jobs:
           test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS secret"; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
           {
-            printf 'storePassword=%s\\n' "$KEYSTORE_PASSWORD"
-            printf 'keyPassword=%s\\n' "$KEY_PASSWORD"
-            printf 'keyAlias=%s\\n' "$KEY_ALIAS"
-            printf 'storeFile=release.jks\\n'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=release.jks\n'
           } > android/key.properties
           chmod 600 android/app/release.jks android/key.properties
 
