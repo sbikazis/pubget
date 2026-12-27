@@ -39,6 +39,9 @@ Failure mapFirebaseFailure(Object error, {String? message}) {
     if (status == 401 || status == 403) {
       return PermissionError(message ?? 'Please sign in again to continue.');
     }
+    if (status == 408) {
+      return TimeoutError(message ?? 'The request timed out. Please try again.');
+    }
     if (status == 429) {
       return RateLimitedError(message ?? 'Too many requests. Please wait.');
     }
