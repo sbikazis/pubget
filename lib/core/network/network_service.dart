@@ -20,9 +20,9 @@ enum NetworkStatus { online, offline, unknown }
 ///   The platform tells us when the radio changes; a single HTTPS-204 probe
 ///   only verifies that the internet behind that link is actually reachable.
 ///   No timers, no polling loop, no false "no connection" banner.
-/// * **Polling (legacy / injected tests).** Without [linkChanges] the original
-///   periodic behaviour is preserved exactly, so existing consumers and
-///   fixtures keep their contract.
+/// * **Probe-only mode (tests / unsupported platforms).** Without [linkChanges],
+///   failed probes remain `unknown`; only an explicit platform link-down event
+///   can establish `offline`.
 class NetworkService extends ChangeNotifier {
   NetworkService({
     Future<bool> Function()? probe,
