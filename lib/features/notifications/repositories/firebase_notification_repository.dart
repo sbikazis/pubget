@@ -156,18 +156,14 @@ int _count(DocumentSnapshot<Map<String, dynamic>> snapshot, String field) =>
     ((snapshot.data()?[field] as num?)?.toInt() ?? 0).clamp(0, 9999);
 
 Failure _failure(Object error) {
-  if (error is FirebaseException &&
-      (error.code == 'unavailable' || error.code == 'deadline-exceeded')) {
-    return const NetworkError('Check your connection and try again.');
-  }
+  if (error is FirebaseException) return mapFirebaseFailure(error);
   if (error is CoreReadWorkerException) {
     if (error.statusCode == 401 || error.statusCode == 403) {
       return PermissionError(error.message);
     }
-    if (error.statusCode == 429 || error.statusCode >= 500) {
-      return NetworkError(error.message);
-    }
+    if (error.statusCode == 429) return RateLimitedError(error.message);
+    if (error.statusCode >= 500) return UnavailableError(error.message);
     return ValidationError(error.message);
   }
-  return UnknownError(error.toString());
+  return mapFirebaseFailure(error);
 }
