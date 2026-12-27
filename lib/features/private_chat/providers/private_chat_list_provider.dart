@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
 import '../models/private_chat_models.dart';
@@ -97,8 +98,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _subscription = _repository.watchChats().listen(
       _receive,
       onError: (Object error) {
-        _failure = NetworkError(error.toString());
-        _state = _chats.isEmpty ? LoadingState.offline : LoadingState.loaded;
+        _failure = mapFirebaseFailure(error);
+        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
         _safeNotify();
       },
     );
@@ -178,11 +179,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
       },
       onFailure: (failure) {
         _failure = failure;
-        _state = _chats.isEmpty
-            ? (failure is NetworkError
-                  ? LoadingState.offline
-                  : LoadingState.error)
-            : LoadingState.loaded;
+        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
       },
     );
     notifyListeners();
