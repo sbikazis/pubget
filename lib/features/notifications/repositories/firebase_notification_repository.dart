@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../models/app_notification.dart';
 import '../models/unread_counts.dart';
