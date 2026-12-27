@@ -121,6 +121,54 @@ void main() {
     service.dispose();
   });
 
+  test('a late initial link lookup cannot overwrite a newer offline event', () async {
+    final links = StreamController<bool>.broadcast();
+    final initial = Completer<bool>();
+    final service = NetworkService(
+      probe: () async => true,
+      linkChanges: links.stream,
+      initialLinkState: () => initial.future,
+    );
+
+    service.start();
+    links.add(false);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(service.status, NetworkStatus.offline);
+
+    initial.complete(true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(service.status, NetworkStatus.offline);
+
+    await links.close();
+    service.dispose();
+  });
+
+  test('link recovery clears stale offline state while probing', () async {
+    final links = StreamController<bool>.broadcast();
+    final probe = Completer<bool>();
+    final service = NetworkService(
+      probe: () => probe.future,
+      linkChanges: links.stream,
+      initialLinkState: () async => false,
+    );
+
+    service.start();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(service.status, NetworkStatus.offline);
+
+    links.add(true);
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(service.status, NetworkStatus.unknown);
+    expect(service.canAttemptNetworkRequest, isTrue);
+
+    probe.complete(true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(service.status, NetworkStatus.online);
+
+    await links.close();
+    service.dispose();
+  });
+
   test('network service stays unresolved and does not claim offline at startup', () {
     final service = NetworkService(probe: () async => true);
 
