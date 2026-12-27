@@ -28,6 +28,7 @@ final class HttpGroupWorkerClient implements GroupWorkerClient {
     required Future<String?> Function() tokenProvider,
     http.Client? httpClient,
     String? workerUrl,
+    this.requestTimeout = const Duration(seconds: 20),
   }) : _tokenProvider = tokenProvider,
        _http = httpClient ?? http.Client(),
        _workerUrl = (workerUrl ?? defaultR2WorkerUrl).replaceFirst(
@@ -38,6 +39,7 @@ final class HttpGroupWorkerClient implements GroupWorkerClient {
   final Future<String?> Function() _tokenProvider;
   final http.Client _http;
   final String _workerUrl;
+  final Duration requestTimeout;
 
   factory HttpGroupWorkerClient.forFirebase({
     FirebaseAuth? auth,
@@ -74,7 +76,7 @@ final class HttpGroupWorkerClient implements GroupWorkerClient {
         'Content-Type': 'application/json',
       },
       body: jsonEncode(payload),
-    );
+    ).timeout(requestTimeout);
     Map<String, dynamic> body;
     try {
       final decoded = jsonDecode(response.body);
