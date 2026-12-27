@@ -30,6 +30,7 @@ final class FirebaseAchievementRepository implements AchievementRepository {
           userId == null ? null : <String, dynamic>{'userId': userId},
         ),
         mapError: _fail,
+        retrySafe: true,
       );
       final items = (data['items'] as List<Object?>? ?? const <Object?>[])
           .whereType<Map>()
