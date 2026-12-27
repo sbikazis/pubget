@@ -331,7 +331,8 @@ Failure _fail(Object error) {
       401 || 403 => PermissionError(error.message),
       404 => NotFoundError(error.message),
       400 || 409 => ValidationError(error.message),
-      429 || 503 => NetworkError(error.message),
+      429 => RateLimitedError(error.message),
+      503 => UnavailableError(error.message),
       _ => mapFirebaseFailure(error, message: 'This community action failed.'),
     };
   }
@@ -343,9 +344,8 @@ Failure _fail(Object error) {
       'resource-exhausted' => CooldownActiveError(
         error.message ?? 'Please wait before rating again.',
       ),
-      'unavailable' || 'deadline-exceeded' => const NetworkError(
-        'Check your connection and try again.',
-      ),
+      'unavailable' => const UnavailableError('The Anime Hub service is temporarily unavailable.'),
+      'deadline-exceeded' => const TimeoutError('The Anime Hub request timed out.'),
       'invalid-argument' => ValidationError(
         error.message ?? 'That rating is not valid.',
       ),
