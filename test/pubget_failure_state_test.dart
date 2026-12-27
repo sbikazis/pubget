@@ -177,7 +177,7 @@ void main() {
           child: Text('content'),
         ),
       );
-      expect(find.byType(PubgetOfflineState), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
 
       await pumpSurface(
         tester,
