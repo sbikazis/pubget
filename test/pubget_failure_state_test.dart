@@ -151,10 +151,11 @@ void main() {
     testWidgets('confirmed platform link-down displays the offline state', (
       tester,
     ) async {
-      final links = StreamController<bool>.broadcast();
       final network = NetworkService(
         probe: () async => false,
-        linkChanges: links.stream,
+        // A finite platform event proves link-down without leaving an open
+        // broadcast controller alive after this widget test completes.
+        linkChanges: Stream<bool>.value(false),
         initialLinkState: () async => false,
       );
       network.start();
