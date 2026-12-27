@@ -148,6 +148,8 @@ jobs:
               if client.get('client_type') == 1
           }
           if actual not in registered:
+              print(f'Actual APK signer SHA-1: {actual}')
+              print('Registered google-services.json SHA-1 values: ' + (', '.join(sorted(registered)) or '(none)'))
               raise SystemExit(
                   'APK signer SHA-1 is not registered in google-services.json; '
                   'refusing to publish an APK whose Google Sign-In cannot be trusted.'
