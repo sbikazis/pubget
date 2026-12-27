@@ -159,6 +159,7 @@ int _count(DocumentSnapshot<Map<String, dynamic>> snapshot, String field) =>
 Failure _failure(Object error) {
   if (error is FirebaseException) return mapFirebaseFailure(error);
   if (error is CoreReadWorkerException) {
+    if (error.statusCode == 408) return const TimeoutError();
     if (error.statusCode == 401 || error.statusCode == 403) {
       return PermissionError(error.message);
     }
