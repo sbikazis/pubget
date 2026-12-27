@@ -48,9 +48,10 @@ Failure mapMediaException(Object error) {
     if (code == 'not-found') {
       return const NotFoundError('The file was not found.');
     }
-    if (code == 'unknown' ||
-        code == 'internal' ||
-        code == 'deadline-exceeded') {
+    if (code == 'deadline-exceeded') {
+      return const TimeoutError('The upload timed out. Please try again.');
+    }
+    if (code == 'unknown' || code == 'internal' || code == 'retry-limit-exceeded') {
       // A server-side failure is not proof that the device is offline.
       // Treating it as a NetworkError shows a false "check connection" banner
       // and makes users retry the network instead of the operation.
@@ -58,7 +59,7 @@ Failure mapMediaException(Object error) {
         'The upload service is temporarily unavailable. Please try again.',
       );
     }
-    if (code == 'network-request-failed' || code == 'retry-limit-exceeded') {
+    if (code == 'network-request-failed') {
       return const NetworkError('Check your connection and try again.');
     }
     if (code == 'invalid-argument' || code == 'custom-object-metadata') {
