@@ -26,15 +26,16 @@ void main() {
     service.dispose();
   });
 
-  test('network service treats probe failures as offline', () async {
+  test('network service treats probe failures as unverified, not offline', () async {
     final service = NetworkService(
       probe: () async => throw StateError('probe failed'),
     );
 
     await service.refresh();
 
-    expect(service.status, NetworkStatus.offline);
-    expect(service.isOffline, isTrue);
+    expect(service.status, NetworkStatus.unknown);
+    expect(service.isOffline, isFalse);
+    expect(service.canAttemptNetworkRequest, isTrue);
     service.dispose();
   });
 
@@ -47,7 +48,8 @@ void main() {
     await service.refresh();
 
     expect(service.hasResolved, isTrue);
-    expect(service.isOffline, isTrue);
+    expect(service.status, NetworkStatus.unknown);
+    expect(service.isOffline, isFalse);
     service.dispose();
   });
 
@@ -115,6 +117,7 @@ void main() {
 
     expect(service.hasResolved, isFalse);
     expect(service.isChecking, isTrue);
+    expect(service.status, NetworkStatus.unknown);
     expect(service.isOffline, isFalse);
     expect(service.isOnline, isFalse);
     expect(service.canAttemptNetworkRequest, isTrue);
