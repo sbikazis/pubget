@@ -32,15 +32,20 @@ bounded timeout, and failure of one endpoint falls through to the other.
 
 ## State and lifecycle
 
-- Before the first probe completes, `isChecking` is true and `isOffline` is
-  false. An unresolved state must not be presented as a confirmed outage.
-- `isOnline` means a probe has positively succeeded.
+- Before the first probe completes, `status` is `unknown`, `isChecking` is true,
+  and `isOffline` is false. Startup must never be presented as a confirmed outage.
+- `online` requires a successful reachability probe or a successful real service
+  request. `offline` requires an explicit platform link-down signal. A failed
+  probe, timeout, DNS problem, captive portal, or unavailable probe endpoint is
+  `unknown`, not `offline`.
 - `canAttemptNetworkRequest` is true while the first probe is pending or when
   the last probe succeeded. This avoids blocking a real request during startup;
   repositories must still handle the request's actual result.
 - `refresh()` coalesces concurrent calls into one probe. A timeout bounds
-  injected/platform probes, and periodic polling cannot pile up overlapping
-  checks.
+  probes; a failed probe cannot independently declare the device offline.
+- A late initial-link lookup cannot overwrite a newer OS connectivity event.
+- A successful destination request can call `noteSuccessfulRequest()` and
+  supersede a stale `unknown` verdict.
 - `dispose()` cancels polling and prevents late probe completions from
   publishing state.
 
@@ -49,8 +54,11 @@ bounded timeout, and failure of one endpoint falls through to the other.
 A network probe only describes general reachability. It cannot prove that
 Firebase, Cloud Functions, Firestore, Storage, or a third-party API is healthy.
 Repositories must map destination-specific failures into the shared failure
-taxonomy, and screens must distinguish offline, timeout, permission, validation,
-rate-limit, and server-unavailable cases. Do not show “check your connection”
+taxonomy, and screens must distinguish confirmed offline, unverified connectivity, timeout,
+permission, validation, rate-limit, and server-unavailable cases. A transport
+failure is shown as offline only when the platform has explicitly confirmed
+that no network link is present; missing network context is not proof of
+outage. Do not show “check your connection”
 for a permission error or a backend outage.
 
 ## Verification
