@@ -44,7 +44,8 @@ void main() {
     expect(find.byType(PubgetErrorState), findsOneWidget);
 
     await pumpState(tester, LoadingState.offline);
-    expect(find.byType(PubgetOfflineState), findsOneWidget);
+    // The offline surface delegates to its visual layout; assert the user-visible verdict.
+    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
   });
 
   testWidgets('refresh and pagination use distinct progress positions', (
