@@ -17,6 +17,14 @@ void main() {
     expect(failure.message, 'Discovery could not load.');
   });
 
+  test('backend unavailable is not classified as offline', () {
+    expect(discoveryFailureFromCode('unavailable'), isA<UnavailableError>());
+  });
+
+  test('backend deadline is classified as timeout, not offline', () {
+    expect(discoveryFailureFromCode('deadline-exceeded'), isA<TimeoutError>());
+  });
+
   test('unauthenticated discovery asks the user to sign in', () {
     expect(discoveryFailureFromCode('unauthenticated'), isA<PermissionError>());
     expect(
