@@ -105,6 +105,7 @@ final class FirebaseSocialRepository implements SocialRepository {
     if (error is FirebaseException) return mapFirebaseFailure(error);
     if (error is GroupWorkerException) {
       return switch (error.statusCode) {
+        408 => const TimeoutError(),
         401 || 403 => PermissionError(error.message),
         404 => NotFoundError(error.message),
         429 => RateLimitedError(error.message),
