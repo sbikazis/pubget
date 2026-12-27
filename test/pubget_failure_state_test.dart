@@ -54,7 +54,7 @@ void main() {
       }
     });
 
-    test('a transport error is only offline when the platform agrees', () {
+    test('a transport error is only offline when the platform confirms link-down', () {
       expect(
         classifyPubgetFailure(
           const NetworkError(),
@@ -67,6 +67,17 @@ void main() {
           const NetworkError(),
           linkStatus: NetworkStatus.online,
         ),
+        PubgetFailureKind.serviceUnavailable,
+      );
+      expect(
+        classifyPubgetFailure(
+          const NetworkError(),
+          linkStatus: NetworkStatus.unknown,
+        ),
+        PubgetFailureKind.serviceUnavailable,
+      );
+      expect(
+        classifyPubgetFailure(const NetworkError()),
         PubgetFailureKind.serviceUnavailable,
       );
     });
@@ -104,10 +115,11 @@ void main() {
         ),
         PubgetFailureKind.offline,
       );
-      // No provider (isolated widget / fixture): preserve the legacy verdict.
+      // Without an authoritative link-down signal, an offline hint cannot
+      // prove the device has lost internet access.
       expect(
         classifyPubgetFailure(null, offlineHint: true),
-        PubgetFailureKind.offline,
+        PubgetFailureKind.serviceUnavailable,
       );
     });
   });
