@@ -9,6 +9,7 @@ import '../l10n/anime_copy.dart';
 import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../providers/anime_library_provider.dart';
+import '../repositories/anime_repository.dart';
 import '../widgets/anime_widgets.dart';
 
 class AnimeCustomListPage extends StatefulWidget {
@@ -30,16 +31,58 @@ class AnimeCustomListPage extends StatefulWidget {
 }
 
 class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
+  final Map<String, String> _resolvedTitles = <String, String>{};
+  final Set<String> _titleLookupAttempted = <String>{};
+
   @override
   void initState() {
     super.initState();
-    final library = context.read<AnimeLibraryProvider>();
-    Future<void>.microtask(
-      () => library.loadCustomList(
-        widget.listId,
-        userId: widget.userId,
-      ),
+    Future<void>.microtask(_loadListAndTitles);
+  }
+
+  Future<void> _loadListAndTitles() async {
+    await context.read<AnimeLibraryProvider>().loadCustomList(
+      widget.listId,
+      userId: widget.userId,
     );
+    if (!mounted) return;
+    await _hydrateMissingTitles();
+  }
+
+  Future<void> _hydrateMissingTitles() async {
+    final detail = context.read<AnimeLibraryProvider>().customListDetail(
+      widget.listId,
+    );
+    if (detail == null) return;
+    final ids = <String>[
+      for (final item in detail.items)
+        if (item.title.trim().isEmpty &&
+            !_titleLookupAttempted.contains(item.animeId))
+          item.animeId,
+    ];
+    if (ids.isEmpty) return;
+    _titleLookupAttempted.addAll(ids);
+    try {
+      final result = await context.read<AnimeRepository>().getAnimeSummaries(
+        ids,
+      );
+      if (!mounted) return;
+      result.fold(
+        onSuccess: (anime) {
+          setState(() {
+            for (final entry in anime) {
+              if (entry.title.trim().isNotEmpty) {
+                _resolvedTitles[entry.id] = entry.title;
+              }
+            }
+          });
+        },
+        onFailure: (_) {},
+      );
+    } on Object {
+      // A title lookup is enrichment: keep the list usable and let Retry
+      // request the missing titles again instead of exposing numeric IDs.
+    }
   }
 
   @override
@@ -64,10 +107,10 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           ? PubgetErrorState(
               title: copy.unableToLoad,
               message: animeFailureMessage(copy, failure),
-              onRetry: () => library.loadCustomList(
-                widget.listId,
-                userId: widget.userId,
-              ),
+              onRetry: () {
+                _titleLookupAttempted.clear();
+                Future<void>.microtask(_loadListAndTitles);
+              },
             )
           : PubgetLoadingStateView(
         state: detail == null
@@ -88,11 +131,10 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
               onTap: () => AnimeLinks.openDetails(context, item.animeId),
               child: ListTile(
                 title: Text(
-                  item.title.isEmpty
-                      ? 'Anime ${item.animeId}'
-                      : item.title,
+                  item.title.trim().isNotEmpty
+                      ? item.title
+                      : _resolvedTitles[item.animeId] ?? copy.entityAnime,
                 ),
-                subtitle: Text(item.animeId),
                 trailing: widget.own
                     ? IconButton(
                         icon: const Icon(Icons.close),

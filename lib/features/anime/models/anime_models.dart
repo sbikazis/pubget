@@ -723,7 +723,7 @@ abstract final class AnimeStrings {
   static const nothingFound = 'No Anime Found';
   static const nothingFoundMessage = 'Try another title or browse the catalog.';
   static const unableToLoad = 'Unable to load anime right now.';
-  static const checkConnection = 'Please check your connection and try again.';
+  static const checkConnection = 'The anime catalog could not be reached. Your internet connection may still be working.';
   static const retry = 'Retry';
   static const cachedBanner = 'Showing cached data';
   static const offlineCached = 'You are offline. Showing cached data.';

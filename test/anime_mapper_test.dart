@@ -32,6 +32,20 @@ void main() {
     expect(characters.first.voiceActors.first.name, 'Ueda, Reina');
   });
 
+  test('retains biography on character catalog entries when supplied', () {
+    final characters = mapJikanCharacters(<Object?>[
+      <String, Object?>{
+        'character': <String, Object?>{
+          'mal_id': 10,
+          'name': 'Frieren',
+          'about': 'An elf mage.',
+        },
+        'role': 'Main',
+      },
+    ]);
+    expect(characters.single.about, 'An elf mage.');
+  });
+
   test('maps a full character profile', () {
     final character = mapJikanCharacterFull(<String, Object?>{
       'mal_id': 10,

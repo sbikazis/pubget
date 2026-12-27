@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/features/anime/data/anime_http_client.dart';
@@ -37,6 +35,25 @@ final class _QueueHttpClient implements AnimeHttpClient {
 }
 
 void main() {
+  test('latest updates request currently releasing titles', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"media":[]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getLatest();
+
+    expect(result.isSuccess, isTrue);
+    expect(
+      http.payloads.single['variables'],
+      containsPair('status', 'RELEASING'),
+    );
+    expect(
+      http.payloads.single['variables'],
+      containsPair('sort', 'START_DATE_DESC'),
+    );
+  });
+
   test(
     'summaries resolve both canonical id spaces with the full manifest',
     () async {
@@ -84,6 +101,22 @@ void main() {
 
     expect(result.valueOrNull?.single.animeography.single.id, '30013');
     expect(http.query, contains('media(page: 1, perPage: 20'));
+  });
+
+  test('character details fall through to native id and include voice actors', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Character":null}}',
+      '{"data":{"Character":{"id":42,"name":{"full":"Monkey D. Luffy"},"description":"Captain","voiceActors":{"nodes":[{"id":44,"name":{"full":"Mayumi Tanaka"},"language":"Japanese","image":{"large":"https://example.test/voice.jpg"}}]}}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getCharacterDetails('42');
+
+    expect(result.valueOrNull?.name, 'Monkey D. Luffy');
+    expect(result.valueOrNull?.voiceActors.single.name, 'Mayumi Tanaka');
+    expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 42});
+    expect(http.payloads.last['variables'], <String, Object?>{'_id': 42});
+    expect(http.payloads.last['query'], contains('voiceActors'));
   });
 
   test('details falls through to the native id after a MAL miss', () async {

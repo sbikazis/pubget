@@ -92,7 +92,10 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<AnimeCharacter>> getCharacterDetails(String characterId) =>
-      _run((provider) => provider.getCharacterDetails(characterId));
+      _run(
+        (provider) => provider.getCharacterDetails(characterId),
+        fallbackOnNotFound: true,
+      );
 
   @override
   Future<Result<List<AnimeGenre>>> getGenres() =>
@@ -140,8 +143,9 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
   );
 
   Future<Result<T>> _run<T>(
-    Future<Result<T>> Function(AnimeRepository provider) call,
-  ) async {
+    Future<Result<T>> Function(AnimeRepository provider) call, {
+    bool fallbackOnNotFound = false,
+  }) async {
     Failure? failure;
     Result<T>? lastResult;
     for (var index = 0; index < _providers.length; index++) {
@@ -153,7 +157,8 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
         }
         if (result is FailureResult<T>) {
           lastResult = result;
-          if (shouldFallbackToBackupProvider(result.failure)) {
+          if (shouldFallbackToBackupProvider(result.failure) ||
+              (fallbackOnNotFound && result.failure is NotFoundError)) {
             failure = result.failure;
             _lastFailure = failure;
             continue;

@@ -35,6 +35,7 @@ Jikan v4 (`https://api.jikan.moe/v4`), no API key.
 | `getTop` | `GET /top/anime` |
 | `getAiring` | `GET /top/anime?filter=airing` |
 | `getThisSeason` | `GET /seasons/now` |
+| `getLatest` | `GET /anime?status=airing&order_by=start_date&sort=desc` |
 | `getUpcoming` | `GET /seasons/upcoming` |
 | `getCharacters` | `GET /anime/{id}/characters` |
 | `getGenres` | `GET /genres/anime?filter=genres` |
@@ -47,7 +48,8 @@ Rate limit: requests are serialized (~350ms gap), HTTP 429 uses `Retry-After`
 
 ## Caching
 
-In-memory `TtlCache`. TTL examples: details/characters 6h, genres/seasons
+In-memory `TtlCache`. The Latest Updates cache key is versioned with its
+currently-airing filter so older completed-title results are not reused. TTL examples: details/characters 6h, genres/seasons
 index 24h, trending/popular/top 15m, airing 10m, search 5m. Offline + cache
 returns cached data with `fromCache`. Offline + no cache returns `NetworkError`.
 

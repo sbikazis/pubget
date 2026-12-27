@@ -148,6 +148,7 @@ final class JikanAnimeRepository implements AnimeRepository {
   Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) => _page(
     _uri('anime', <String, String>{
       'sfw': 'true',
+      'status': 'airing',
       'order_by': 'start_date',
       'sort': 'desc',
       'page': '$page',

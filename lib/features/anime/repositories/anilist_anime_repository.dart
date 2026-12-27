@@ -152,10 +152,10 @@ isAdult''';
 
   @override
   Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) => _page(
-    extra: const <String, Object?>{},
+    extra: const <String, Object?>{'status': 'RELEASING'},
     page: page,
     limit: limit,
-    // Newest broadcast entries first, mirroring the Jikan start-date sort.
+    // Newest currently releasing entries first, matching Jikan's airing filter.
     sort: 'START_DATE_DESC',
   );
 
@@ -310,6 +310,9 @@ query Character(\$_id: Int, \$_idMal: Int) {
     image { large medium }
     description
     favourites
+    voiceActors(sort: [RELEVANCE]) {
+      nodes { id name { full native } language image { large medium } }
+    }
     media(page: 1, perPage: 25, sort: [POPULARITY_DESC]) {
       nodes {
         id
@@ -321,23 +324,35 @@ query Character(\$_id: Int, \$_idMal: Int) {
     }
   }
 }''';
-    final payload = await _graphQl(query, _idVariables(normalized));
-    return payload.fold(
-      onSuccess: (json) {
-        try {
-          final map = _map(_map(json['data'])?['Character']);
-          final item = map == null ? null : mapAniListCharacter(map);
-          if (item == null) {
-            return const FailureResult(
-              NotFoundError('This character could not be found.'),
+    // Character IDs have the same provider-specific split as anime IDs:
+    // prefer MAL, then try AniList's native ID when the first lookup misses.
+    for (final variables in _idVariableOptions(normalized)) {
+      final payload = await _graphQl(query, variables);
+      final decoded = payload.fold<Result<AnimeCharacter?>>(
+        onSuccess: (json) {
+          try {
+            final map = _map(_map(json['data'])?['Character']);
+            return Success<AnimeCharacter?>(
+              map == null ? null : mapAniListCharacter(map),
+            );
+          } on Object catch (error) {
+            return FailureResult<AnimeCharacter?>(
+              animeFailureFromError(error),
             );
           }
-          return Success<AnimeCharacter>(item);
-        } on Object catch (error) {
-          return animeHttpFailure<AnimeCharacter>(error);
-        }
-      },
-      onFailure: FailureResult<AnimeCharacter>.new,
+        },
+        onFailure: FailureResult<AnimeCharacter?>.new,
+      );
+      final failure = decoded.failureOrNull;
+      if (failure != null) {
+        if (failure is NotFoundError) continue;
+        return FailureResult<AnimeCharacter>(failure);
+      }
+      final character = decoded.valueOrNull;
+      if (character != null) return Success<AnimeCharacter>(character);
+    }
+    return const FailureResult(
+      NotFoundError('This character could not be found.'),
     );
   }
 
@@ -618,14 +633,6 @@ query Media(\$_id: Int, \$_idMal: Int) {
       <String, Object?>{'_idMal': numeric},
       <String, Object?>{'_id': numeric},
     ];
-  }
-
-  /// Same id-space fallback for the MAL-single-map call sites: the canonical
-  /// id normally resolves through `idMal`, and the native id is only tried
-  /// when that lookup finds nothing.
-  Map<String, Object?> _idVariables(String id) {
-    final numeric = int.tryParse(id.trim());
-    return <String, Object?>{'_idMal': ?numeric};
   }
 
   Future<Result<Map<String, dynamic>?>> _mediaPayload(
