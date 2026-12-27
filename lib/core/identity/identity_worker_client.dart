@@ -24,6 +24,7 @@ class IdentityWorkerClient {
     FirebaseAuth? auth,
     http.Client? httpClient,
     String? workerUrl,
+    this.requestTimeout = const Duration(seconds: 20),
   }) : _auth = auth ?? FirebaseAuth.instance,
        _http = httpClient ?? http.Client(),
        _workerUrl = (workerUrl ?? defaultR2WorkerUrl).replaceFirst(RegExp(r'/+$'), '');
@@ -31,6 +32,7 @@ class IdentityWorkerClient {
   final FirebaseAuth _auth;
   final http.Client _http;
   final String _workerUrl;
+  final Duration requestTimeout;
 
   Future<Map<String, dynamic>> post(
     String path,
@@ -50,7 +52,7 @@ class IdentityWorkerClient {
         'Content-Type': 'application/json',
       },
       body: jsonEncode(payload),
-    );
+    ).timeout(requestTimeout);
     Map<String, dynamic> body;
     try {
       final decoded = jsonDecode(response.body);
