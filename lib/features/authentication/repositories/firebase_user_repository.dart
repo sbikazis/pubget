@@ -170,7 +170,8 @@ final class FirebaseUserRepository implements UserRepository {
           'You do not have permission to update this profile.',
         ),
         404 => const NotFoundError('Profile not found.'),
-        _ => const NetworkError('Check your connection and try again.'),
+        429 => RateLimitedError('Too many profile requests. Please wait.'),
+        _ => UnavailableError('The profile service is temporarily unavailable.'),
       };
     }
     return _mapFailure(error);
@@ -186,11 +187,9 @@ final class FirebaseUserRepository implements UserRepository {
         'already-exists' => const ValidationError(
           'This username is already taken.',
         ),
-        'unavailable' ||
-        'deadline-exceeded' ||
-        'resource-exhausted' => const NetworkError(
-          'Check your connection and try again.',
-        ),
+        'unavailable' => const UnavailableError('The profile service is temporarily unavailable.'),
+        'deadline-exceeded' => const TimeoutError('The profile request timed out.'),
+        'resource-exhausted' => const RateLimitedError('Too many profile requests. Please wait.'),
         _ => mapFirebaseFailure(error, message: 'Profile update failed.'),
       };
     }
@@ -203,9 +202,8 @@ final class FirebaseUserRepository implements UserRepository {
         'already-exists' => const ValidationError(
           'This username is already taken.',
         ),
-        'unavailable' || 'deadline-exceeded' => const NetworkError(
-          'Check your connection and try again.',
-        ),
+        'unavailable' => const UnavailableError('The profile service is temporarily unavailable.'),
+        'deadline-exceeded' => const TimeoutError('The profile request timed out.'),
         _ => mapFirebaseFailure(error, message: 'Profile update failed.'),
       };
     }
