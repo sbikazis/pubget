@@ -10,7 +10,7 @@ final class UnavailableChatRepository implements ChatRepository {
 
   final String message;
 
-  FailureResult<T> _fail<T>() => FailureResult<T>(NetworkError(message));
+  FailureResult<T> _fail<T>() => FailureResult<T>(UnavailableError(message));
 
   @override
   Stream<Result<List<ChatMessage>>> watchMessages(
