@@ -136,15 +136,35 @@ void main() {
       expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
     });
 
-    testWidgets('offline stays offline when the platform agrees', (
+    testWidgets('an unverified probe does not claim the device is offline', (
       tester,
     ) async {
       final network = await service(online: false);
       addTearDown(network.dispose);
       await pumpSurface(tester, const PubgetOfflineState(), network: network);
 
+      expect(find.byType(PubgetServiceUnavailableState), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+    });
+
+
+    testWidgets('confirmed platform link-down displays the offline state', (
+      tester,
+    ) async {
+      final links = StreamController<bool>.broadcast();
+      final network = NetworkService(
+        probe: () async => false,
+        linkChanges: links.stream,
+        initialLinkState: () async => false,
+      );
+      network.start();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      addTearDown(network.dispose);
+      await pumpSurface(tester, const PubgetOfflineState(), network: network);
+
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
       expect(find.byType(PubgetServiceUnavailableState), findsNothing);
+      await links.close();
     });
 
     testWidgets('isolated fixtures keep their legacy state widgets', (
