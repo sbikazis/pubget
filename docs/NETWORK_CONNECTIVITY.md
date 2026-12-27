@@ -98,3 +98,29 @@ captive portals, airplane mode, DNS restrictions, and browser offline mode.
 - R2 upload currently does not replay a timed-out upload. This avoids duplicate
   writes, but automatic resume across process restarts requires a persisted
   upload session/idempotency contract and is not claimed by this change.
+
+## App-wide integration audit
+
+The shared Firebase mapper and service-failure taxonomy are now applied to the
+active Home discovery, Authentication profile/username, Anime Hub social,
+Groups/Roleplay catalog and repositories, Mafia, Events, Social, Private Chat,
+Fan Works and Notifications paths.
+
+Integration rules:
+- Firebase `unavailable` is `UnavailableError`, not `NetworkError`.
+- Firebase `deadline-exceeded` is `TimeoutError`.
+- HTTP/Worker 429 and Firebase `resource-exhausted` are `RateLimitedError`.
+- HTTP/Worker 5xx are `UnavailableError`.
+- 401/403 remain authentication/permission failures.
+- Only transport-level failures such as `network-request-failed` / socket
+  failures may become `NetworkError`.
+- Missing/unavailable repository adapters must not fabricate an offline error.
+- Stream adapter exceptions pass through the shared mapper rather than being
+  converted from their raw string to `NetworkError`.
+
+Regression coverage added for Home discovery outage/timeout classification and
+Private Chat stream errors. The existing core failure-mapping and Worker status
+tests remain part of CI. The audit is scoped to active `lib/` feature paths;
+`lib_legacy/` is retained compatibility code and must not be treated as proof
+that every legacy screen is migrated. Remaining release acceptance includes
+full CI, runtime route smoke tests and device-level offline/reconnect scenarios.
