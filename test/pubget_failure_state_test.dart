@@ -164,7 +164,6 @@ void main() {
 
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
       expect(find.byType(PubgetServiceUnavailableState), findsNothing);
-      await links.close();
     });
 
     testWidgets('isolated fixtures keep their legacy state widgets', (
@@ -177,7 +176,9 @@ void main() {
           child: Text('content'),
         ),
       );
-      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+      // Without a NetworkService, the offline hint is unverified and must
+      // resolve to service-unavailable rather than claiming link-down.
+      expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
 
       await pumpSurface(
         tester,
