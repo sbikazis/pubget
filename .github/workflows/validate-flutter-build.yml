@@ -134,8 +134,13 @@ jobs:
           APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          SHA1="$( "$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest/ {print tolower($2); exit}' | tr -d ':')"
-          test -n "$SHA1" || { echo "Could not read APK signer SHA-1"; exit 1; }
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
+          printf '%s\n' "$CERT_OUTPUT"
+          SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*certificate SHA-1 digest:[[:space:]]*([0-9A-Fa-f:]{40,59}).*/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if ! [[ "$SHA1" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Could not parse a 40-character APK signer SHA-1 fingerprint."
+            exit 1
+          fi
           python3 - "$SHA1" <<'PY'
           import json, sys
           from pathlib import Path
