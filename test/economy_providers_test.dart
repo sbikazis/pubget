@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
@@ -125,8 +127,10 @@ void main() {
   test('offline mode does not purchase', () async {
     final repository = _FakeEconomyRepository()
       ..snapshot = _snapshot(balance: 200);
+    final links = StreamController<bool>.broadcast();
     final network = NetworkService(
       probe: () async => false,
+      linkChanges: links.stream,
       initialLinkState: () async => false,
     );
     network.start();
