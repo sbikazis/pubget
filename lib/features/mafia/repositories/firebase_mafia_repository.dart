@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../models/mafia_models.dart';
 import 'mafia_repository.dart';
@@ -244,7 +245,8 @@ Failure _fail(Object error) {
     return switch (error.code ?? error.message) {
       'unauthenticated' || 'permission-denied' => PermissionError(error.message),
       'not-found' => NotFoundError(error.message),
-      'unavailable' || 'resource-exhausted' => NetworkError(error.message),
+      'unavailable' => UnavailableError(error.message),
+      'resource-exhausted' => RateLimitedError(error.message),
       'invalid-argument' || 'failed-precondition' || 'already-exists' =>
         ValidationError(error.message),
       _ => error.statusCode >= 500
@@ -252,9 +254,5 @@ Failure _fail(Object error) {
           : UnknownError(error.message),
     };
   }
-  if (error is FirebaseException &&
-      (error.code == 'unavailable' || error.code == 'deadline-exceeded')) {
-    return const NetworkError('Check your connection and try again.');
-  }
-  return UnknownError(error.toString());
+  return mapFirebaseFailure(error);
 }
