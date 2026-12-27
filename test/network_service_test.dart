@@ -4,25 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/network/network_service.dart';
 
 void main() {
-  test('network service publishes connectivity changes and recovers', () async {
+  test('network service publishes confirmed link changes and recovers', () async {
     var online = true;
-    final service = NetworkService(probe: () async => online);
+    final links = StreamController<bool>.broadcast();
+    final service = NetworkService(
+      probe: () async => online,
+      linkChanges: links.stream,
+      initialLinkState: () async => true,
+    );
 
-    await service.refresh();
+    service.start();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(service.status, NetworkStatus.online);
     expect(service.isOnline, isTrue);
     expect(service.isOffline, isFalse);
 
     online = false;
-    await service.refresh();
+    links.add(false);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(service.status, NetworkStatus.offline);
     expect(service.isOffline, isTrue);
 
     online = true;
-    await service.refresh();
+    links.add(true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(service.status, NetworkStatus.online);
     expect(service.isOnline, isTrue);
 
+    await links.close();
     service.dispose();
   });
 
