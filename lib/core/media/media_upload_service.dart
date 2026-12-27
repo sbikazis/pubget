@@ -90,22 +90,16 @@ final class MediaUploadService {
     this.limits = const MediaLimits(),
     Random? random,
     DateTime Function()? clock,
-    Future<void> Function(Duration delay)? delay,
   }) : _provider = provider,
        _compressor = compressor,
        _random = random ?? Random.secure(),
-       _clock = clock ?? DateTime.now,
-       _delay = delay ?? ((d) => Future<void>.delayed(d));
+       _clock = clock ?? DateTime.now;
 
   final MediaStorageProvider _provider;
   final MediaCompressor _compressor;
   final MediaLimits limits;
   final Random _random;
   final DateTime Function() _clock;
-  final Future<void> Function(Duration delay) _delay;
-
-  /// Backoff steps between transient upload attempts.
-  static const List<int> _retryBackoffMs = <int>[300, 900];
 
   Future<Result<MediaAsset>> upload({
     required String ownerUid,
@@ -183,7 +177,7 @@ final class MediaUploadService {
 
       onProgress?.call(MediaUploadPhase.uploading, 0.2);
       final extension = signature.extension;
-      final storageKey = await _uploadWithRetry(
+      final storageKey = await _uploadOnce(
         ownerUid: ownerUid,
         kind: kind,
         bytes: uploadBytes,
@@ -229,7 +223,12 @@ final class MediaUploadService {
     }
   }
 
-  Future<String> _uploadWithRetry({
+  /// Performs exactly one storage write. The provider currently mints a new
+  /// object key/session per call, so replaying after a timeout can create an
+  /// orphan duplicate if the server committed but the response was lost.
+  /// Until a stable operation ID is part of the provider contract, callers
+  /// must reconcile the upload before starting a fresh attempt.
+  Future<String> _uploadOnce({
     required String ownerUid,
     required MediaKind kind,
     required Uint8List bytes,
@@ -238,38 +237,15 @@ final class MediaUploadService {
     required bool Function() isCancelled,
     required void Function(double progress) onProgress,
   }) async {
-    var attempt = 0;
-    while (true) {
-      attempt++;
-      if (isCancelled()) throw const CancelledError('Upload canceled.');
-      try {
-        return await _provider.upload(
-          ownerUid: ownerUid,
-          kind: kind,
-          bytes: bytes,
-          contentType: contentType,
-          extension: extension,
-          onProgress: onProgress,
-        );
-      } on Object catch (error) {
-        final failure = mapMediaException(error);
-        final transient =
-            failure is NetworkError ||
-            failure is TimeoutError ||
-            failure is UnavailableError ||
-            failure is RateLimitedError;
-        if (!transient || attempt >= limits.maxUploadAttempts) rethrow;
-        await _delay(
-          Duration(
-            milliseconds:
-                _retryBackoffMs[(attempt - 1).clamp(
-                  0,
-                  _retryBackoffMs.length - 1,
-                )],
-          ),
-        );
-      }
-    }
+    if (isCancelled()) throw const CancelledError('Upload canceled.');
+    return _provider.upload(
+      ownerUid: ownerUid,
+      kind: kind,
+      bytes: bytes,
+      contentType: contentType,
+      extension: extension,
+      onProgress: onProgress,
+    );
   }
 
   Failure _durationFailure(MediaKind kind, Duration? duration) {
