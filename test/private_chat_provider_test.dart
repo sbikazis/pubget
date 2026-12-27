@@ -316,7 +316,7 @@ void main() {
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
     await list.open('alice');
-    repository.chats.addError(StateError('backend unavailable'));
+    repository.chats.addError(Exception('backend unavailable'));
     await pumpEventQueue();
 
     expect(list.failure, isA<UnknownError>());
