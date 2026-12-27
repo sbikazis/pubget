@@ -322,6 +322,7 @@ final class AppStrings {
     'mention' => pick('You were mentioned', 'تم ذِكرُك'),
     'join_request' => pick('Join request', 'طلب انضمام'),
     'request_accepted' => pick('Request accepted', 'تم قبول الطلب'),
+    'request_rejected' => pick('Request rejected', 'تم رفض الطلب'),
     'friend_request' => pick('Friend request', 'طلب صداقة'),
     'respect_received' => pick('Respect received', 'تم استلام احترام'),
     'game_invite' => pick('Game invite', 'دعوة للعبة'),

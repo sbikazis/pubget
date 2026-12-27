@@ -112,6 +112,9 @@ function createFakeDb(seed = {}) {
           for (const filter of filters) {
             const val = data[filter.field];
             if (filter.op === "==" && val !== filter.value) ok = false;
+            if (filter.op === "in" && !filter.value.includes(val)) ok = false;
+            if (filter.op === "array-contains" &&
+                (!Array.isArray(val) || !val.includes(filter.value))) ok = false;
             if (filter.op === "<=") {
               const left = val instanceof Date ? val.getTime() : new Date(val).getTime();
               const right = filter.value instanceof Date
@@ -476,6 +479,104 @@ test("founder can draft, publish, and members can submit once", async () => {
   const stored = db.store.get(`events/${draft.eventId}`);
   assert.equal(stored.responsesCount, 1);
   assert.equal(stored.tally.votes["opt-1"], 1);
+});
+
+test("group event discovery is membership-gated and includes multi-group events", async () => {
+  const db = createFakeDb({
+    ...seedGroup(),
+    "groups/g2": { founderId: "alice", name: "G2" },
+    "groups/g2/members/alice": { role: "founder", userId: "alice" },
+    "groups/g2/members/charlie": { role: "member", userId: "charlie" },
+    "events/single-g1": {
+      scope: "group", groupId: "g1", status: "ACTIVE",
+      title: "G1 event", startAt: new Date("2026-12-20T10:00:00Z"),
+    },
+    "events/multi-g1-g2": {
+      scope: "multiGroup", groupIds: ["g1", "g2"], status: "ENDED",
+      title: "Shared event", startAt: new Date("2026-12-19T10:00:00Z"),
+    },
+    "events/private-g3": {
+      scope: "group", groupId: "g3", status: "ACTIVE", title: "Private",
+    },
+    "events/global": {
+      scope: "global", status: "ACTIVE", title: "Global",
+    },
+  });
+  const events = handlers(db);
+  const result = await events.getGroupEvents({
+    auth: { uid: "bob" },
+    data: { groupId: "g1", limit: 20 },
+  });
+  assert.deepEqual(
+    result.events.map((event) => event.id).sort(),
+    ["multi-g1-g2", "single-g1"],
+  );
+  await assert.rejects(
+    events.getGroupEvents({
+      auth: { uid: "charlie" },
+      data: { groupId: "g1" },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+});
+
+test("multi-group event is accessible to a member of any one targeted group", async () => {
+  const db = createFakeDb({
+    ...seedGroup(),
+    "users/charlie": { username: "Charlie" },
+    "groups/g2": { founderId: "alice", name: "G2" },
+    "groups/g2/members/alice": { role: "founder", userId: "alice" },
+    "groups/g2/members/charlie": { role: "member", userId: "charlie" },
+    "groups/g2/roles/founder": { permissions: ["manageEvents"] },
+    "groups/g2/roles/member": { permissions: [] },
+  });
+  const events = handlers(db);
+  const draft = await events.saveEventDraft({
+    auth: { uid: "alice" },
+    data: {
+      type: "poll",
+      title: "Shared across two groups",
+      scope: "multiGroup",
+      groupIds: ["g1", "g2"],
+      question: "Which one?",
+      options: [
+        { label: "A", imageUrl: "https://img.example/a.png" },
+        { label: "B", imageUrl: "https://img.example/b.png" },
+      ],
+    },
+  });
+  await events.publishEvent({
+    auth: { uid: "alice" },
+    data: {
+      eventId: draft.eventId,
+      startAt: new Date(Date.now() - 1000).toISOString(),
+      endAt: new Date(Date.now() + 3600000).toISOString(),
+    },
+  });
+
+  // Charlie belongs to g2 but not g1. The event is still in Charlie's
+  // targeted audience and must be joinable/respondable without g1 membership.
+  await events.joinEvent({
+    auth: { uid: "charlie" },
+    data: { eventId: draft.eventId },
+  });
+  await events.submitEventResponse({
+    auth: { uid: "charlie" },
+    data: {
+      eventId: draft.eventId,
+      responseData: { optionId: "opt-1" },
+    },
+  });
+  assert.equal(db.store.get(`events/${draft.eventId}`).participantsCount, 1);
+  assert.equal(db.store.get(`events/${draft.eventId}`).responsesCount, 1);
+
+  await assert.rejects(
+    events.joinEvent({
+      auth: { uid: "mallory" },
+      data: { eventId: draft.eventId },
+    }),
+    (error) => error.code === "permission-denied",
+  );
 });
 
 test("join is idempotent and block is not required for group members", async () => {

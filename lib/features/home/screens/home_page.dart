@@ -27,6 +27,10 @@ import '../providers/home_provider.dart';
 import '../widgets/home_luxury_tiles.dart';
 import '../widgets/home_ranked_sections.dart';
 import '../../achievements/widgets/home_achievements_strip.dart';
+import '../../anime/l10n/anime_copy.dart';
+import '../../anime/models/anime_models.dart';
+import '../../anime/providers/anime_providers.dart';
+import '../../anime/widgets/anime_widgets.dart';
 
 /// One entry per concrete Home surface. Keeping the tree as tokens lets the
 /// sliver list build only the sections that are actually near the viewport.
@@ -39,6 +43,7 @@ enum _HomeSectionToken {
   rising,
   events,
   fanWorks,
+  currentSeasonAnime,
   animeOfWeek,
   popularCharacters,
   risingCreators,
@@ -129,6 +134,7 @@ class _HomePageState extends State<HomePage> {
     HomeSectionKind.risingGroups => _HomeSectionToken.rising,
     HomeSectionKind.eventsPlaceholder => _HomeSectionToken.events,
     HomeSectionKind.fanWorksPlaceholder => _HomeSectionToken.fanWorks,
+    HomeSectionKind.animePlaceholder => _HomeSectionToken.currentSeasonAnime,
     HomeSectionKind.animeOfWeek => _HomeSectionToken.animeOfWeek,
     HomeSectionKind.popularCharacters => _HomeSectionToken.popularCharacters,
     HomeSectionKind.risingCreators => _HomeSectionToken.risingCreators,
@@ -164,6 +170,7 @@ class _HomePageState extends State<HomePage> {
         ),
         _HomeSectionToken.events => const _EventsSection(),
         _HomeSectionToken.fanWorks => const _FanWorksSection(),
+        _HomeSectionToken.currentSeasonAnime => const _CurrentSeasonAnimeSection(),
         _HomeSectionToken.animeOfWeek => HomeRankedSection(
           kind: HomeSectionKind.animeOfWeek,
           title: copy.sectionAnimeOfTheWeek,
@@ -411,6 +418,115 @@ class _PeopleSection extends StatelessWidget {
   }
 }
 
+class _CurrentSeasonAnimeSection extends StatelessWidget {
+  const _CurrentSeasonAnimeSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = context.watch<AnimeHubProvider>();
+    const kind = AnimeCatalogKind.thisSeason;
+    final section = hub.section(kind);
+    if (section.state == LoadingState.initial) {
+      Future<void>.microtask(() => hub.ensureSectionLoaded(kind));
+    }
+    final copy = AnimeCopy.of(context);
+    Widget content;
+    if ((section.state == LoadingState.initial ||
+            section.state == LoadingState.loading ||
+            section.state == LoadingState.refreshing) &&
+        section.items.isEmpty) {
+      content = const Padding(
+        padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: PubgetSkeleton.card(height: 190),
+      );
+    } else if (section.state == LoadingState.error && section.items.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: PubgetErrorState(
+          title: copy.unableToLoad,
+          failure: section.failure,
+          onRetry: () => hub.ensureSectionLoaded(kind, refresh: true),
+          retryLabel: copy.retry,
+        ),
+      );
+    } else if (section.state == LoadingState.offline &&
+        section.items.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: PubgetOfflineState(
+          message: copy.checkConnection,
+          onRetry: () => hub.ensureSectionLoaded(kind, refresh: true),
+        ),
+      );
+    } else if (section.items.isEmpty) {
+      content = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: PubgetEmptyState(
+          compact: true,
+          title: copy.emptyCatalog,
+        ),
+      );
+    } else {
+      content = HomeHorizontalStrip(
+        height: 238,
+        itemCount: section.items.length,
+        itemBuilder: (context, index) {
+          final anime = section.items[index];
+          return _CurrentSeasonAnimeCard(anime: anime);
+        },
+      );
+    }
+    return _SectionFrame(
+      title: copy.catalog(kind),
+      actionLabel: copy.seeAll,
+      onAction: () => AnimeLinks.openCatalog(context, kind),
+      child: content,
+    );
+  }
+}
+
+class _CurrentSeasonAnimeCard extends StatelessWidget {
+  const _CurrentSeasonAnimeCard({required this.anime});
+
+  final Anime anime;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 132,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => AnimeLinks.openDetails(context, anime.id),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AnimePoster(
+                  images: anime.images,
+                  width: 128,
+                  height: 176,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                anime.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _EventsSection extends StatelessWidget {
   const _EventsSection();
 
@@ -421,6 +537,35 @@ class _EventsSection extends StatelessWidget {
       Future<void>.microtask(list.loadHome);
     }
     final copy = AppStrings.of(context);
+    if (list.state == LoadingState.error &&
+        list.active.isEmpty &&
+        list.upcoming.isEmpty) {
+      return _SectionFrame(
+        title: copy.sectionEvents,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: PubgetErrorState(
+            title: copy.sectionFailed,
+            failure: list.failure,
+            onRetry: list.loadHome,
+          ),
+        ),
+      );
+    }
+    if (list.state == LoadingState.offline &&
+        list.active.isEmpty &&
+        list.upcoming.isEmpty) {
+      return _SectionFrame(
+        title: copy.sectionEvents,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: PubgetOfflineState(
+            failure: list.failure,
+            onRetry: list.loadHome,
+          ),
+        ),
+      );
+    }
     if (list.state == LoadingState.loading &&
         list.active.isEmpty &&
         list.upcoming.isEmpty) {
@@ -479,6 +624,23 @@ class _FanWorksSection extends StatelessWidget {
       title: copy.sectionFanWorks,
       child: feed.state == LoadingState.loading && feed.items.isEmpty
           ? const _SkeletonSection()
+          : feed.state == LoadingState.error && feed.items.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetErrorState(
+                title: copy.sectionFailed,
+                failure: feed.failure,
+                onRetry: () => feed.load(refresh: true),
+              ),
+            )
+          : feed.state == LoadingState.offline && feed.items.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetOfflineState(
+                failure: feed.failure,
+                onRetry: () => feed.load(refresh: true),
+              ),
+            )
           : works.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -677,9 +839,18 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
   void initState() {
     super.initState();
     _future = context.read<KirariRepository>().getFeed(
-      type: 'trending',
+      type: 'forYou',
       limit: 6,
     );
+  }
+
+  void _retry() {
+    setState(() {
+      _future = context.read<KirariRepository>().getFeed(
+        type: 'forYou',
+        limit: 6,
+      );
+    });
   }
 
   @override
@@ -705,7 +876,7 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
               ),
               TextButton(
                 onPressed: () => AppNavigation.go(context, '/reels'),
-                child: Text(copy.trending),
+                child: Text(AppStrings.of(context).seeAll),
               ),
             ],
           ),
@@ -715,7 +886,20 @@ class _KirariDiscoverySectionState extends State<_KirariDiscoverySection> {
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(child: Text(copy.loadError));
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(copy.loadError),
+                        const SizedBox(height: AppSpacing.xs),
+                        TextButton.icon(
+                          onPressed: _retry,
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: Text(AppStrings.of(context).retry),
+                        ),
+                      ],
+                    ),
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const PubgetPageLoading();

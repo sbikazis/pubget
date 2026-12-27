@@ -115,6 +115,7 @@ final class HomeProvider extends ChangeNotifier {
   bool _rankedLoading = false;
   String? _userId;
   bool _disposed = false;
+  int _sessionEpoch = 0;
   bool _feedPrefetched = false;
   Future<void>? _refreshFuture;
   static const _pageSize = 8;
@@ -169,6 +170,7 @@ final class HomeProvider extends ChangeNotifier {
   }
 
   void resetSession() {
+    _sessionEpoch += 1;
     _userId = null;
     _feed = const DiscoveryFeed();
     _rankedSections = const DiscoveryFeed();
@@ -185,6 +187,20 @@ final class HomeProvider extends ChangeNotifier {
   }
 
   void load(String userId) {
+    if (_userId != userId) {
+      _sessionEpoch += 1;
+      _sections = {
+        for (final kind in _sectionOrder)
+          kind: HomeSectionState(kind: kind, state: LoadingState.initial),
+      };
+      _feed = const DiscoveryFeed();
+      _rankedSections = const DiscoveryFeed();
+      _rankedState = LoadingState.initial;
+      _rankedFailure = null;
+      _rankedLoading = false;
+      _feedPrefetched = false;
+      _refreshFuture = null;
+    }
     _userId = userId;
     _analytics?.logEvent('home_impression');
     if (_rotationSeed == null) unawaited(_advanceRotation());
@@ -272,6 +288,7 @@ final class HomeProvider extends ChangeNotifier {
   /// full feed load.
   Future<void> _loadRankedSections({bool refresh = false}) async {
     if (_userId == null || _rankedLoading) return;
+    final epoch = _sessionEpoch;
     _rankedLoading = true;
     final targets = rankedSectionKeys.entries;
     for (final entry in targets) {
@@ -283,9 +300,30 @@ final class HomeProvider extends ChangeNotifier {
     _rankedState = refresh ? LoadingState.refreshing : LoadingState.loading;
     _safeNotify();
 
-    final result = await _repository.getHomeSections(limit: _pageSize);
+    late final Result<DiscoveryFeed> result;
+    try {
+      result = await _repository.getHomeSections(limit: _pageSize);
+    } on Object {
+      if (_disposed || epoch != _sessionEpoch) return;
+      _rankedLoading = false;
+      final failure = const UnknownError(
+        'Home discovery could not be loaded. Please try again.',
+      );
+      _rankedFailure = failure;
+      _rankedState = LoadingState.error;
+      for (final entry in targets) {
+        final current = section(entry.key);
+        _sections[entry.key] = current.copyWith(
+          state: current.hasContent ? LoadingState.offline : LoadingState.error,
+          failure: failure,
+        );
+      }
+      _safeNotify();
+      return;
+    }
+
+    if (_disposed || epoch != _sessionEpoch) return;
     _rankedLoading = false;
-    if (_disposed) return;
     result.fold(
       onSuccess: (feed) {
         _rankedSections = feed;
@@ -331,23 +369,34 @@ final class HomeProvider extends ChangeNotifier {
   }
 
   Future<void> _prefetchFeed({bool refresh = false}) async {
-    final result = await _repository.getDiscoveryFeed(limit: _pageSize);
-    if (_disposed) return;
-    result.fold(
-      onSuccess: (feed) {
-        _feed = feed;
-        _analytics?.logEvent(
-          'home_feed_loaded',
-          parameters: {
-            'coldStart': feed.coldStart ? 1 : 0,
-            'sections': feed.sections.length,
-            if (refresh) 'refresh': 1,
-          },
-        );
-      },
-      onFailure: (_) {},
-    );
-    _safeNotify();
+    final epoch = _sessionEpoch;
+    final userId = _userId;
+    if (userId == null) return;
+    try {
+      final result = await _repository.getDiscoveryFeed(limit: _pageSize);
+      if (_disposed || epoch != _sessionEpoch || userId != _userId) return;
+      result.fold(
+        onSuccess: (feed) {
+          _feed = feed;
+          _analytics?.logEvent(
+            'home_feed_loaded',
+            parameters: {
+              'coldStart': feed.coldStart ? 1 : 0,
+              'sections': feed.sections.length,
+              if (refresh) 'refresh': 1,
+            },
+          );
+        },
+        onFailure: (_) {},
+      );
+      _safeNotify();
+    } on Object {
+      // This prefetch is enrichment only. Its failure must not block the
+      // primary Home sections or leave the page in a loading state.
+      if (!_disposed && epoch == _sessionEpoch && userId == _userId) {
+        _safeNotify();
+      }
+    }
   }
 
   Future<void> _loadSection(
@@ -355,6 +404,9 @@ final class HomeProvider extends ChangeNotifier {
     required bool refresh,
     bool loadMore = false,
   }) async {
+    final userId = _userId;
+    if (userId == null) return;
+    final epoch = _sessionEpoch;
     final current = section(kind);
     _sections[kind] = current.copyWith(
       state: loadMore
@@ -369,60 +421,74 @@ final class HomeProvider extends ChangeNotifier {
       'section_impression',
       parameters: {'section': kind.name},
     );
-    if (kind == HomeSectionKind.recommendedPeople) {
-      final result = await _repository.getRecommendedPeople(
-        userId: _userId!,
-        limit: _pageSize,
-        after: loadMore ? current.people.last : null,
-      );
-      if (_disposed) return;
-      result.fold(
-        onSuccess: (people) {
-          final combined = loadMore
-              ? <PublicProfile>[...current.people, ...people]
-              : people;
-          _sections[kind] = current.copyWith(
-            state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
-            people: combined,
-            hasMore: people.length == _pageSize,
-          );
-        },
-        onFailure: (failure) => _setSectionFailure(kind, current, failure),
-      );
-    } else {
-      final result = switch (kind) {
-        HomeSectionKind.promotedGroups => _repository.getPromotedGroups(
+
+    try {
+      if (kind == HomeSectionKind.recommendedPeople) {
+        final result = await _repository.getRecommendedPeople(
+          userId: userId,
           limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.risingGroups => _repository.getRisingGroups(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.recommendedGroups => _repository.getRecommendedGroups(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        HomeSectionKind.communityActivity => _repository.getCommunityActivity(
-          limit: _pageSize,
-          after: loadMore ? current.groups.last : null,
-        ),
-        _ => Future.value(const Success(<Group>[])),
-      };
-      final groupResult = await result;
-      if (_disposed) return;
-      groupResult.fold(
-        onSuccess: (groups) {
-          final combined = loadMore
-              ? <Group>[...current.groups, ...groups]
-              : groups;
-          _sections[kind] = current.copyWith(
-            state: combined.isEmpty ? LoadingState.empty : LoadingState.loaded,
-            groups: combined,
-            hasMore: groups.length == _pageSize,
-          );
-        },
-        onFailure: (failure) => _setSectionFailure(kind, current, failure),
+          after: loadMore ? current.people.last : null,
+        );
+        if (_disposed || epoch != _sessionEpoch || userId != _userId) return;
+        result.fold(
+          onSuccess: (people) {
+            final combined = loadMore
+                ? <PublicProfile>[...current.people, ...people]
+                : people;
+            _sections[kind] = current.copyWith(
+              state: combined.isEmpty
+                  ? LoadingState.empty
+                  : LoadingState.loaded,
+              people: combined,
+              hasMore: people.length == _pageSize,
+            );
+          },
+          onFailure: (failure) => _setSectionFailure(kind, current, failure),
+        );
+      } else {
+        final result = switch (kind) {
+          HomeSectionKind.promotedGroups => _repository.getPromotedGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.risingGroups => _repository.getRisingGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.recommendedGroups => _repository.getRecommendedGroups(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          HomeSectionKind.communityActivity => _repository.getCommunityActivity(
+            limit: _pageSize,
+            after: loadMore ? current.groups.last : null,
+          ),
+          _ => Future.value(const Success(<Group>[])),
+        };
+        final groupResult = await result;
+        if (_disposed || epoch != _sessionEpoch || userId != _userId) return;
+        groupResult.fold(
+          onSuccess: (groups) {
+            final combined = loadMore
+                ? <Group>[...current.groups, ...groups]
+                : groups;
+            _sections[kind] = current.copyWith(
+              state: combined.isEmpty
+                  ? LoadingState.empty
+                  : LoadingState.loaded,
+              groups: combined,
+              hasMore: groups.length == _pageSize,
+            );
+          },
+          onFailure: (failure) => _setSectionFailure(kind, current, failure),
+        );
+      }
+    } on Object {
+      if (_disposed || epoch != _sessionEpoch || userId != _userId) return;
+      _setSectionFailure(
+        kind,
+        current,
+        const UnknownError('This Home section could not be loaded. Please retry.'),
       );
     }
     _safeNotify();

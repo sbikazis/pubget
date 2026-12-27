@@ -11,6 +11,8 @@ class Step3Rules extends StatefulWidget {
   const Step3Rules({
     required this.joinPolicy,
     required this.onJoinPolicyChanged,
+    required this.isSearchable,
+    required this.onIsSearchableChanged,
     required this.maxMembersController,
     required this.rulesControllers,
     required this.onRulesChanged,
@@ -23,6 +25,8 @@ class Step3Rules extends StatefulWidget {
 
   final JoinPolicy joinPolicy;
   final ValueChanged<JoinPolicy> onJoinPolicyChanged;
+  final bool isSearchable;
+  final ValueChanged<bool> onIsSearchableChanged;
   final TextEditingController maxMembersController;
   final List<TextEditingController> rulesControllers;
   final VoidCallback onRulesChanged;
@@ -93,6 +97,14 @@ class _Step3RulesState extends State<Step3Rules> {
                   icon: Icons.lock_open_outlined,
                   title: copy.joinOpen,
                   subtitle: copy.joinOpenHint,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SwitchListTile(
+                  key: const Key('group-create-searchable'),
+                  contentPadding: EdgeInsets.zero,
+                  value: widget.isSearchable,
+                  onChanged: widget.onIsSearchableChanged,
+                  title: Text(copy.showInSearchToggle),
                 ),
               ],
             ),

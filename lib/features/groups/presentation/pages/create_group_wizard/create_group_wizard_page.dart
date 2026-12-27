@@ -7,6 +7,7 @@ import '../../../../../app/app_back_button.dart';
 import '../../../../../app/app_router.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_spacing.dart';
+import '../../../../../core/errors/result.dart';
 import '../../../../../core/widgets/pubget_design_system.dart';
 import '../../../data/group_create_draft_store.dart';
 import '../../../data/group_image_uploader.dart';
@@ -56,6 +57,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
   // otherwise. Invite-only is opt-in, so a group is never locked shut by
   // a default nobody chose.
   JoinPolicy _policy = JoinPolicy.approval;
+  bool _isSearchable = true;
   GroupEntitlements _entitlements = GroupEntitlements.fallback;
   String? _animeId;
   String? _animeTitle;
@@ -119,7 +121,12 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
   // a value the founder had raised is brought back inside whatever they are
   // actually entitled to.
   Future<void> _hydrate() async {
-    await _restore();
+    try {
+      await _restore();
+    } on Object {
+      // A damaged local draft must not prevent the group wizard from opening.
+      _hydrationDone = true;
+    }
     if (!mounted) return;
     await _loadEntitlements();
   }
@@ -136,7 +143,14 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
     }
     if (repository is! GroupEntitlementsRepository) return;
     final entitlementsRepository = repository as GroupEntitlementsRepository;
-    final result = await entitlementsRepository.createGroupEntitlements();
+    late final Result<GroupEntitlements> result;
+    try {
+      result = await entitlementsRepository.createGroupEntitlements();
+    } on Object {
+      // Keep the conservative server default when the optional entitlement
+      // read throws; the publish callable remains the final authority.
+      return;
+    }
     if (!mounted) return;
     final entitlements = result.valueOrNull;
     // A repository that could not be reached leaves the fallback ceiling in
@@ -183,6 +197,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
 
     _animeId = draft['animeId'] as String? ?? _animeId;
     _animeTitle = draft['animeTitle'] as String? ?? _animeTitle;
+    _isSearchable = draft['isSearchable'] as bool? ?? _isSearchable;
     _idempotencyKey = draft['idempotencyKey'] as String? ?? _idempotencyKey;
 
     final policy = draft['joinPolicy'] as String?;
@@ -230,6 +245,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
               int.tryParse(_maxMembers.text) ??
               GroupEntitlements.fallback.maxMembers,
           'joinPolicy': _policy.name,
+          'isSearchable': _isSearchable,
           'animeId': _animeId,
           'animeTitle': _animeTitle,
           'idempotencyKey': _idempotencyKey,
@@ -316,7 +332,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
         type: _type!,
         animeId: _type == GroupType.animeRoleplay ? _animeId : null,
         joinPolicy: _policy,
-        isSearchable: true,
+        isSearchable: _isSearchable,
         rules: _rules
             .map((item) => item.text.trim())
             .where((item) => item.isNotEmpty)
@@ -366,7 +382,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
     final anime = await Navigator.of(context).push<Anime>(
       MaterialPageRoute(builder: (_) => const GroupAnimePickerPage()),
     );
-    if (anime == null) return;
+    if (!mounted || anime == null) return;
     setState(() {
       _animeId = anime.id;
       _animeTitle = anime.title;
@@ -381,7 +397,7 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
         builder: (_) => GroupCharacterPickerPage(animeId: _animeId),
       ),
     );
-    if (character == null) return;
+    if (!mounted || character == null) return;
     setState(() => _character = character);
     _persist();
   }
@@ -427,6 +443,11 @@ class _CreateGroupWizardPageState extends State<CreateGroupWizardPage> {
           joinPolicy: _policy,
           onJoinPolicyChanged: (policy) {
             setState(() => _policy = policy);
+            _persist();
+          },
+          isSearchable: _isSearchable,
+          onIsSearchableChanged: (value) {
+            setState(() => _isSearchable = value);
             _persist();
           },
           maxMembersController: _maxMembers,

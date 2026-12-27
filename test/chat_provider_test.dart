@@ -147,41 +147,42 @@ void main() {
       );
       await send;
 
+      // Wait for the fake repository to observe each retry request. Merely
+      // pumping a fixed number of microtasks is racy because retry first
+      // persists its outbox entry before invoking sendMessage.
       for (
         var attempt = 0;
         attempt < kChatSendMaxAggressiveRetries;
         attempt++
       ) {
+        final expectedCalls = attempt + 2; // initial send + this retry
         network.pulse();
-        for (
-          var tick = 0;
-          tick < 20 &&
-              repository.pendingCompleters.every(
-                (completer) => completer.isCompleted,
-              );
-          tick++
-        ) {
+        for (var tick = 0;
+            tick < 100 && repository.sendCalls < expectedCalls;
+            tick++) {
           await pumpEventQueue();
         }
-        if (repository.pendingCompleters.every(
-          (completer) => completer.isCompleted,
-        )) {
-          break;
-        }
+        expect(repository.sendCalls, expectedCalls);
         repository.completeNext(
           const FailureResult(NetworkError(ChatFailureCodes.network)),
         );
         await pumpEventQueue();
       }
 
-      expect(repository.sendCalls, kChatSendMaxAggressiveRetries);
+      expect(
+        repository.sendCalls,
+        kChatSendMaxAggressiveRetries + 1,
+      );
       expect(provider.messages.single.sendState, ChatSendState.failed);
 
       final manual = provider.retry(provider.messages.single);
-      expect(
-        repository.pendingCompleters.where((c) => !c.isCompleted),
-        isNotEmpty,
-      );
+      final expectedManualCalls = kChatSendMaxAggressiveRetries + 2;
+      for (var tick = 0;
+          tick < 100 && repository.sendCalls < expectedManualCalls;
+          tick++) {
+        await pumpEventQueue();
+      }
+      expect(repository.sendCalls, expectedManualCalls);
       repository.completeNext(
         Success(_serverMessage(provider.messages.single.id)),
       );
@@ -356,6 +357,33 @@ void main() {
       provider.messages.every((m) => m.sendState == ChatSendState.sent),
       isTrue,
     );
+  });
+
+  test('outbox is durable before the first network send begins', () async {
+    final repository = _FakeChatRepository();
+    final outbox = PendingChatOutbox();
+    final provider = ChatProvider(repository: repository, outbox: outbox);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final operation = provider.sendText(
+      groupId: 'g1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      senderRole: 'member',
+      text: 'persist before send',
+    );
+    await pumpEventQueue();
+
+    expect(repository.sendCalls, 1);
+    final persisted = await outbox.load('g1');
+    expect(persisted, hasLength(1));
+    expect(persisted.single.text, 'persist before send');
+
+    repository.completeNext(Success(_serverMessage(persisted.single.id)));
+    await operation;
+    expect(await outbox.load('g1'), isEmpty);
   });
 
   test('outbox restores pending message after provider reopen', () async {
@@ -700,13 +728,20 @@ final class _FakeChatRepository implements ChatRepository {
   final Duration cancelDelay;
   late final StreamController<Result<List<ChatMessage>>> stream;
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
+  final queuedCompletions = <Result<ChatMessage>>[];
   var sendCalls = 0;
   var markDeliveredCalls = 0;
   Result<void> markDeliveredResult = const Success(null);
 
   void completeNext(Result<ChatMessage> result) {
-    final next = pendingCompleters.firstWhere((c) => !c.isCompleted);
-    next.complete(result);
+    final pending = pendingCompleters.where((c) => !c.isCompleted);
+    if (pending.isEmpty) {
+      // sendText now persists its outbox record before starting the network
+      // request, so tests may resolve the request before that async boundary.
+      queuedCompletions.add(result);
+      return;
+    }
+    pending.first.complete(result);
   }
 
   @override
@@ -757,6 +792,9 @@ final class _FakeChatRepository implements ChatRepository {
     sendCalls += 1;
     final completer = Completer<Result<ChatMessage>>();
     pendingCompleters.add(completer);
+    if (queuedCompletions.isNotEmpty) {
+      completer.complete(queuedCompletions.removeAt(0));
+    }
     return completer.future;
   }
 

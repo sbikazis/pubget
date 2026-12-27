@@ -835,6 +835,10 @@ exports.getEventAnalytics = onCall(
   { region: "us-central1" },
   eventsDomain.getEventAnalytics,
 );
+exports.getGroupEvents = onCall(
+  { region: "us-central1" },
+  eventsDomain.getGroupEvents,
+);
 exports.addEventComment = onCall(
   { region: "us-central1" },
   eventsDomain.addEventComment,
@@ -1232,7 +1236,7 @@ exports.onAchievementEvent = onDocumentCreated(
   "achievementEvents/{eventId}",
   achievementEventProcessor.handleEvent,
 );
-exports.onJoinRequest = onDocumentCreated(
+exports.onJoinRequest = onDocumentWritten(
   "groups/{groupId}/requests/{requestId}",
   notificationTriggers.joinRequest,
 );

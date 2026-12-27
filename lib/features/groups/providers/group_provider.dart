@@ -32,6 +32,7 @@ final class GroupProvider extends ChangeNotifier {
   bool _pendingRequest = false;
   bool _creating = false;
   bool _disposed = false;
+  int _loadEpoch = 0;
 
   Group? get group => _group;
   GroupMember? get membership => _membership;
@@ -87,9 +88,18 @@ final class GroupProvider extends ChangeNotifier {
       .where((group) => group.founderId != userId)
       .toList(growable: false);
 
-  Future<List<RoleplayCharacter>> loadReserved(String groupId) async {
-    final result = await _repository.reservedCharacters(groupId);
-    return result.valueOrNull ?? const <RoleplayCharacter>[];
+  Future<Result<List<RoleplayCharacter>>> loadReserved(
+    String groupId,
+  ) async {
+    try {
+      return await _repository.reservedCharacters(groupId);
+    } on Object {
+      return const FailureResult<List<RoleplayCharacter>>(
+        UnknownError(
+          'Reserved characters could not be loaded. Please try again.',
+        ),
+      );
+    }
   }
 
   Future<Result<Group>> create(GroupDraft draft) async {
@@ -100,7 +110,17 @@ final class GroupProvider extends ChangeNotifier {
     }
     _creating = true;
     _start();
-    final result = await _repository.createGroup(draft);
+    late final Result<Group> result;
+    try {
+      result = await _repository.createGroup(draft);
+    } on Object {
+      _creating = false;
+      const failure = UnknownError(
+        'The group could not be created. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<Group>(failure);
+    }
     _creating = false;
     result.fold(
       onSuccess: (group) {
@@ -118,44 +138,73 @@ final class GroupProvider extends ChangeNotifier {
   }
 
   Future<void> load({required String groupId, required String userId}) async {
+    final epoch = ++_loadEpoch;
+    _group = null;
+    _membership = null;
+    _viewerBanned = false;
+    _pendingRequest = false;
+    _promoting = false;
     _start();
-    final results = await Future.wait<Object>([
-      _repository.getGroup(groupId),
-      _repository.getMembership(groupId, userId),
-      _repository.isBanned(groupId: groupId, userId: userId),
-      _repository.hasPendingRequest(groupId: groupId, userId: userId),
-    ]);
-    final groupResult = results[0] as Result<Group>;
-    final membershipResult = results[1] as Result<GroupMember?>;
-    final bannedResult = results[2] as Result<bool>;
-    final pendingResult = results[3] as Result<bool>;
-    if (!groupResult.isSuccess) {
-      _setFailure(groupResult.failureOrNull!);
-      return;
+    try {
+      final results = await Future.wait<Object>([
+        _repository.getGroup(groupId),
+        _repository.getMembership(groupId, userId),
+        _repository.isBanned(groupId: groupId, userId: userId),
+        _repository.hasPendingRequest(groupId: groupId, userId: userId),
+      ]);
+      if (_disposed || epoch != _loadEpoch) return;
+      final groupResult = results[0] as Result<Group>;
+      final membershipResult = results[1] as Result<GroupMember?>;
+      final bannedResult = results[2] as Result<bool>;
+      final pendingResult = results[3] as Result<bool>;
+      if (!groupResult.isSuccess) {
+        _setFailure(groupResult.failureOrNull!);
+        return;
+      }
+      if (!membershipResult.isSuccess) {
+        _setFailure(membershipResult.failureOrNull!);
+        return;
+      }
+      if (!bannedResult.isSuccess) {
+        _setFailure(bannedResult.failureOrNull!);
+        return;
+      }
+      if (!pendingResult.isSuccess) {
+        _setFailure(pendingResult.failureOrNull!);
+        return;
+      }
+      _group = groupResult.valueOrNull;
+      _membership = membershipResult.valueOrNull;
+      _viewerBanned = bannedResult.valueOrNull ?? false;
+      _pendingRequest = pendingResult.valueOrNull ?? false;
+      _state = LoadingState.loaded;
+      notifyListeners();
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) return;
+      _setFailure(
+        const UnknownError('The group could not be loaded. Please retry.'),
+      );
     }
-    if (!membershipResult.isSuccess) {
-      _setFailure(membershipResult.failureOrNull!);
-      return;
-    }
-    _group = groupResult.valueOrNull;
-    _membership = membershipResult.valueOrNull;
-    _viewerBanned = bannedResult.valueOrNull ?? false;
-    _pendingRequest = pendingResult.valueOrNull ?? false;
-    _state = LoadingState.loaded;
-    notifyListeners();
   }
 
   Future<void> search(String query) async {
     _start();
-    final result = await _repository.searchGroups(query);
-    result.fold(
-      onSuccess: (groups) {
-        _searchResults = groups;
-        _state = groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    try {
+      final result = await _repository.searchGroups(query);
+      if (_disposed) return;
+      result.fold(
+        onSuccess: (groups) {
+          _searchResults = groups;
+          _state = groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          notifyListeners();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      _setFailure(
+        const UnknownError('Groups could not be searched. Please try again.'),
+      );
+    }
   }
 
   Future<void> loadJoined(String userId) => openJoined(userId);
@@ -166,35 +215,62 @@ final class GroupProvider extends ChangeNotifier {
     _joinedUserId = userId;
     _joinedFailure = null;
     _joinedState = LoadingState.loading;
-    notifyListeners();
+    _safeNotify();
     final first = Completer<void>();
-    _joinedSubscription = _repository
-        .watchJoinedGroups(userId)
-        .listen(
-          (result) {
-            if (_disposed) return;
-            result.fold(
-              onSuccess: (groups) {
-                _joinedGroups = groups;
-                _joinedFailure = null;
-                _joinedState = groups.isEmpty
-                    ? LoadingState.empty
-                    : LoadingState.loaded;
-              },
-              onFailure: (failure) {
-                _joinedFailure = failure;
-                _joinedState = failure is NetworkError
-                    ? LoadingState.offline
-                    : LoadingState.error;
-              },
-            );
-            if (!first.isCompleted) first.complete();
-            notifyListeners();
-          },
-          onError: (_) {
-            if (!first.isCompleted) first.complete();
-          },
+    try {
+      _joinedSubscription = _repository.watchJoinedGroups(userId).listen(
+        (result) {
+          if (_disposed || _joinedUserId != userId) return;
+          result.fold(
+            onSuccess: (groups) {
+              _joinedGroups = groups;
+              _joinedFailure = null;
+              _joinedState =
+                  groups.isEmpty ? LoadingState.empty : LoadingState.loaded;
+            },
+            onFailure: (failure) {
+              _joinedFailure = failure;
+              _joinedState = failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error;
+            },
+          );
+          if (!first.isCompleted) first.complete();
+          _safeNotify();
+        },
+        onError: (_) {
+          if (_disposed || _joinedUserId != userId) return;
+          _joinedFailure = const UnknownError(
+            'Joined groups could not be loaded. Please retry.',
+          );
+          _joinedState = LoadingState.error;
+          if (!first.isCompleted) first.complete();
+          _safeNotify();
+        },
+        onDone: () {
+          if (_disposed ||
+              _joinedUserId != userId ||
+              first.isCompleted) {
+            return;
+          }
+          _joinedFailure = const UnknownError(
+            'The joined groups stream ended before data arrived.',
+          );
+          _joinedState = LoadingState.error;
+          first.complete();
+          _safeNotify();
+        },
+      );
+    } on Object {
+      if (!_disposed && _joinedUserId == userId) {
+        _joinedFailure = const UnknownError(
+          'Joined groups could not be opened. Please retry.',
         );
+        _joinedState = LoadingState.error;
+        if (!first.isCompleted) first.complete();
+        _safeNotify();
+      }
+    }
     await first.future;
   }
 
@@ -214,79 +290,129 @@ final class GroupProvider extends ChangeNotifier {
     String? inviteId,
     GroupJoinPayload? join,
   }) async {
+    final epoch = _loadEpoch;
     _start();
-    final result = await _repository.joinGroup(
-      groupId: groupId,
-      inviteId: inviteId,
-      join: join,
-    );
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
+    try {
+      final result = await _repository.joinGroup(
+        groupId: groupId,
+        inviteId: inviteId,
+        join: join,
+      );
+      if (_disposed || epoch != _loadEpoch) return result;
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      // The callable confirms the mutation; membership is then read from the
+      // authoritative membership document rather than fabricated locally.
+      final membershipResult = await _repository.getMembership(groupId, userId);
+      if (_disposed || epoch != _loadEpoch) return result;
+      if (!membershipResult.isSuccess) {
+        _setFailure(membershipResult.failureOrNull!);
+        return FailureResult<void>(membershipResult.failureOrNull!);
+      }
+      final membership = membershipResult.valueOrNull;
+      if (membership == null) {
+        const failure = UnknownError(
+          'Membership was not available after joining.',
+        );
+        _setFailure(failure);
+        return const FailureResult<void>(failure);
+      }
+      _membership = membership;
+      try {
+        final groupResult = await _repository.getGroup(groupId);
+        if (!_disposed && epoch == _loadEpoch && groupResult.isSuccess) {
+          _group = groupResult.valueOrNull;
+        }
+      } on Object {
+        // Membership is already confirmed. Keep it, and let the details page
+        // retry the non-critical group metadata read.
+      }
+      if (_disposed || epoch != _loadEpoch) return result;
+      _state = LoadingState.loaded;
+      _safeNotify();
       return result;
-    }
-    // joinGroup returns {ok: true} only. Read the real membership document.
-    final membershipResult = await _repository.getMembership(groupId, userId);
-    if (!membershipResult.isSuccess) {
-      _setFailure(membershipResult.failureOrNull!);
-      return FailureResult<void>(membershipResult.failureOrNull!);
-    }
-    final membership = membershipResult.valueOrNull;
-    if (membership == null) {
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before joining finished.'),
+        );
+      }
       const failure = UnknownError(
-        'Membership was not available after joining.',
+        'Joining the group failed. Please try again.',
       );
       _setFailure(failure);
       return const FailureResult<void>(failure);
     }
-    _membership = membership;
-    final groupResult = await _repository.getGroup(groupId);
-    if (groupResult.isSuccess) {
-      _group = groupResult.valueOrNull;
-    }
-    _state = LoadingState.loaded;
-    notifyListeners();
-    return result;
   }
 
   Future<Result<void>> requestToJoin(
     String groupId, {
     GroupJoinPayload? join,
   }) async {
+    final epoch = _loadEpoch;
     _start();
-    final result = await _repository.requestToJoin(
-      groupId: groupId,
-      join: join,
-    );
-    result.fold(
-      onSuccess: (_) {
-        _pendingRequest = true;
-        _state = LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
-    return result;
+    try {
+      final result = await _repository.requestToJoin(
+        groupId: groupId,
+        join: join,
+      );
+      if (_disposed || epoch != _loadEpoch) return result;
+      result.fold(
+        onSuccess: (_) {
+          _pendingRequest = true;
+          _state = LoadingState.loaded;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+      return result;
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the request finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The join request could not be sent. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<Result<void>> updateSettings({
     required String groupId,
     required GroupSettingsUpdate settings,
   }) async {
+    final epoch = _loadEpoch;
     _failure = null;
     _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await _repository.updateGroupSettings(
-      groupId: groupId,
-      settings: settings,
-    );
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-      return result;
-    }
-    final groupResult = await _repository.getGroup(groupId);
-    if (groupResult.isSuccess && groupResult.valueOrNull != null) {
-      _group = groupResult.valueOrNull;
-    } else {
+    _safeNotify();
+    try {
+      final result = await _repository.updateGroupSettings(
+        groupId: groupId,
+        settings: settings,
+      );
+      if (_disposed || epoch != _loadEpoch) return result;
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      try {
+        final groupResult = await _repository.getGroup(groupId);
+        if (!_disposed &&
+            epoch == _loadEpoch &&
+            groupResult.isSuccess &&
+            groupResult.valueOrNull != null) {
+          _group = groupResult.valueOrNull;
+        }
+      } on Object {
+        // The server update succeeded; use its confirmed fields locally while
+        // a subsequent details read can refresh the remaining metadata.
+      }
+      if (_disposed || epoch != _loadEpoch) return result;
       final current = _group;
       if (current != null && current.id == groupId) {
         _group = current.copyWith(
@@ -297,10 +423,21 @@ final class GroupProvider extends ChangeNotifier {
           isSearchable: settings.isSearchable,
         );
       }
+      _state = LoadingState.loaded;
+      _safeNotify();
+      return result;
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before settings were saved.'),
+        );
+      }
+      const failure = UnknownError(
+        'Group settings could not be saved. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    _state = LoadingState.loaded;
-    notifyListeners();
-    return result;
   }
 
   bool _promoting = false;
@@ -312,37 +449,80 @@ final class GroupProvider extends ChangeNotifier {
         ValidationError('Promotion is already in progress.'),
       );
     }
+    final epoch = _loadEpoch;
     _promoting = true;
     _failure = null;
-    notifyListeners();
-    final result = await _repository.promoteGroup(groupId);
-    _promoting = false;
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
+    _safeNotify();
+    try {
+      final result = await _repository.promoteGroup(groupId);
+      if (_disposed || epoch != _loadEpoch) return result;
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      try {
+        final groupResult = await _repository.getGroup(groupId);
+        if (!_disposed &&
+            epoch == _loadEpoch &&
+            groupResult.isSuccess &&
+            groupResult.valueOrNull != null) {
+          _group = groupResult.valueOrNull;
+        }
+      } on Object {
+        // The promotion result is authoritative; metadata can be refreshed
+        // when the group page next loads.
+      }
+      if (_disposed || epoch != _loadEpoch) return result;
+      _state = LoadingState.loaded;
+      _safeNotify();
       return result;
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before promotion finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The group could not be promoted. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    } finally {
+      if (!_disposed && epoch == _loadEpoch) {
+        _promoting = false;
+        _safeNotify();
+      }
     }
-    final groupResult = await _repository.getGroup(groupId);
-    if (groupResult.isSuccess && groupResult.valueOrNull != null) {
-      _group = groupResult.valueOrNull;
-    }
-    _state = LoadingState.loaded;
-    notifyListeners();
-    return result;
   }
 
   Future<Result<void>> disband(String groupId) async {
+    final epoch = _loadEpoch;
     _start();
-    final result = await _repository.disbandGroup(groupId);
-    result.fold(
-      onSuccess: (_) {
-        _group = null;
-        _membership = null;
-        _state = LoadingState.empty;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
-    return result;
+    try {
+      final result = await _repository.disbandGroup(groupId);
+      if (_disposed || epoch != _loadEpoch) return result;
+      result.fold(
+        onSuccess: (_) {
+          _group = null;
+          _membership = null;
+          _state = LoadingState.empty;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+      return result;
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before disbanding finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The group could not be disbanded. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   void leaveOptimistically(String groupId) {
@@ -357,30 +537,46 @@ final class GroupProvider extends ChangeNotifier {
   }
 
   Future<void> _confirmLeave(String groupId, GroupMember previous) async {
-    final result = await _repository.leaveGroup(groupId);
-    if (_disposed) return;
-    result.fold(
-      onSuccess: (_) {
-        _leaveState = LeaveState.confirmed;
-        _failure = null;
-        notifyListeners();
-      },
-      onFailure: (failure) {
-        _membership = previous;
-        _leaveState = LeaveState.reverted;
-        _failure = failure;
-        _state = failure is NetworkError
-            ? LoadingState.offline
-            : LoadingState.error;
-        notifyListeners();
-      },
-    );
+    final epoch = _loadEpoch;
+    try {
+      final result = await _repository.leaveGroup(groupId);
+      if (_disposed || epoch != _loadEpoch) return;
+      result.fold(
+        onSuccess: (_) {
+          _leaveState = LeaveState.confirmed;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: (failure) {
+          _membership = previous;
+          _leaveState = LeaveState.reverted;
+          _failure = failure;
+          _state = failure is NetworkError
+              ? LoadingState.offline
+              : LoadingState.error;
+          _safeNotify();
+        },
+      );
+    } on Object {
+      if (_disposed || epoch != _loadEpoch) return;
+      _membership = previous;
+      _leaveState = LeaveState.reverted;
+      _failure = const UnknownError(
+        'Leaving the group failed. Your membership was restored.',
+      );
+      _state = LoadingState.error;
+      _safeNotify();
+    }
   }
 
   void _start() {
     _failure = null;
     _state = LoadingState.loading;
-    notifyListeners();
+    _safeNotify();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
   }
 
   void _setFailure(Failure failure) {
@@ -389,7 +585,7 @@ final class GroupProvider extends ChangeNotifier {
     _state = failure is NetworkError
         ? LoadingState.offline
         : LoadingState.error;
-    notifyListeners();
+    _safeNotify();
   }
 
   @override

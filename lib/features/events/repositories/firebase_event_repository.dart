@@ -135,7 +135,7 @@ final class FirebaseEventRepository implements EventRepository {
   }) => _guard(() async {
     var query = _events
         .where('scope', isEqualTo: 'global')
-        .where('status', whereIn: <String>['ENDED', 'ARCHIVED'])
+        .where('status', isEqualTo: 'ENDED')
         .orderBy('endAt', descending: true)
         .limit(limit);
     if (after != null) {
@@ -151,18 +151,25 @@ final class FirebaseEventRepository implements EventRepository {
   Future<Result<List<PubgetEvent>>> getGroupEvents({
     required String groupId,
     int limit = 20,
-  }) => _query(
-    _events
-        .where(
-          Filter.or(
-            Filter('groupId', isEqualTo: groupId),
-            Filter('groupIds', arrayContains: groupId),
-          ),
-        )
-        .where('status', whereIn: <String>['ACTIVE', 'ENDED'])
-        .orderBy('startAt', descending: true)
-        .limit(limit),
-  );
+  }) => _guard(() async {
+    // Multi-group visibility is membership-based (any selected group). Keep
+    // the lookup on the trusted callable because Firestore rules cannot
+    // safely authorize an OR query across groupId/groupIds candidates.
+    final data = await _workerClient.post(
+      '/callables/getGroupEvents',
+      <String, dynamic>{'groupId': groupId, 'limit': limit},
+    );
+    final raw = data['events'];
+    if (raw is! List) return const <PubgetEvent>[];
+    return raw
+        .whereType<Map>()
+        .map((event) => PubgetEvent.fromMap(
+              Map<String, dynamic>.from(event),
+              id: event['id'] as String? ?? '',
+            ))
+        .where((event) => event.id.isNotEmpty)
+        .toList(growable: false);
+  });
 
   @override
   Future<Result<List<PubgetEvent>>> getMyEvents({

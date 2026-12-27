@@ -40,9 +40,11 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     final provider = context.read<GroupProvider>();
     final members = _members(context);
     Future<void>.microtask(() async {
+      if (!mounted) return;
       await provider.load(groupId: widget.groupId, userId: userId);
-      if (members == null) return;
+      if (!mounted || members == null) return;
       await members.load(widget.groupId);
+      if (!mounted) return;
       if (provider.isFounder || provider.hasEntryHub) {
         await members.loadRequests(widget.groupId);
       }

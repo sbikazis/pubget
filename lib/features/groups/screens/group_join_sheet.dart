@@ -132,8 +132,16 @@ class _JoinFormState extends State<_JoinForm> {
   }
 
   Future<void> _pickCharacter(GroupProvider provider) async {
-    final reserved = await provider.loadReserved(widget.group.id);
+    final reservedResult = await provider.loadReserved(widget.group.id);
     if (!mounted) return;
+    if (!reservedResult.isSuccess) {
+      PubgetSnackbars.showError(
+        context,
+        GroupCopy.of(context).roleplayCharactersLoadFailed,
+      );
+      return;
+    }
+    final reserved = reservedResult.valueOrNull ?? const <RoleplayCharacter>[];
     final selected = await Navigator.of(context).push<RoleplayCharacter>(
       MaterialPageRoute(
         builder: (context) => GroupCharacterPickerPage(
@@ -142,7 +150,9 @@ class _JoinFormState extends State<_JoinForm> {
         ),
       ),
     );
-    if (selected != null) setState(() => _character = selected);
+    if (selected != null && mounted) {
+      setState(() => _character = selected);
+    }
   }
 
   Future<void> _submit() async {

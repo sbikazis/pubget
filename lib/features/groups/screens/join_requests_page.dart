@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../authentication/providers/auth_provider.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../providers/group_members_provider.dart';
+import '../providers/group_provider.dart';
 
 class JoinRequestsPage extends StatefulWidget {
   const JoinRequestsPage({required this.groupId, super.key});
@@ -21,6 +23,20 @@ class _JoinRequestsPageState extends State<JoinRequestsPage> {
     super.initState();
     final provider = context.read<GroupMembersProvider>();
     Future<void>.microtask(() => provider.loadRequests(widget.groupId));
+  }
+
+  Future<void> _decide(String uid, {required bool accept}) async {
+    final result = await context.read<GroupMembersProvider>().decideRequest(
+      uid,
+      accept: accept,
+    );
+    if (!mounted || !result.isSuccess) return;
+    final userId = context.read<AuthProvider>().currentUser?.id;
+    if (userId == null) return;
+    await context.read<GroupProvider>().load(
+      groupId: widget.groupId,
+      userId: userId,
+    );
   }
 
   @override
@@ -55,14 +71,12 @@ class _JoinRequestsPageState extends State<JoinRequestsPage> {
                   PubgetIconButton(
                     icon: Icons.check,
                     tooltip: 'Accept request',
-                    onPressed: () =>
-                        provider.decideRequest(request.uid, accept: true),
+                    onPressed: () => _decide(request.uid, accept: true),
                   ),
                   PubgetIconButton(
                     icon: Icons.close,
                     tooltip: 'Reject request',
-                    onPressed: () =>
-                        provider.decideRequest(request.uid, accept: false),
+                    onPressed: () => _decide(request.uid, accept: false),
                   ),
                 ],
               ),

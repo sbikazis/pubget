@@ -55,6 +55,9 @@ final class AnimeHubProvider extends ChangeNotifier {
     for (final kind in AnimeCatalogKind.hubHome)
       kind: const AnimeSectionSnapshot(),
   };
+  final Map<AnimeCatalogKind, int> _sectionEpochs = {
+    for (final kind in AnimeCatalogKind.hubHome) kind: 0,
+  };
   List<AnimeGenre> _genres = const <AnimeGenre>[];
   List<AnimeStudio> _studios = const <AnimeStudio>[];
   List<AnimeSeasonYear> _seasons = const <AnimeSeasonYear>[];
@@ -125,7 +128,20 @@ final class AnimeHubProvider extends ChangeNotifier {
   bool get _hasAnyContent =>
       AnimeCatalogKind.hubHome.any((kind) => section(kind).items.isNotEmpty);
 
+  /// Load one catalog rail without forcing the Anime Hub's other catalogs,
+  /// genres, studios, or season index to load as a side effect.
+  Future<void> ensureSectionLoaded(
+    AnimeCatalogKind kind, {
+    bool refresh = false,
+  }) async {
+    final current = section(kind);
+    if (!refresh && current.state != LoadingState.initial) return;
+    await _loadSection(kind);
+  }
+
   Future<void> _loadSection(AnimeCatalogKind kind) async {
+    final epoch = (_sectionEpochs[kind] ?? 0) + 1;
+    _sectionEpochs[kind] = epoch;
     _sections[kind] = AnimeSectionSnapshot(
       page: section(kind).page,
       state: LoadingState.loading,
@@ -137,7 +153,7 @@ final class AnimeHubProvider extends ChangeNotifier {
     } on Object catch (error) {
       result = FailureResult<AnimePage>(animeFailureFromError(error));
     }
-    if (_disposed) return;
+    if (_disposed || _sectionEpochs[kind] != epoch) return;
     result.fold(
       onSuccess: (page) {
         _sections[kind] = AnimeSectionSnapshot(
@@ -156,6 +172,7 @@ final class AnimeHubProvider extends ChangeNotifier {
         );
       },
     );
+    _safeNotify();
   }
 
   Future<void> _loadGenres() async {

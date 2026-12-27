@@ -22,6 +22,13 @@ final class GroupMembersProvider extends ChangeNotifier {
   Failure? _failure;
   String? _groupId;
   bool _hasMore = true;
+  bool _disposed = false;
+  int _groupEpoch = 0;
+  int _membersEpoch = 0;
+  int _requestsEpoch = 0;
+  int _rolesEpoch = 0;
+  int _bansEpoch = 0;
+  int _historyEpoch = 0;
 
   List<GroupMember> get members => _members;
   List<JoinRequest> get requests => _requests;
@@ -35,102 +42,224 @@ final class GroupMembersProvider extends ChangeNotifier {
 
   List<RankOccupancy> get rankOccupancy => computeRankOccupancy(_members);
 
-  Future<void> load(String groupId) async {
+  void _resetForGroup(String groupId) {
+    if (_groupId == groupId) return;
+    _groupEpoch += 1;
+    _membersEpoch += 1;
+    _requestsEpoch += 1;
+    _rolesEpoch += 1;
+    _bansEpoch += 1;
+    _historyEpoch += 1;
     _groupId = groupId;
+    _members = const <GroupMember>[];
+    _requests = const <JoinRequest>[];
+    _roles = const <GroupRoleDefinition>[];
+    _bans = const <GroupBan>[];
+    _audit = const <RankAuditEvent>[];
+    _warnings = const <MemberWarningRecord>[];
+    _hasMore = true;
+    _failure = null;
+  }
+
+  Future<void> load(String groupId) async {
+    _resetForGroup(groupId);
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_membersEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    // Council view needs a coherent global rank order — load a large page.
-    final result = await _repository.getMembers(groupId, limit: 500);
-    result.fold(
-      onSuccess: (members) {
-        _members = [...members]..sort(compareMembersByRankThenJoined);
-        _hasMore = members.length == 500;
-        _state = members.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getMembers(groupId, limit: 500);
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (members) {
+          _members = [...members]..sort(compareMembersByRankThenJoined);
+          _hasMore = members.length == 500;
+          _state = members.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group members could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<void> loadMore() async {
     final groupId = _groupId;
     if (groupId == null || !_hasMore || _members.isEmpty) return;
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_membersEpoch;
     _state = LoadingState.loadingMore;
-    notifyListeners();
-    final result = await _repository.getMembers(
-      groupId,
-      limit: 100,
-      afterUid: _members.last.uid,
-    );
-    result.fold(
-      onSuccess: (members) {
-        _members = <GroupMember>[..._members, ...members]
-          ..sort(compareMembersByRankThenJoined);
-        _hasMore = members.length == 100;
-        _state = LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _safeNotify();
+    try {
+      final result = await _repository.getMembers(
+        groupId,
+        limit: 100,
+        afterUid: _members.last.uid,
+      );
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (members) {
+          _members = <GroupMember>[..._members, ...members]
+            ..sort(compareMembersByRankThenJoined);
+          _hasMore = members.length == 100;
+          _state = LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: (failure) {
+          _failure = failure;
+          _state = _members.isEmpty
+              ? _stateFor(failure)
+              : LoadingState.loaded;
+          _safeNotify();
+        },
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _membersEpoch || _groupId != groupId) return;
+      _failure = const UnknownError(
+        'More group members could not be loaded. Please retry.',
+      );
+      _state = _members.isEmpty ? LoadingState.error : LoadingState.loaded;
+      _safeNotify();
+    }
   }
 
   Future<void> loadRequests(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_requestsEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getJoinRequests(groupId);
-    result.fold(
-      onSuccess: (requests) {
-        _requests = requests;
-        _state = requests.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getJoinRequests(groupId);
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _requestsEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (requests) {
+          _requests = requests;
+          _state = requests.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _requestsEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Join requests could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<void> loadRoles(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_rolesEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getRoles(groupId);
-    result.fold(
-      onSuccess: (roles) {
-        _roles = roles;
-        _state = roles.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getRoles(groupId);
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _rolesEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (roles) {
+          _roles = roles;
+          _state = roles.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _rolesEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group roles could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<Result<String>> createInvite(String toUid) async {
-    final result = await _repository.createInvite(
-      groupId: _groupId!,
-      toUid: toUid,
-    );
-    if (!result.isSuccess) _setFailure(result.failureOrNull!);
-    return result;
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<String>(
+        UnknownError('No active group is selected.'),
+      );
+    }
+    final groupEpoch = _groupEpoch;
+    try {
+      final result = await _repository.createInvite(
+        groupId: groupId,
+        toUid: toUid,
+      );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) _setFailure(result.failureOrNull!);
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'The invite could not be created. Please try again.',
+      );
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
+      return const FailureResult<String>(failure);
+    }
   }
 
-  Future<Result<List<GroupMember>>> lookupInviteCandidates(String query) =>
-      _repository.lookupInviteCandidates(query: query);
+  Future<Result<List<GroupMember>>> lookupInviteCandidates(
+    String query,
+  ) async {
+    try {
+      return await _repository.lookupInviteCandidates(query: query);
+    } on Object {
+      return const FailureResult<List<GroupMember>>(
+        UnknownError('Invite candidates could not be loaded. Please retry.'),
+      );
+    }
+  }
 
   Future<Result<void>> updateRolePermissions(
     PubgetRank role,
     Set<GroupPermission> permissions,
   ) async {
-    final result = await _repository.updateRolePermissions(
-      groupId: _groupId!,
-      role: role,
-      permissions: permissions,
-    );
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-    } else {
-      await loadRoles(_groupId!);
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
+      );
     }
-    return result;
+    final groupEpoch = _groupEpoch;
+    try {
+      final result = await _repository.updateRolePermissions(
+        groupId: groupId,
+        role: role,
+        permissions: permissions,
+      );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+      } else {
+        await loadRoles(groupId);
+      }
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'Role permissions could not be saved. Please retry.',
+      );
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<Result<void>> changeRole(String uid, PubgetRank role) => _act(
@@ -157,94 +286,252 @@ final class GroupMembersProvider extends ChangeNotifier {
   );
 
   Future<Result<void>> transferOwnership(String uid) async {
-    _state = LoadingState.refreshing;
-    notifyListeners();
-    final prepared = await _repository.prepareOwnershipTransfer(
-      groupId: _groupId!,
-      uid: uid,
-    );
-    if (!prepared.isSuccess) {
-      _setFailure(prepared.failureOrNull!);
-      return FailureResult<void>(prepared.failureOrNull!);
+    final groupId = _groupId;
+    if (groupId == null) {
+      const failure = UnknownError('No active group is selected.');
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    return _act(
-      () => _repository.transferOwnership(
-        groupId: _groupId!,
+    final groupEpoch = _groupEpoch;
+    _state = LoadingState.refreshing;
+    _safeNotify();
+    try {
+      final prepared = await _repository.prepareOwnershipTransfer(
+        groupId: groupId,
         uid: uid,
-        confirmationToken: prepared.valueOrNull!,
-      ),
-    );
+      );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before ownership transfer finished.'),
+        );
+      }
+      if (!prepared.isSuccess) {
+        _setFailure(prepared.failureOrNull!);
+        return FailureResult<void>(prepared.failureOrNull!);
+      }
+      return _act(
+        () => _repository.transferOwnership(
+          groupId: groupId,
+          uid: uid,
+          confirmationToken: prepared.valueOrNull!,
+        ),
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before ownership transfer finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'Ownership transfer could not be prepared. Please retry.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<void> loadBans(String groupId) async {
-    _groupId = groupId;
+    _resetForGroup(groupId);
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_bansEpoch;
     _state = LoadingState.loading;
-    notifyListeners();
-    final result = await _repository.getBans(groupId);
-    result.fold(
-      onSuccess: (bans) {
-        _bans = bans;
-        _state = bans.isEmpty ? LoadingState.empty : LoadingState.loaded;
-        notifyListeners();
-      },
-      onFailure: _setFailure,
-    );
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = await _repository.getBans(groupId);
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _bansEpoch || _groupId != groupId) return;
+      result.fold(
+        onSuccess: (bans) {
+          _bans = bans;
+          _state = bans.isEmpty ? LoadingState.empty : LoadingState.loaded;
+          _failure = null;
+          _safeNotify();
+        },
+        onFailure: _setFailure,
+      );
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _bansEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Group bans could not be loaded. Please retry.'),
+      );
+    }
   }
 
   Future<Result<void>> unban(String uid) async {
-    _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await _repository.unbanMember(groupId: _groupId!, uid: uid);
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-      return result;
+    final groupId = _groupId;
+    if (groupId == null) {
+      const failure = UnknownError('No active group is selected.');
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
     }
-    if (_groupId != null) await loadBans(_groupId!);
-    return result;
+    final groupEpoch = _groupEpoch;
+    _state = LoadingState.refreshing;
+    _safeNotify();
+    try {
+      final result = await _repository.unbanMember(
+        groupId: groupId,
+        uid: uid,
+      );
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      await loadBans(groupId);
+      return result;
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the action finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The member could not be unbanned. Please retry.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
   }
 
   Future<void> loadMemberHistory({
     required String groupId,
     required String targetUid,
   }) async {
-    _groupId = groupId;
-    final audit = await _repository.getRankAudit(
-      groupId,
-      targetUid: targetUid,
-    );
-    final warnings = await _repository.getWarnings(
-      groupId,
-      targetUid: targetUid,
-    );
-    if (audit.isSuccess) _audit = audit.valueOrNull!;
-    if (warnings.isSuccess) _warnings = warnings.valueOrNull!;
-    notifyListeners();
+    _resetForGroup(groupId);
+    final groupEpoch = _groupEpoch;
+    final epoch = ++_historyEpoch;
+    _state = LoadingState.loading;
+    _failure = null;
+    _safeNotify();
+    try {
+      final audit = await _repository.getRankAudit(
+        groupId,
+        targetUid: targetUid,
+      );
+      final warnings = await _repository.getWarnings(
+        groupId,
+        targetUid: targetUid,
+      );
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _historyEpoch || _groupId != groupId) return;
+      if (!audit.isSuccess) {
+        _setFailure(audit.failureOrNull!);
+        return;
+      }
+      if (!warnings.isSuccess) {
+        _setFailure(warnings.failureOrNull!);
+        return;
+      }
+      _audit = audit.valueOrNull ?? const <RankAuditEvent>[];
+      _warnings = warnings.valueOrNull ?? const <MemberWarningRecord>[];
+      _state = LoadingState.loaded;
+      _failure = null;
+      _safeNotify();
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || epoch != _historyEpoch || _groupId != groupId) return;
+      _setFailure(
+        const UnknownError('Member history could not be loaded. Please retry.'),
+      );
+    }
   }
 
-  Future<Result<void>> decideRequest(String uid, {required bool accept}) =>
-      _act(
-        () => accept
-            ? _repository.acceptJoinRequest(groupId: _groupId!, uid: uid)
-            : _repository.rejectJoinRequest(groupId: _groupId!, uid: uid),
+  Future<Result<void>> decideRequest(
+    String uid, {
+    required bool accept,
+  }) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
       );
+    }
+    final groupEpoch = _groupEpoch;
+    _state = LoadingState.refreshing;
+    _failure = null;
+    _safeNotify();
+    try {
+      final result = accept
+          ? await _repository.acceptJoinRequest(groupId: groupId, uid: uid)
+          : await _repository.rejectJoinRequest(groupId: groupId, uid: uid);
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      await loadRequests(groupId);
+      return result;
+    } on Object {
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return const FailureResult<void>(
+          UnknownError('The group changed before the request decision finished.'),
+        );
+      }
+      const failure = UnknownError(
+        'The join request decision failed. Please try again.',
+      );
+      _setFailure(failure);
+      return const FailureResult<void>(failure);
+    }
+  }
 
   Future<Result<void>> _act(Future<Result<void>> Function() action) async {
-    _state = LoadingState.refreshing;
-    notifyListeners();
-    final result = await action();
-    if (!result.isSuccess) {
-      _setFailure(result.failureOrNull!);
-      return result;
+    final groupId = _groupId;
+    if (groupId == null) {
+      return const FailureResult<void>(
+        UnknownError('No active group is selected.'),
+      );
     }
-    if (_groupId != null) await load(_groupId!);
-    return result;
+    final groupEpoch = _groupEpoch;
+    _state = LoadingState.refreshing;
+    _safeNotify();
+    try {
+      final result = await action();
+      if (_disposed || groupEpoch != _groupEpoch || groupId != _groupId) {
+        return result;
+      }
+      if (!result.isSuccess) {
+        _setFailure(result.failureOrNull!);
+        return result;
+      }
+      await load(groupId);
+      return result;
+    } on Object {
+      const failure = UnknownError(
+        'The group member action failed. Please try again.',
+      );
+      if (!_disposed && groupEpoch == _groupEpoch && groupId == _groupId) {
+        _setFailure(failure);
+      }
+      return const FailureResult<void>(failure);
+    }
+  }
+
+  LoadingState _stateFor(Failure failure) => failure is NetworkError
+      ? LoadingState.offline
+      : LoadingState.error;
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
   }
 
   void _setFailure(Failure failure) {
     _failure = failure;
-    _state = failure is NetworkError
-        ? LoadingState.offline
-        : LoadingState.error;
-    notifyListeners();
+    _state = _stateFor(failure);
+    _safeNotify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _groupEpoch += 1;
+    _membersEpoch += 1;
+    _requestsEpoch += 1;
+    _rolesEpoch += 1;
+    _bansEpoch += 1;
+    _historyEpoch += 1;
+    super.dispose();
   }
 }

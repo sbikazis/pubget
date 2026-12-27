@@ -47,6 +47,19 @@ void main() {
     expect(isRemoteHttpUrl(''), isFalse);
   });
 
+  testWidgets('group wizard remains usable when entitlement lookup throws', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      await _wizardHarness(GroupType.public, throwEntitlements: true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const Key('group-create-name')), findsOneWidget);
+    expect(find.byKey(const Key('group-create-image-url')), findsOneWidget);
+  });
+
   testWidgets('create-group opens the type sheet', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -110,6 +123,43 @@ void main() {
           )
           .onPressed,
       isNotNull,
+    );
+  });
+
+  testWidgets('group creation can hide a group from search and discover', (
+    tester,
+  ) async {
+    await tester.pumpWidget(await _wizardHarness(GroupType.public));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.ensureVisible(find.byKey(const Key('group-create-image-url')));
+    await tester.enterText(
+      find.byKey(const Key('group-create-image-url')),
+      'https://example.test/a.png',
+    );
+    await tester.ensureVisible(find.byKey(const Key('group-create-name')));
+    await tester.enterText(find.byKey(const Key('group-create-name')), 'Private Crew');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('group-create-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('group-create-next')));
+    await tester.pumpAndSettle();
+
+    final searchable = tester.widget<SwitchListTile>(
+      find.byKey(const Key('group-create-searchable')),
+    );
+    expect(searchable.value, isTrue);
+    await tester.ensureVisible(find.byKey(const Key('group-create-searchable')));
+    await tester.tap(find.byKey(const Key('group-create-searchable')));
+    await tester.pump();
+
+    expect(
+      tester.widget<SwitchListTile>(
+        find.byKey(const Key('group-create-searchable')),
+      ).value,
+      isFalse,
     );
   });
 
@@ -207,16 +257,23 @@ void main() {
   });
 }
 
-Future<Widget> _wizardHarness(GroupType type) async {
+Future<Widget> _wizardHarness(
+  GroupType type, {
+  bool throwEntitlements = false,
+}) async {
   final authRepository = FakeAuthRepository(
     user: const AuthUser(id: 'alice', email: 'alice@example.com'),
   );
   final auth = AuthProvider(repository: authRepository);
   await auth.initialize();
-  final groups = GroupProvider(repository: _JourneyGroupRepository());
+  final repository = _JourneyGroupRepository(
+    throwEntitlements: throwEntitlements,
+  );
+  final groups = GroupProvider(repository: repository);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      Provider<GroupRepository>.value(value: repository),
       ChangeNotifierProvider<GroupProvider>.value(value: groups),
     ],
     child: MaterialApp(home: CreateGroupWizardPage(type: type)),
@@ -271,11 +328,23 @@ final class _FakeGroupCatalogRepository implements GroupCatalogRepository {
   }) async => const Success(GroupCharacterPage.empty());
 }
 
-final class _JourneyGroupRepository implements GroupRepository {
-  _JourneyGroupRepository({this.banned = false, this.full = false});
+final class _JourneyGroupRepository
+    implements GroupRepository, GroupEntitlementsRepository {
+  _JourneyGroupRepository({
+    this.banned = false,
+    this.full = false,
+    this.throwEntitlements = false,
+  });
 
   final bool banned;
   final bool full;
+  final bool throwEntitlements;
+
+  @override
+  Future<Result<GroupEntitlements>> createGroupEntitlements() async {
+    if (throwEntitlements) throw StateError('entitlement service unavailable');
+    return const Success<GroupEntitlements>(GroupEntitlements(maxMembers: 100));
+  }
 
   Group get group => Group(
     id: 'g1',

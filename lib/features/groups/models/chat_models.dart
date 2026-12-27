@@ -85,6 +85,8 @@ final class ChatMessage {
     required this.senderId,
     required this.senderName,
     required this.senderAvatar,
+    this.senderAccountName = '',
+    this.senderAccountAvatar = '',
     required this.senderRole,
     required this.type,
     required this.text,
@@ -143,6 +145,8 @@ final class ChatMessage {
       senderId: senderId,
       senderName: senderName,
       senderAvatar: senderAvatar,
+      senderAccountName: '',
+      senderAccountAvatar: '',
       senderRole: senderRole,
       type: type,
       text: text,
@@ -198,6 +202,8 @@ final class ChatMessage {
       senderId: map['senderId'] as String? ?? '',
       senderName: map['senderName'] as String? ?? 'Pubget user',
       senderAvatar: map['senderAvatar'] as String? ?? '',
+      senderAccountName: map['senderAccountName'] as String? ?? '',
+      senderAccountAvatar: map['senderAccountAvatar'] as String? ?? '',
       senderRole: map['senderRole'] as String? ?? 'member',
       type: type,
       text: map['text'] as String?,
@@ -238,6 +244,10 @@ final class ChatMessage {
   final String senderId;
   final String senderName;
   final String senderAvatar;
+
+  /// Original public account identity, separate from the roleplay persona.
+  final String senderAccountName;
+  final String senderAccountAvatar;
   final String senderRole;
   final ChatMessageType type;
   final String? text;
@@ -381,6 +391,8 @@ final class ChatMessage {
       senderId: senderId,
       senderName: senderName,
       senderAvatar: senderAvatar,
+      senderAccountName: senderAccountName,
+      senderAccountAvatar: senderAccountAvatar,
       senderRole: senderRole,
       type: type,
       text: text,

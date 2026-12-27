@@ -900,8 +900,15 @@ async function loadScopePermissions(
   for (const id of ids) {
     permissions.push(await loadPermissions(transaction, db, id, uid));
   }
+  const allMembers = permissions.every((item) => item.member);
   return {
-    member: permissions.every((item) => item.member),
+    // A multi-group Event is visible and actionable to a member of ANY
+    // targeted group. The creator's create/publish gate separately requires
+    // allMembers so the event is anchored in every selected community.
+    member: scope === "multiGroup"
+      ? permissions.some((item) => item.member)
+      : allMembers,
+    allMembers,
     manageEvents: permissions.some((item) => item.manageEvents),
     missingGroup: permissions.some((item) => item.missingGroup),
     groups: permissions,
@@ -1131,7 +1138,7 @@ function createEventsDomain({
       if (access.missingGroup) {
         throw new HttpsError("not-found", "Group not found.");
       }
-      if (scope !== "global" && !access.member) {
+      if (scope !== "global" && !access.allMembers) {
         throw new HttpsError(
           "permission-denied",
           "You must belong to every selected group to create this Event.",
@@ -1263,7 +1270,7 @@ function createEventsDomain({
         { scope, groupId: current.groupId || null, groupIds },
         uid,
       );
-      if (scope !== "global" && !access.member) {
+      if (scope !== "global" && !access.allMembers) {
         throw new HttpsError("permission-denied", "Join every selected group to publish.");
       }
       if (current.creatorId !== uid && !access.manageEvents) {
@@ -1911,6 +1918,58 @@ function createEventsDomain({
     return { ok: true };
   }
 
+  // Group-scoped event discovery is served by the trusted backend. A
+  // client-side OR query cannot prove membership in each candidate document
+  // under Firestore rules, and must not fall back to a broad public query.
+  async function getGroupEvents(request) {
+    const uid = requireAuth(request, HttpsError);
+    const groupId = request.data && request.data.groupId;
+    if (!validString(groupId, 128)) {
+      throw new HttpsError("invalid-argument", "groupId is required.");
+    }
+    const normalizedGroupId = groupId.trim();
+    const group = await groupRef(db, normalizedGroupId).get();
+    if (!group.exists || (group.data() || {}).deletionPending === true) {
+      throw new HttpsError("not-found", "Group not found.");
+    }
+    const member = await memberRef(db, normalizedGroupId, uid).get();
+    if (!member.exists) {
+      throw new HttpsError("permission-denied", "Only current group members can view its Events.");
+    }
+    const ban = await groupRef(db, normalizedGroupId)
+      .collection("bans").doc(uid).get();
+    if (ban.exists) {
+      throw new HttpsError("permission-denied", "You are banned from this group.");
+    }
+    const rawLimit = Number(request.data && request.data.limit);
+    const limit = Number.isInteger(rawLimit) ? Math.max(1, Math.min(rawLimit, 50)) : 20;
+    const [singleGroup, multiGroup] = await Promise.all([
+      db.collection("events")
+        .where("groupId", "==", normalizedGroupId)
+        .where("status", "in", ["ACTIVE", "ENDED"])
+        .limit(limit)
+        .get(),
+      db.collection("events")
+        .where("groupIds", "array-contains", normalizedGroupId)
+        .where("status", "in", ["ACTIVE", "ENDED"])
+        .limit(limit)
+        .get(),
+    ]);
+    const byId = new Map();
+    for (const doc of [...singleGroup.docs, ...multiGroup.docs]) {
+      const data = doc.data() || {};
+      if (normalizeEventStatus(data.status) !== "ACTIVE" &&
+          normalizeEventStatus(data.status) !== "ENDED") continue;
+      byId.set(doc.id, { id: doc.id, ...data });
+    }
+    const events = [...byId.values()].sort((left, right) => {
+      const leftAt = dateOf(left.startAt || left.publishedAt || left.createdAt)?.getTime() || 0;
+      const rightAt = dateOf(right.startAt || right.publishedAt || right.createdAt)?.getTime() || 0;
+      return rightAt - leftAt;
+    }).slice(0, limit);
+    return { ok: true, events };
+  }
+
   async function getEventAnalytics(request) {
     const uid = requireAuth(request, HttpsError);
     const eventId = request.data && request.data.eventId;
@@ -2521,6 +2580,7 @@ function createEventsDomain({
     resolveEvent,
     processEventLifecycle,
     getEventAnalytics,
+    getGroupEvents,
     addEventComment,
     reactToEvent,
     crosspostEvent,

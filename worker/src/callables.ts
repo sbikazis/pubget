@@ -183,6 +183,7 @@ const EVENT_ROUTES: Record<string, string> = {
   previewEvent: "previewEvent",
   resolveEvent: "resolveEvent",
   getEventAnalytics: "getEventAnalytics",
+  getGroupEvents: "getGroupEvents",
   addEventComment: "addEventComment",
   reactToEvent: "reactToEvent",
   crosspostEvent: "crosspostEvent",
