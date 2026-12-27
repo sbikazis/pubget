@@ -170,8 +170,9 @@ final class FirebaseUserRepository implements UserRepository {
           'You do not have permission to update this profile.',
         ),
         404 => const NotFoundError('Profile not found.'),
-        429 => RateLimitedError('Too many profile requests. Please wait.'),
-        _ => UnavailableError('The profile service is temporarily unavailable.'),
+        408 => const TimeoutError('The profile request timed out.'),
+        429 => const RateLimitedError('Too many profile requests. Please wait.'),
+        _ => const UnavailableError('The profile service is temporarily unavailable.'),
       };
     }
     return _mapFailure(error);
