@@ -729,6 +729,8 @@ Failure _groupFailure(Object error) {
     };
   }
   if (error is CoreReadWorkerException) {
+    if (error.statusCode == 408) return const TimeoutError();
+    if (error.statusCode == 429) return RateLimitedError(error.message);
     return switch (error.code ?? error.message) {
       'unauthenticated' || 'permission-denied' => PermissionError(error.message),
       'not-found' => NotFoundError(error.message),
