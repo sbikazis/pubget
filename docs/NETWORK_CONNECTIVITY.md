@@ -38,9 +38,10 @@ bounded timeout, and failure of one endpoint falls through to the other.
   request. `offline` requires an explicit platform link-down signal. A failed
   probe, timeout, DNS problem, captive portal, or unavailable probe endpoint is
   `unknown`, not `offline`.
-- `canAttemptNetworkRequest` is true while the first probe is pending or when
-  the last probe succeeded. This avoids blocking a real request during startup;
-  repositories must still handle the request's actual result.
+- `canAttemptNetworkRequest` is true while the state is unresolved or
+  unverified, and false only after an explicit platform link-down signal.
+  This avoids blocking real requests during startup or while a probe endpoint
+  is inconclusive; repositories must still handle the destination's result.
 - `refresh()` coalesces concurrent calls into one probe. A timeout bounds
   probes; a failed probe cannot independently declare the device offline.
 - A late initial-link lookup cannot overwrite a newer OS connectivity event.
