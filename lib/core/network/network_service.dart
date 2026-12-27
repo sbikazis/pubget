@@ -45,7 +45,8 @@ class NetworkService extends ChangeNotifier {
   Timer? _timer;
   StreamSubscription<bool>? _linkSubscription;
   Future<void>? _refreshInFlight;
-  NetworkStatus _status = NetworkStatus.offline;
+  // Until positive evidence exists, the network state is unknown—not offline.
+  NetworkStatus _status = NetworkStatus.unknown;
   bool _disposed = false;
   bool _resolved = false;
   bool _started = false;
@@ -166,12 +167,13 @@ class NetworkService extends ChangeNotifier {
       return;
     }
 
-    // Event-driven mode: a failed probe while the OS reports a live link is
-    // inconclusive, never a confirmed outage. Polling mode keeps its old
-    // contract (probe failure == offline) so existing fixtures stay valid.
-    final next = _linkChanges != null && _linkIsUp
-        ? NetworkStatus.unknown
-        : NetworkStatus.offline;
+    // A failed reachability probe does not prove the device is offline.
+    // Only an explicit platform link-down event is authoritative evidence
+    // for `offline`; DNS failures, captive portals, blocked probes and
+    // transient endpoint failures remain `unknown` in every mode.
+    final next = _linkChanges != null && !_linkIsUp
+        ? NetworkStatus.offline
+        : NetworkStatus.unknown;
     _publish(next);
   }
 
