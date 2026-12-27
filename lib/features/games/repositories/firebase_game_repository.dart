@@ -286,11 +286,12 @@ Failure _gameFailure(Object error) {
     return switch (error.code ?? error.message) {
       'unauthenticated' || 'permission-denied' => PermissionError(error.message),
       'not-found' => NotFoundError(error.message),
-      'unavailable' || 'resource-exhausted' => NetworkError(error.message),
+      'unavailable' => UnavailableError(error.message),
+      'resource-exhausted' => RateLimitedError(error.message),
       'already-exists' || 'invalid-argument' || 'failed-precondition' =>
         ValidationError(error.message),
       _ => error.statusCode >= 500
-          ? NetworkError(error.message)
+          ? UnavailableError(error.message)
           : UnknownError(error.message),
     };
   }
