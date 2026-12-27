@@ -22,9 +22,8 @@ Failure discoveryFailureFrom(Object error) {
 
 Failure discoveryFailureFromCode(String code) {
   return switch (code) {
-    'unavailable' || 'deadline-exceeded' => const NetworkError(
-      'Check your connection and try again.',
-    ),
+    'unavailable' => const UnavailableError('Discovery is temporarily unavailable.'),
+    'deadline-exceeded' => const TimeoutError('Discovery request timed out.'),
     'unauthenticated' => const PermissionError('Sign in to load discovery.'),
     'permission-denied' => const UnknownError('Discovery could not load.'),
     'failed-precondition' => const UnknownError('Discovery could not load.'),
