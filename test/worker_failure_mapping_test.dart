@@ -22,6 +22,13 @@ void main() {
     expect(failure.message, isNot(contains('connection')));
   });
 
+  test('a Worker 408 is a timeout, not a validation or offline error', () {
+    final failure = mapFirebaseFailure(
+      const _WorkerFailure(408, 'Request timed out.'),
+    );
+    expect(failure, isA<TimeoutError>());
+  });
+
   test('Worker status codes keep their honest failure types', () {
     expect(mapFirebaseFailure(const _WorkerFailure(401, 'Sign in again')),
         isA<PermissionError>());
