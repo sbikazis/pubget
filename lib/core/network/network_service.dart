@@ -51,6 +51,7 @@ class NetworkService extends ChangeNotifier {
   bool _resolved = false;
   bool _started = false;
   bool _linkIsUp = true;
+  bool _hasReceivedLinkEvent = false;
 
   NetworkStatus get status => _status;
   bool get hasResolved => _resolved;
@@ -107,8 +108,8 @@ class NetworkService extends ChangeNotifier {
       hasLink = true;
     }
     if (_disposed) return;
-    _linkIsUp = hasLink;
-    if (!hasLink) {
+    if (!_hasReceivedLinkEvent) _linkIsUp = hasLink;
+    if (!_linkIsUp) {
       _publish(NetworkStatus.offline);
       return;
     }
@@ -117,6 +118,7 @@ class NetworkService extends ChangeNotifier {
 
   void _onLinkEvent(bool hasLink) {
     if (_disposed) return;
+    _hasReceivedLinkEvent = true;
     _linkIsUp = hasLink;
     if (!hasLink) {
       _publish(NetworkStatus.offline);
