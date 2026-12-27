@@ -41,7 +41,7 @@ Future<T> runWithRetry<T>(
   Duration? attemptTimeout,
   Future<void> Function(Duration delay)? delay,
 }) async {
-  final attempts = maxAttempts.clamp(1, kMaxRetryAttempts);
+  final attempts = maxAttempts.clamp(1, kMaxRetryAttempts).toInt();
   final wait = delay ?? Future<void>.delayed;
   var attempt = 0;
 
@@ -61,7 +61,7 @@ Future<T> runWithRetry<T>(
       }
 
       final base = _retryBackoffMs[
-          (attempt - 1).clamp(0, _retryBackoffMs.length - 1)];
+          (attempt - 1).clamp(0, _retryBackoffMs.length - 1).toInt()];
       final jitter = (base * 0.2 * ((attempt * 47) % 100) / 100).round();
       await wait(Duration(milliseconds: base + jitter));
     }
