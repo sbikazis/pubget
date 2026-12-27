@@ -74,3 +74,27 @@ flutter test --exclude-tags golden
 
 Real-device checks are still required for Wi-Fi/mobile-data switching,
 captive portals, airplane mode, DNS restrictions, and browser offline mode.
+
+## Retry, timeout and recovery contract
+
+- Worker read requests (core reads, identity lookups and group requests) have a
+  20-second per-request timeout. Timeout is a service/request failure, not proof
+  that the device is offline.
+- Media operations retain operation-specific budgets: presign/resolve/delete
+  requests are short; proxied and direct object uploads have longer limits
+  because payload transfer time depends on file size and connection quality.
+- `runWithRetry` defaults to **no automatic retry**. Callers must explicitly
+  set `retrySafe: true` only for reads or operations protected by a stable
+  idempotency key/server-side deduplication contract.
+- Retryable failures are limited to transport, timeout, unavailable, rate-limit
+  and transaction-conflict failures. Permission, validation and not-found
+  failures are never retried.
+- Total attempts are clamped to five, with bounded exponential backoff and
+  jitter. There is no unbounded retry loop.
+- A timeout does not cancel the underlying request. Therefore non-idempotent
+  writes and uploads are not automatically replayed after an ambiguous timeout.
+  The caller must reconcile the operation using its stable operation/object ID
+  before offering a retry.
+- R2 upload currently does not replay a timed-out upload. This avoids duplicate
+  writes, but automatic resume across process restarts requires a persisted
+  upload session/idempotency contract and is not claimed by this change.
