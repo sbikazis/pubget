@@ -80,7 +80,7 @@ final class UnavailableUserRepository implements UserRepository {
   Future<Result<UsernameStatus>> checkUsernameAvailable(
     String username,
   ) async => const FailureResult<UsernameStatus>(
-    NetworkError('Check your connection and try again.'),
+    UnavailableError(message),
   );
 
   @override
