@@ -7,6 +7,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     if (type === "mention") return "unreadMentionsCount";
     return null;
   }
+
   function auth(request) {
     if (!request.auth || typeof request.auth.uid !== "string") {
       throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -22,10 +23,26 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     return db.collection("users").doc(uid).collection("fcmTokens").doc(tokenId);
   }
 
+  function decrementCounters(user, notification, amount = 1) {
+    const data = user.data() || {};
+    const counters = {
+      unreadNotificationsCount: Math.max(
+        0, Number(data.unreadNotificationsCount || 0) - amount,
+      ),
+    };
+    const domainCounter = counterField(notification.type);
+    if (domainCounter) {
+      counters[domainCounter] = Math.max(
+        0, Number(data[domainCounter] || 0) - amount,
+      );
+    }
+    return counters;
+  }
+
   async function markRead(request) {
     const uid = auth(request);
     const id = request.data && request.data.notificationId;
-    if (typeof id !== "string" || !id.trim()) {
+    if (typeof id !== "string" || !id.trim() || id.trim().length > 128) {
       throw new HttpsError("invalid-argument", "notificationId is required.");
     }
     await db.runTransaction(async (tx) => {
@@ -34,42 +51,35 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
       if (!snapshot.exists || snapshot.data()?.readAt) return;
       const userRef = db.collection("users").doc(uid);
       const user = await tx.get(userRef);
-      const count = Number(user.data()?.unreadNotificationsCount || 0);
-      const counters = {
-        unreadNotificationsCount: Math.max(0, count - 1),
-      };
-      const domainCounter = counterField(snapshot.data()?.type);
-      if (domainCounter) {
-        counters[domainCounter] = Math.max(
-          0,
-          Number(user.data()?.[domainCounter] || 0) - 1,
-        );
-      }
       tx.update(ref, { readAt: FieldValue.serverTimestamp() });
-      tx.set(userRef, counters, { merge: true });
+      tx.set(userRef, decrementCounters(user, snapshot.data()), { merge: true });
     });
     return { ok: true };
   }
 
   async function markAllRead(request) {
     const uid = auth(request);
+    const userRef = db.collection("users").doc(uid);
+    const notifications = db.collection("users").doc(uid).collection("notifications");
     let total = 0;
     while (true) {
-      const query = await db.collection("users").doc(uid)
-        .collection("notifications").where("readAt", "==", null).limit(400).get();
+      // Query only selects a bounded candidate page. The transaction re-reads
+      // every candidate before writing, so concurrent read/delete operations
+      // cannot decrement counters twice. New notifications committed after
+      // this query remain unread and are deliberately not swept into the batch.
+      const query = await notifications.where("readAt", "==", null).limit(400).get();
       if (query.empty) break;
       const changed = await db.runTransaction(async (tx) => {
-        const userRef = db.collection("users").doc(uid);
         const snapshots = await Promise.all(query.docs.map((doc) => tx.get(doc.ref)));
-        const user = await tx.get(userRef);
         const unread = snapshots.filter((snapshot) =>
           snapshot.exists && !snapshot.data()?.readAt);
-        unread.forEach((snapshot) => tx.update(snapshot.ref, {
-          readAt: FieldValue.serverTimestamp(),
-        }));
-        const count = Number(user.data()?.unreadNotificationsCount || 0);
+        if (unread.length === 0) return 0;
+        const user = await tx.get(userRef);
         const counters = {
-          unreadNotificationsCount: Math.max(0, count - unread.length),
+          unreadNotificationsCount: Math.max(
+            0,
+            Number(user.data()?.unreadNotificationsCount || 0) - unread.length,
+          ),
         };
         for (const field of [
           "unreadGroupsCount",
@@ -80,10 +90,12 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
             counterField(snapshot.data()?.type) === field).length;
           if (removed > 0) {
             counters[field] = Math.max(
-              0,
-              Number(user.data()?.[field] || 0) - removed,
+              0, Number(user.data()?.[field] || 0) - removed,
             );
           }
+        }
+        for (const snapshot of unread) {
+          tx.update(snapshot.ref, { readAt: FieldValue.serverTimestamp() });
         }
         tx.set(userRef, counters, { merge: true });
         return unread.length;
@@ -92,6 +104,27 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
       if (query.size < 400) break;
     }
     return { ok: true, count: total };
+  }
+
+  async function deleteNotification(request) {
+    const uid = auth(request);
+    const id = request.data && request.data.notificationId;
+    if (typeof id !== "string" || !id.trim() || id.trim().length > 128) {
+      throw new HttpsError("invalid-argument", "notificationId is required.");
+    }
+    await db.runTransaction(async (tx) => {
+      const ref = notificationRef(uid, id.trim());
+      const snapshot = await tx.get(ref);
+      if (!snapshot.exists) return;
+      const notification = snapshot.data() || {};
+      const userRef = db.collection("users").doc(uid);
+      if (!notification.readAt) {
+        const user = await tx.get(userRef);
+        tx.set(userRef, decrementCounters(user, notification), { merge: true });
+      }
+      tx.delete(ref);
+    });
+    return { ok: true };
   }
 
   async function registerToken(request) {
@@ -137,7 +170,13 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     return { ok: true };
   }
 
-  return { markRead, markAllRead, registerToken, unregisterToken };
+  return {
+    markRead,
+    markAllRead,
+    deleteNotification,
+    registerToken,
+    unregisterToken,
+  };
 }
 
 module.exports = { createNotificationCallables };
