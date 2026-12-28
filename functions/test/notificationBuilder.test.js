@@ -88,12 +88,16 @@ test("deterministic notification IDs make builder retries idempotent", async () 
     title: "Group",
     body: "Message",
   };
-  assert.deepEqual(await builder.build(input), { created: 1, grouped: 0 });
-  assert.deepEqual(await builder.build(input), { created: 0, grouped: 0 });
+  assert.deepEqual(await builder.build(input), {
+    created: 1, grouped: 0, skipped: 0,
+  });
+  assert.deepEqual(await builder.build(input), {
+    created: 0, grouped: 0, skipped: 0,
+  });
   assert.equal(writes.length, 1);
 });
 
-test("grouped likes merge into one notification with a distinct actor count", async () => {
+test("grouped events count each unique event and deduplicate retries", async () => {
   const { db, writes, documents } = fakeDb();
   const builder = createNotificationBuilder({
     db,
@@ -116,22 +120,22 @@ test("grouped likes merge into one notification with a distinct actor count", as
   };
   assert.deepEqual(
     await builder.build({ ...base, id: "like-1", actorId: "a1" }),
-    { created: 1, grouped: 0 },
+    { created: 1, grouped: 0, skipped: 0 },
   );
   assert.deepEqual(
-    await builder.build({ ...base, id: "like-2", actorId: "a2" }),
-    { created: 1, grouped: 1 },
+    await builder.build({ ...base, id: "like-2", actorId: "a1" }),
+    { created: 1, grouped: 1, skipped: 0 },
   );
   assert.equal(documents.size, 1, "a group must stay in one document");
   const grouped = [...documents.values()][0];
-  assert.equal(grouped.groupCount, 2);
-  assert.deepEqual(grouped.actorIds, ["a1", "a2"]);
-  assert.equal(grouped.lastActorId, "a2");
+  assert.equal(grouped.groupCount, 2, "count events, not distinct actors");
+  assert.deepEqual(grouped.actorIds, ["a1"]);
+  assert.equal(grouped.lastActorId, "a1");
 
-  // A repeated actor is idempotent inside the group.
+  // Replaying the same event id is idempotent, even for grouped events.
   assert.deepEqual(
-    await builder.build({ ...base, id: "like-3", actorId: "a2" }),
-    { created: 0, grouped: 0 },
+    await builder.build({ ...base, id: "like-2", actorId: "a1" }),
+    { created: 0, grouped: 0, skipped: 1 },
   );
   assert.equal([...documents.values()][0].groupCount, 2);
 });
