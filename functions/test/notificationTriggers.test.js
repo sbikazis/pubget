@@ -258,3 +258,26 @@ test("friend request recipients must come from the friendship participant set", 
   });
   assert.equal(calls.length, 0);
 });
+
+
+test("group rank audit events notify only the affected member", async () => {
+  const { triggers, calls } = setup({
+    "groups/g1": { name: "The Guild" },
+  });
+  await triggers.groupRankAudit({
+    id: "rank-audit-1",
+    params: { groupId: "g1", auditId: "rank-audit-1" },
+    data: { data: () => ({
+      type: "manual_assign",
+      from: "ronin",
+      to: "samurai",
+      targetUid: "member-1",
+      byUid: "moderator-1",
+    }) },
+  });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].recipientIds, ["member-1"]);
+  assert.equal(calls[0].type, "rank_promoted");
+  assert.equal(calls[0].actorId, "moderator-1");
+  assert.equal(calls[0].targetId, "g1");
+});
