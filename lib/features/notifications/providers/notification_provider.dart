@@ -112,6 +112,17 @@ final class NotificationProvider extends ChangeNotifier {
     if (!result.isSuccess) _setFailure(result.failureOrNull!);
   }
 
+  Future<void> deleteNotification(AppNotification notification) async {
+    final result = await _repository.deleteNotification(notification.id);
+    if (!result.isSuccess) {
+      _setFailure(result.failureOrNull!);
+      _safeNotify();
+      return;
+    }
+    _items.removeWhere((item) => item.id == notification.id);
+    _safeNotify();
+  }
+
   Future<Result<bool>> enablePush() => _repository.registerDeviceToken();
 
   void _receive(Result<List<AppNotification>> result) {
