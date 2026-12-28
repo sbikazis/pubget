@@ -29,6 +29,17 @@ void main() {
     expect(provider.hasMore, isFalse);
   });
 
+  test('stream failure completes open and exposes an error state', () async {
+    final repository = _FakeNotificationRepository()..emitStreamError = true;
+    final provider = NotificationProvider(repository: repository, pageSize: 2);
+    addTearDown(provider.dispose);
+
+    await provider.open('alice');
+
+    expect(provider.state, LoadingState.error);
+    expect(provider.failure, isNotNull);
+  });
+
   test('delete removes the item only after repository success', () async {
     final repository = _FakeNotificationRepository()
       ..page = <AppNotification>[_item('n1')];
@@ -87,6 +98,7 @@ final class _FakeNotificationRepository implements NotificationRepository {
   int olderLoads = 0;
   final List<String> deletedIds = <String>[];
   Failure? failure;
+  bool emitStreamError = false;
   List<AppNotification> page = const <AppNotification>[];
   List<AppNotification> older = const <AppNotification>[];
   UnreadCounts counts = const UnreadCounts(
@@ -102,6 +114,7 @@ final class _FakeNotificationRepository implements NotificationRepository {
     int limit = 30,
   }) {
     loads++;
+    if (emitStreamError) return Stream<List<AppNotification>>.error(StateError('stream failed'));
     final error = failure;
     if (error != null) return Stream.value(FailureResult(error));
     return Stream.value(Success(page.take(limit).toList(growable: false)));
