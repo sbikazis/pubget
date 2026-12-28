@@ -104,6 +104,10 @@ final class _GroupedRepository implements NotificationRepository {
   Future<Result<void>> markAllAsRead() async => const Success<void>(null);
 
   @override
+  Future<Result<void>> deleteNotification(String notificationId) async =>
+      const Success<void>(null);
+
+  @override
   Future<Result<bool>> registerDeviceToken() async => const Success(true);
 
   @override
