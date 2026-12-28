@@ -163,7 +163,7 @@ final class _FailingGroupedRepository implements NotificationRepository {
   @override
   Stream<Result<List<AppNotification>>> getNotifications(
     String uid, {int limit = 30}
-  ) => Stream.value(const FailureResult(NetworkError('backend unavailable')));
+  ) => Stream.value(const FailureResult(UnknownError('backend unavailable')));
 
   @override
   Future<Result<List<AppNotification>>> getOlderNotifications({
