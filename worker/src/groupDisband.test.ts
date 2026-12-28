@@ -10,6 +10,7 @@ function harness() {
   };
   const jobs = new Map<string, Record<string, unknown>>();
   const notifications: Record<string, unknown>[] = [];
+  const unreadCounters = new Map<string, number>();
   const r2Deletes: string[] = [];
   const legacyDeletes: string[] = [];
   const legacyStorage = {
@@ -89,9 +90,26 @@ function harness() {
     }),
     runTransaction: async (callback: (transaction: any) => Promise<unknown>) =>
       callback({
-        get: async (ref: any) => ref === groupRef
-          ? { exists: !!Object.keys(groupData).length, data: () => ({ ...groupData }) }
-          : { exists: jobs.has("group-1"), data: () => jobs.get("group-1") },
+        get: async (ref: any) => {
+          if (ref === groupRef) {
+            return { exists: !!Object.keys(groupData).length, data: () => ({ ...groupData }) };
+          }
+          if (ref?.notificationId) {
+            const found = notifications.find((item) =>
+              item.notificationId === ref.notificationId);
+            return { exists: !!found, data: () => found };
+          }
+          return { exists: jobs.has("group-1"), data: () => jobs.get("group-1") };
+        },
+        create: (ref: any, value: Record<string, unknown>) => {
+          notifications.push({ ...value, notificationId: ref.notificationId });
+        },
+        set: (ref: any, value: Record<string, unknown>) => {
+          if (ref?.userId && typeof value.unreadNotificationsCount === "number") {
+            unreadCounters.set(ref.userId,
+              (unreadCounters.get(ref.userId) || 0) + value.unreadNotificationsCount);
+          }
+        },
         update: (_ref: any, value: Record<string, unknown>) => Object.assign(groupData, value),
       }),
     batch: () => {
@@ -141,6 +159,7 @@ function harness() {
     bucket,
     jobs,
     notifications,
+    unreadCounters,
     markDeletionPending(mode = "disband", createdAt?: Date) {
       groupData.deletionPending = true;
       groupData.deletionRequestedBy = "founder-1";
@@ -391,12 +410,12 @@ describe("group disband cleanup recovery", () => {
     expect(fake.jobs.get("group-1")?.stage).toBe("linked_records_cleaned");
     expect(fake.notifications).toHaveLength(1);
 
-    fake.notifications[0].isRead = true;
+    fake.notifications[0].readAt = "already-read";
     fake.allowRecursiveDelete();
     const resumed = await fake.service.disbandGroup(request);
     expect(resumed).toMatchObject({ ok: true, resumed: true });
     expect(fake.notifications).toHaveLength(1);
-    expect(fake.notifications[0].isRead).toBe(true);
+    expect(fake.notifications[0].readAt).toBe("already-read");
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
   });
 
@@ -415,12 +434,20 @@ describe("group disband cleanup recovery", () => {
     expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
     expect(fake.legacyDeletes).toEqual(["groups/group-1/"]);
     expect(fake.notifications).toHaveLength(1);
+    expect(fake.notifications[0]).toMatchObject({
+      type: "group_disbanded",
+      targetId: "group-1",
+      destination: "/groups",
+      readAt: null,
+    });
+    expect(fake.unreadCounters.get("member-2")).toBe(1);
 
     const resumed = await fake.service.disbandGroup(request);
     expect(resumed).toMatchObject({ ok: true, alreadyDeleted: false, resumed: true });
     expect(fake.r2Deletes).toEqual(["groups/group-1/cover.jpg"]);
     expect(fake.legacyDeletes).toEqual(["groups/group-1/"]);
     expect(fake.notifications).toHaveLength(1);
+    expect(fake.unreadCounters.get("member-2")).toBe(1);
     expect(fake.recursiveDeleteCalls).toBe(2);
     expect(fake.jobs.get("group-1")?.stage).toBe("complete");
   });
