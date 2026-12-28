@@ -12,6 +12,50 @@ import 'package:pubget/features/notifications/repositories/notification_reposito
 import 'package:pubget/features/notifications/screens/notification_inbox_page.dart';
 
 void main() {
+  testWidgets('empty inbox renders the real empty state', (tester) async {
+    final provider = NotificationProvider(
+      repository: const _GroupedRepository(<AppNotification>[]),
+    );
+    addTearDown(provider.dispose);
+    await provider.open('alice');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<NotificationProvider>.value(
+          value: provider,
+          child: const NotificationInboxPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('No notifications'), findsOneWidget);
+    expect(find.text('Important activity will appear here.'), findsOneWidget);
+  });
+
+  testWidgets('failed inbox renders an actionable error, not sample content',
+      (tester) async {
+    final provider = NotificationProvider(
+      repository: _FailingGroupedRepository(),
+    );
+    addTearDown(provider.dispose);
+    await provider.open('alice');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangeNotifierProvider<NotificationProvider>.value(
+          value: provider,
+          child: const NotificationInboxPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Notifications could not load.'), findsOneWidget);
+    expect(find.byKey(const Key('notification-inbox-retry')), findsOneWidget);
+    expect(find.text('No notifications'), findsNothing);
+  });
+
   test('group fields survive the Firestore map round trip', () {
     final notification = AppNotification.fromMap(
       <String, dynamic>{
@@ -112,4 +156,43 @@ final class _GroupedRepository implements NotificationRepository {
 
   @override
   Future<Result<void>> unregisterDeviceToken() async => const Success<void>(null);
+}
+
+
+final class _FailingGroupedRepository implements NotificationRepository {
+  @override
+  Stream<Result<List<AppNotification>>> getNotifications(
+    String uid, {int limit = 30}
+  ) => Stream.value(const FailureResult(NetworkError('backend unavailable')));
+
+  @override
+  Future<Result<List<AppNotification>>> getOlderNotifications({
+    required String uid,
+    required AppNotification before,
+    int limit = 30,
+  }) async => const Success(<AppNotification>[]);
+
+  @override
+  Stream<Result<UnreadCounts>> watchUnreadCounts(String uid) =>
+      Stream.value(const Success(UnreadCounts(
+        notifications: 0, groups: 0, privateChats: 0, mentions: 0,
+      )));
+
+  @override
+  Future<Result<void>> markAsRead(String notificationId) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<void>> markAllAsRead() async => const Success<void>(null);
+
+  @override
+  Future<Result<void>> deleteNotification(String notificationId) async =>
+      const Success<void>(null);
+
+  @override
+  Future<Result<bool>> registerDeviceToken() async => const Success(true);
+
+  @override
+  Future<Result<void>> unregisterDeviceToken() async =>
+      const Success<void>(null);
 }
