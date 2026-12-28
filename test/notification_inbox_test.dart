@@ -61,7 +61,7 @@ void main() {
       ..older = <AppNotification>[_item('n3')];
     final provider = NotificationProvider(repository: repository, pageSize: 2);
     addTearDown(() async {
-      await provider.dispose();
+      provider.dispose();
       await controller.close();
     });
 
