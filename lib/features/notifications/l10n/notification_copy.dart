@@ -23,6 +23,18 @@ final class NotificationCopy {
     'Notifications could not load.',
     'تعذّر تحميل الإشعارات.',
   );
+  String get refreshError => _strings.pick(
+    'Could not refresh notifications. Showing the last available results.',
+    'تعذّر تحديث الإشعارات. نعرض آخر النتائج المتاحة.',
+  );
+  String get loadMoreRetry => _strings.pick(
+    'Could not load older notifications. Tap to retry.',
+    'تعذّر تحميل الإشعارات الأقدم. اضغط لإعادة المحاولة.',
+  );
+  String get deleteNotification => _strings.pick(
+    'Delete notification',
+    'حذف الإشعار',
+  );
   String get enablePush => _strings.pick('Enable push', 'تفعيل الإشعارات');
   String get pushEnabled => _strings.pick(
     'Push notifications enabled',
