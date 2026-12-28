@@ -419,7 +419,8 @@ function createNotificationTriggers({ db, builder }) {
 
   async function groupRankAudit(event) {
     const audit = event.data && event.data.data();
-    if (!audit || !audit.targetUid || !audit.type) return;
+    if (!audit || !audit.targetUid || !audit.type ||
+        audit.type === "manual_assign" && audit.from === audit.to) return;
     const rankOrder = ["ronin", "gokenin", "samurai", "hatamoto", "daimyo", "shogun", "mikado"];
     const fromRank = rankOrder.indexOf(String(audit.from || ""));
     const toRank = rankOrder.indexOf(String(audit.to || ""));
