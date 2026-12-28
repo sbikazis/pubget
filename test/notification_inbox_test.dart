@@ -29,6 +29,19 @@ void main() {
     expect(provider.hasMore, isFalse);
   });
 
+  test('delete removes the item only after repository success', () async {
+    final repository = _FakeNotificationRepository()
+      ..page = <AppNotification>[_item('n1')];
+    final provider = NotificationProvider(repository: repository, pageSize: 2);
+    addTearDown(provider.dispose);
+
+    await provider.open('alice');
+    await provider.deleteNotification(provider.items.single);
+
+    expect(repository.deletedIds, <String>['n1']);
+    expect(provider.items, isEmpty);
+  });
+
   test('a short last page and close reset hasMore', () async {
     final repository = _FakeNotificationRepository()
       ..page = <AppNotification>[_item('n1'), _item('n2')]
@@ -72,6 +85,7 @@ AppNotification _item(String id) => AppNotification(
 final class _FakeNotificationRepository implements NotificationRepository {
   int loads = 0;
   int olderLoads = 0;
+  final List<String> deletedIds = <String>[];
   Failure? failure;
   List<AppNotification> page = const <AppNotification>[];
   List<AppNotification> older = const <AppNotification>[];
@@ -117,8 +131,10 @@ final class _FakeNotificationRepository implements NotificationRepository {
   Future<Result<void>> markAllAsRead() async => const Success<void>(null);
 
   @override
-  Future<Result<void>> deleteNotification(String notificationId) async =>
-      const Success<void>(null);
+  Future<Result<void>> deleteNotification(String notificationId) async {
+    deletedIds.add(notificationId);
+    return const Success<void>(null);
+  }
 
   @override
   Future<Result<bool>> registerDeviceToken() async => const Success(true);
