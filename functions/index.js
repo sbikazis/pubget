@@ -1217,6 +1217,10 @@ exports.markAllNotificationsRead = onCall(
   { region: "us-central1" },
   notificationCallables.markAllRead,
 );
+exports.deleteNotification = onCall(
+  { region: "us-central1" },
+  notificationCallables.deleteNotification,
+);
 exports.registerFcmToken = onCall(
   { region: "us-central1" },
   notificationCallables.registerToken,
