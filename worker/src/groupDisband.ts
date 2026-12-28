@@ -340,27 +340,37 @@ export function createGroupDisband({
           // Create each stable notification independently. This also repairs
           // partial notification sets left by the older bulk-writer path:
           // existing recipients are preserved while missing ones are added.
-          const notificationRef = db.collection("users").doc(memberId)
-            .collection("notifications").doc(`group_disbanded_${groupId}`);
-          try {
-            await notificationRef.create({
-              title: "تم تفكيك المجموعة",
-              body,
+          const userRef = db.collection("users").doc(memberId);
+          const notificationRef = userRef.collection("notifications")
+            .doc(`group_disbanded_${groupId}`);
+          // The deterministic notification ID and counter update share one
+          // transaction, so resumed cleanup cannot double-increment unread.
+          await db.runTransaction(async (transaction: any) => {
+            const existing = await transaction.get(notificationRef);
+            if (existing.exists) return;
+            transaction.create(notificationRef, {
               type: "group_disbanded",
-              refId: groupId,
-              senderId: founderId,
-              commentId: null,
+              actorId: founderId,
+              targetId: groupId,
+              action: "group_disbanded",
+              destination: "/groups",
+              metadata: {
+                groupId,
+                groupName,
+                title: "تم تفكيك المجموعة",
+                body,
+              },
+              groupKey: null,
               createdAt: FieldValue.serverTimestamp(),
-              isRead: false,
+              firstCreatedAt: FieldValue.serverTimestamp(),
+              lastActivityAt: FieldValue.serverTimestamp(),
+              readAt: null,
+              pushWorthy: false,
             });
-          } catch (error) {
-            const code = (error as { code?: unknown })?.code;
-            const message = error instanceof Error ? error.message : String(error);
-            if (code !== 6 && code !== "already-exists" &&
-                !/ALREADY_EXISTS|already exists/i.test(message)) {
-              throw error;
-            }
-          }
+            transaction.set(userRef, {
+              unreadNotificationsCount: FieldValue.increment(1),
+            }, { merge: true });
+          });
         }
         await saveStage("notifications_written");
         stageIndex = 4;
