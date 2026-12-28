@@ -38,6 +38,7 @@ const {
   CREATABLE_TYPES,
   isKnownType,
 } = require("./fanWorksTaxonomy");
+const { buildNotificationWithRetry } = require("./notificationRetry");
 
 /** Read-facing type list, including the legacy read-only values. */
 const TYPES = Object.freeze(require("./fanWorksTaxonomy").ALL_TYPES);
@@ -220,7 +221,7 @@ async function creatorSnapshot(db, uid) {
 async function notifySafe(notificationBuilder, payload) {
   if (!notificationBuilder || typeof notificationBuilder.build !== "function") return;
   try {
-    await notificationBuilder.build(payload);
+    await buildNotificationWithRetry(notificationBuilder, payload);
   } catch (_) {
     // Notifications must never roll back a successful Fan Work mutation.
   }
