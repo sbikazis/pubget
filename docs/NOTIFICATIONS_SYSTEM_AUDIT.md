@@ -1,0 +1,226 @@
+# Notifications System — Session 1 Architecture & Full Audit
+
+Audit baseline: `main` immediately after PR #268 was merged (2026-12-28).
+Implementation branch: `fix/notifications-system`.
+Scope: active Flutter app, Firebase Functions, Worker callable bridge, Firestore rules, FCM token lifecycle, notification producers, and tests.
+This is a source audit. It does not claim that deployed Firebase/FCM runtime behavior was exercised.
+
+## 1. Existing architecture
+
+### 1.1 Event-to-inbox flow
+
+1. Domain event occurs in a producer:
+   - Firestore triggers in `functions/index.js` call `functions/src/notificationTriggers.js`.
+   - Domain services can call `notificationBuilder.build` directly (for example Economy, Fan Works, Mafia, Events/Achievements and related domains).
+   - Group role/warning operations write notification documents directly in `functions/src/groupsDomain.js`.
+   - Group disband recovery writes notification documents directly in `worker/src/groupDisband.ts` (and a legacy inline path remains in `functions/index.js`).
+2. Standard builder writes to `users/{uid}/notifications/{notificationId}` in a Firestore transaction and increments `users/{uid}.unreadNotificationsCount`, plus selected domain counters.
+3. If the event is push-worthy, builder queries the `fcmTokens` collection group and sends FCM multicast messages.
+4. Flutter `FirebaseNotificationRepository` streams the newest 30 inbox documents and the user unread-counter document; older pages use cursor pagination.
+5. `NotificationProvider` merges live first-page updates with loaded older pages, exposes unread counts and actions.
+6. `NotificationInboxPage` renders tiles; tap marks read and navigates using the stored destination.
+7. `NotificationDeepLinkBinder` handles FCM foreground-open and terminated-launch messages, then routes through `PubgetDeepLink` and `AppNavigation`.
+
+### 1.2 Main files and services
+
+| Layer | Files / services |
+|---|---|
+| Flutter model | `lib/features/notifications/models/app_notification.dart`, `unread_counts.dart` |
+| Flutter contract | `lib/features/notifications/repositories/notification_repository.dart` |
+| Flutter implementation | `lib/features/notifications/repositories/firebase_notification_repository.dart`, `unavailable_notification_repository.dart` |
+| Flutter state | `lib/features/notifications/providers/notification_provider.dart` |
+| Flutter UI and copy | `lib/features/notifications/screens/notification_inbox_page.dart`, `l10n/notification_copy.dart` |
+| Push tap routing | `lib/features/notifications/widgets/notification_deep_link_binder.dart`, `lib/core/links/pubget_deep_link.dart`, `lib/app/pubget_app.dart`, `lib/app/app_router.dart` |
+| Shared unread display | `UnreadEngine` and its Home / shell consumers |
+| Server builder | `functions/src/notificationBuilder.js` |
+| Event producers | `functions/src/notificationTriggers.js`, domain modules including `groupsDomain.js`, `economyDomain.js`, `fanWorksDomain.js`, `mafia/mafiaDomain.js`, Events and Achievements |
+| Server operations | `functions/src/notificationCallables.js` |
+| Function registration | `functions/index.js` |
+| Worker bridge | `worker/src/callables.ts`, `worker/src/index.ts`, `worker/src/fcmMessaging.ts` |
+| Group cleanup producer | `worker/src/groupDisband.ts` |
+| Authorization | `firestore.rules` |
+| Existing tests | `functions/test/notificationBuilder.test.js`, `functions/test/notificationTriggers.test.js`, `test/notification_inbox_test.dart`, `test/notification_grouping_test.dart`, Worker callable tests and Firestore rules tests |
+
+## 2. Confirmed defects and gaps
+
+### P0 — Stream errors can leave the inbox in a permanent loading state
+
+Evidence:
+- `FirebaseNotificationRepository.getNotifications()` and `watchUnreadCounts()` use `Stream.handleError` callbacks that return a `FailureResult`.
+- Dart's `handleError` callback does not convert a stream error into a data event; its return value is ignored.
+- `NotificationProvider.open()` waits on `firstPage.future`, which is completed only by a data event. It does not provide `onError` or `onDone` completion handling.
+- The subscription listeners also have no explicit error/done handling.
+
+Impact:
+- A Firestore stream error may be swallowed without emitting a FailureResult.
+- The first-page completer can remain pending and the inbox may stay loading indefinitely.
+- Unread-count stream errors may be lost instead of becoming a visible failure.
+
+Required regression coverage:
+- Firestore notification stream emits an error before first data.
+- Notification stream closes before first data.
+- Unread-count stream emits an error.
+- Provider exits loading and exposes a typed failure; retry successfully re-subscribes.
+
+### P1 — Multiple notification producers bypass the canonical builder
+
+Confirmed direct-write paths:
+- `functions/src/groupsDomain.js`: `warnMember` and manual role-change paths write notification documents inside domain transactions using `buildInboxNotification`, not `notificationBuilder.build`.
+- `functions/src/groupsDomain.js`: `enqueueRankNotification` writes a reduced notification shape directly.
+- `worker/src/groupDisband.ts`: group-disband notifications are written directly with legacy fields (`title`, `body`, `refId`, `senderId`, `isRead`) rather than the active model contract.
+- A legacy group-disband write path also exists in `functions/index.js`.
+
+Impact:
+- These paths do not share the builder's counter updates, push policy, grouping, and standard idempotency behavior.
+- The reduced auto-rank and legacy disband shapes omit some fields required for correct destination/title/body rendering by the current Flutter model/UI.
+- `AppNotification.fromMap` reads `readAt`, `targetId`, `action`, `destination`, and `metadata`; it does not map legacy `isRead`, `refId`, `senderId`, or top-level `title/body`.
+- The result can be an inbox tile with a generic title/body or a fallback `/home` destination, and unread badges can undercount direct-write notifications.
+
+Required regression coverage:
+- Warning, manual rank change, automatic rank change, and group disband all produce the canonical model shape.
+- Each creation updates the global unread count exactly once.
+- Each event is idempotent under trigger/Worker retry.
+- Each notification renders a localized title/body and opens the intended destination.
+
+### P1 — Grouped notification semantics do not match group-message semantics
+
+Evidence:
+- `notificationBuilder.build()` uses `actorIds` to decide whether a grouped event is new.
+- For an existing unread group-message notification, a second message from the same sender does not update the document, timestamp, body, or push because the actor is already present.
+- `groupCount` is incremented for a new distinct actor, not for every message.
+- UI copy labels this field as a count of new group messages.
+
+Impact:
+- A burst of messages from one member may leave stale preview content and no refreshed notification activity.
+- The displayed message count is actually a distinct-actor count.
+- `actorIds` is also an unbounded array for long-lived group/reel aggregation documents.
+
+Required regression coverage:
+- Repeated messages from the same sender update the intended aggregate activity without creating duplicate tiles.
+- Distinct-actor count and event count have explicitly defined, separate semantics.
+- Long-lived aggregation remains bounded and idempotent.
+
+### P1 — Notification type coverage is incomplete and inconsistent
+
+Evidence:
+- The active Firestore trigger exports cover group/private messages, join requests/decisions, friend requests/acceptance, Respect, and Kirari publish/comment/like/comment-like.
+- Additional producers exist in domain modules and direct-write paths, including warnings/rank changes, economy, Fan Works, Mafia, Events and achievements.
+- `PUSH_TYPES` is a deliberate subset; several active types are explicitly inbox-only.
+- `NotificationInboxPage` has a finite title/icon/body switch and falls back to generic text for unrecognized types.
+- The historical `docs/GAP_AUDIT.md` already records missing first-class types and incomplete route coverage; it is historical evidence, not a substitute for current source.
+
+Impact:
+- Some events are not represented consistently across inbox, push, localization, and destination routing.
+- Some existing notification types can render generic copy or route to a fallback destination.
+- Push policy is not documented as a complete per-type product contract.
+
+Required regression coverage:
+- A single notification type registry/matrix defines producer, schema, inbox copy/icon, destination, grouping, push eligibility and privacy filtering.
+- Every supported type has model, copy, destination and push-policy tests.
+- Unsupported event families are explicitly marked out of scope rather than silently omitted.
+
+### P2 — FCM token lifecycle and push delivery need stronger failure coverage
+
+Evidence:
+- Token registration is callable-backed and token refresh is listened to in the repository.
+- The async token-refresh callback has no explicit error handling.
+- Push delivery uses `sendEachForMulticast`; invalid tokens are removed, but transient/partial failures and delivery accounting need dedicated coverage.
+- `unregisterDeviceToken` is called by the legacy/placeholder home sign-out path; no other call site was found in the active code search. The real auth sign-out lifecycle must be checked before changing token ownership behavior.
+- The current implementation's success response means FCM accepted the send request, not that the device displayed the notification.
+
+Impact:
+- Refresh-registration failures can escape the stream callback without a structured recovery path.
+- Token cleanup and sign-out behavior may differ between active auth routes.
+- Partial FCM failures are not sufficiently observable/tested.
+
+Required regression coverage:
+- Token refresh success/failure, account switch, sign-out, invalid token cleanup, duplicate token ownership, and partial multicast failure.
+- Keep FCM acceptance distinct from device receipt/display.
+
+### P2 — Current test coverage does not protect the full contract
+
+Evidence:
+- Flutter tests cover retry/pagination and grouped model/UI rendering, but not the real Firebase repository stream error conversion or FCM token lifecycle.
+- Builder tests cover deterministic ungrouped idempotency, grouped actor merging, and a small push-type subset; they do not cover FCM send failures, invalid-token deletion, or large recipient/token batches.
+- Trigger tests cover selected group/private mute behavior, Kirari events, and Respect; they do not exhaustively validate all exported producer contracts.
+- No dedicated notification callable test file was found for mark-read/mark-all-read/token ownership and counter concurrency.
+- Rules deny client notification writes and allow self reads; emulator tests need explicit coverage for notification and token subcollections.
+- Source inspection cannot prove deployed Functions/Worker/FCM runtime behavior.
+
+Required regression coverage:
+- Flutter repository/provider/widget tests.
+- Functions builder/trigger/callable tests.
+- Worker bridge tests.
+- Firestore emulator rules tests.
+- CI coverage for all notification-specific suites.
+
+## 3. Authorization and data boundaries
+
+- `users/{uid}/notifications/{notificationId}`: authenticated owner read only; client create/update/delete denied.
+- FCM token storage is server-managed through authenticated callables; verify all nested token/owner rules in the final security test matrix.
+- Notification writes must remain server-authoritative.
+- Every producer must derive recipient IDs from trusted server state, exclude the actor where appropriate, and apply block/mute/membership/visibility rules before delivery.
+- Push payloads must contain only routing identifiers and non-sensitive display text; private message content must not leak to unintended recipients or lock-screen surfaces.
+
+## 4. Event-to-notification inventory (source-confirmed)
+
+| Producer family | Current source path | Current status / audit note |
+|---|---|---|
+| Group message | `notificationTriggers.groupMessage` → `onNewGroupMessage` | Builder-backed; grouped; same-actor update/count semantics need repair |
+| Private message | `notificationTriggers.privateMessage` | Builder-backed; grouped; mute filtering exists |
+| Group join request / decision | `notificationTriggers.joinRequest/joinDecision` | Builder-backed; push types included |
+| Friend request / accepted | `notificationTriggers.friendRequest/friendAccepted` | Builder-backed; push types included |
+| Respect received | `notificationTriggers.respectReceived` | Builder-backed; push explicitly enabled |
+| Kirari publish/comment/like/comment-like | `notificationTriggers.kirari*` | Builder-backed; explicitly inbox-only; grouping/type coverage needs full contract tests |
+| Member warning / manual rank | `groupsDomain.warnMember/changeRole` | Direct transaction writes; bypass builder |
+| Automatic rank changes | `enqueueRankNotification` in `groupsDomain.js` | Direct batch write; reduced schema; bypass builder |
+| Group disband | `worker/src/groupDisband.ts` and legacy Functions path | Direct legacy-shaped write; bypass builder |
+| Economy | `economyDomain.js` | Builder calls exist; push disabled for some events |
+| Fan Works | `fanWorksDomain.js` | Builder calls exist; push disabled for interactions |
+| Mafia | `mafiaDomain.js` | Builder calls exist; caller swallows builder errors in one helper |
+| Events / Achievements | Events domain and achievement event processor | Builder integration exists in source; full event inventory and push/destination tests required |
+
+## 5. Session 1 test plan
+
+| ID | Test area | Required cases | Planned implementation phase |
+|---|---|---|---|
+| NTF-01 | Firestore stream conversion | data, error-before-data, error-after-data, completion-before-data | Session 2 |
+| NTF-02 | Provider lifecycle | open, close, retry, UID switch, no hanging completer, count stream error | Session 2 |
+| NTF-03 | Canonical schema | all producer paths map to model fields; legacy records are migrated or safely adapted | Sessions 2–3 |
+| NTF-04 | Builder idempotency | duplicate event, concurrent retry, grouped same actor, grouped distinct actors | Session 2 |
+| NTF-05 | Aggregation bounds | repeated messages, stable latest activity, bounded actor metadata | Session 2 |
+| NTF-06 | Unread counters | create/read/read-all/reopen/concurrent create and read; all producer paths | Session 3 |
+| NTF-07 | Producer contracts | recipients, self-exclusion, block/mute, membership, visibility, deleted/invalid targets | Sessions 2 and 6 |
+| NTF-08 | Type registry | title/body/icon/localization/destination/grouping/push eligibility for each type | Sessions 4 and 6 |
+| NTF-09 | FCM lifecycle | token registration/refresh/unregister/account switch/invalid token/partial send failure | Session 5 |
+| NTF-10 | Deep links | foreground, background, terminated, auth-gated, deleted target, malformed/unknown destination | Session 6 |
+| NTF-11 | Firestore rules | self-read, cross-user denial, client write denial, token and owner document denial | Session 7 |
+| NTF-12 | End-to-end acceptance | real producer → inbox → unread count → push → tap destination | Session 8 |
+
+## 6. External/runtime unknowns that must not be guessed
+
+1. Whether the currently deployed Firebase Functions revision matches the merged `main` source.
+2. Whether the Worker callable deployment and Firebase Functions trigger deployment are both current.
+3. Real-device FCM delivery behavior for foreground, background and terminated states, including Android notification permission and channel configuration.
+4. Production Firestore indexes and query behavior for every active notification path.
+5. Exact notification type/recipient contracts for every Events, Games, Mafia, Economy, Fan Works, Anime Hub, Roleplay, Posts, Comments and Likes event; these must be confirmed against their live domain code before adding producers.
+6. Whether every active sign-out/account-switch route unregisters or reassigns the current FCM token safely.
+
+These are explicit acceptance tasks, not assumed defects until runtime or source evidence confirms them.
+
+## 7. Session 1 exit verdict
+
+**Architecture mapped: PASS (source-level).**
+
+**Defects confirmed:**
+- Stream error conversion does not emit a `FailureResult`; provider can wait forever for its first data event.
+- Direct-write producers bypass canonical builder/counters/push/idempotency policy.
+- Group-message aggregation counts distinct actors rather than messages and ignores repeated messages by the same sender while unread.
+- Type rendering, routing and push coverage are incomplete across producer families.
+- FCM refresh and partial-send failure paths lack sufficient structured tests.
+
+**Test plan: PASS (defined above).**
+
+**Runtime/deployment verification: NOT CLAIMED.**
+
+No application code was changed in Session 1. Session 2 will implement and test the stream/provider and builder/aggregation defects in this same PR.
