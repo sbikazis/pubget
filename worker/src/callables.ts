@@ -266,6 +266,7 @@ const NOTIFICATION_ROUTES: Record<string, string> = {
   unregisterFcmToken: "unregisterToken",
   markNotificationRead: "markRead",
   markAllNotificationsRead: "markAllRead",
+  deleteNotification: "deleteNotification",
 };
 
 const GAME_ROUTES: Record<string, string> = {
