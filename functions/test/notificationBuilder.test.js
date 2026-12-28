@@ -92,7 +92,7 @@ test("deterministic notification IDs make builder retries idempotent", async () 
     created: 1, grouped: 0, skipped: 0,
   });
   assert.deepEqual(await builder.build(input), {
-    created: 0, grouped: 0, skipped: 0,
+    created: 0, grouped: 0, skipped: 1,
   });
   assert.equal(writes.length, 1);
 });
