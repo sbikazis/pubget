@@ -268,3 +268,25 @@ Implemented on the same PR branch:
 - All lifecycle mutations are server transactions against the authenticated user's own notification path. Firestore rules continue to deny client create/update/delete.
 - Pagination is stable for equal `createdAt` values because document ID is the explicit secondary order and cursor field.
 - CI and all notification lifecycle tests must pass at the current PR head before Session 3 is declared complete.
+
+## 9. Session 4 — Notification Center & UI
+
+Implemented on `fix/notifications-system`:
+
+- Realtime inbox snapshots now replace the prior live window while retaining older pages already fetched. Notifications removed remotely no longer remain as stale live rows.
+- First-page stream errors and premature stream completion both complete the provider's open operation; the inbox cannot wait forever for a first result.
+- Live notification errors preserve already loaded rows and expose a retry banner rather than replacing real cached content with an empty/error screen.
+- Pagination failures are tracked separately from the first-page state. Existing notifications remain visible and older-page loading can be retried.
+- Pull-to-refresh re-subscribes to the authoritative Firestore streams.
+- Read and delete actions update the visible list after successful repository operations. Unread badge totals remain sourced exclusively from the user-document stream to avoid optimistic double-decrements and counter drift.
+- Count stream closure/errors are surfaced instead of silently leaving a stale counter without diagnostics.
+- Added bilingual copy for refresh recovery, older-page retry and delete accessibility labels.
+- Added provider coverage for live first-page replacement, preserving older pages, count stream updates, stream completion before first data, delete failure, pagination retry, and read-state updates.
+- Added widget coverage for the empty and failed inbox states; failure tests assert that real errors are not replaced by sample content.
+
+Acceptance notes:
+- Loading exits on stream data, error, or completion.
+- Empty, error, offline, loaded, refreshing and loading-more states use the existing shared state system.
+- A failed older-page request does not hide previously loaded notifications.
+- Badge counts are server-authoritative; the provider does not locally guess cross-domain unread totals.
+- CI verification is required before Session 4 is marked complete.
