@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
+import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../../groups/repositories/group_worker_client.dart';
 import '../models/social_models.dart';
@@ -100,11 +102,13 @@ final class FirebaseSocialRepository implements SocialRepository {
   }
 
   static Failure _mapFailure(Object error) {
+    if (error is FirebaseException) return mapFirebaseFailure(error);
     if (error is GroupWorkerException) {
       return switch (error.statusCode) {
+        408 => const TimeoutError(),
         401 || 403 => PermissionError(error.message),
         404 => NotFoundError(error.message),
-        429 => NetworkError(error.message),
+        429 => RateLimitedError(error.message),
         400 || 409 => ValidationError(error.message),
         >= 500 => UnavailableError(error.message),
         _ => UnknownError(error.message),
@@ -118,8 +122,11 @@ final class FirebaseSocialRepository implements SocialRepository {
         'invalid-argument' || 'failed-precondition' => ValidationError(
           error.message ?? 'This social action is not available.',
         ),
-        'resource-exhausted' || 'unavailable' => const NetworkError(
+        'resource-exhausted' => const RateLimitedError(
           'Please wait a moment and try again.',
+        ),
+        'unavailable' || 'deadline-exceeded' => const UnavailableError(
+          'The social service is temporarily unavailable.',
         ),
         _ => UnknownError(error.message ?? 'Social action failed.'),
       };

@@ -54,7 +54,7 @@ void main() {
       }
     });
 
-    test('a transport error is only offline when the platform agrees', () {
+    test('a transport error is only offline when the platform confirms link-down', () {
       expect(
         classifyPubgetFailure(
           const NetworkError(),
@@ -67,6 +67,17 @@ void main() {
           const NetworkError(),
           linkStatus: NetworkStatus.online,
         ),
+        PubgetFailureKind.serviceUnavailable,
+      );
+      expect(
+        classifyPubgetFailure(
+          const NetworkError(),
+          linkStatus: NetworkStatus.unknown,
+        ),
+        PubgetFailureKind.serviceUnavailable,
+      );
+      expect(
+        classifyPubgetFailure(const NetworkError()),
         PubgetFailureKind.serviceUnavailable,
       );
     });
@@ -104,10 +115,11 @@ void main() {
         ),
         PubgetFailureKind.offline,
       );
-      // No provider (isolated widget / fixture): preserve the legacy verdict.
+      // Without an authoritative link-down signal, an offline hint cannot
+      // prove the device has lost internet access.
       expect(
         classifyPubgetFailure(null, offlineHint: true),
-        PubgetFailureKind.offline,
+        PubgetFailureKind.serviceUnavailable,
       );
     });
   });
@@ -124,11 +136,33 @@ void main() {
       expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
     });
 
-    testWidgets('offline stays offline when the platform agrees', (
+    testWidgets('an unverified probe does not claim the device is offline', (
       tester,
     ) async {
       final network = await service(online: false);
       addTearDown(network.dispose);
+      await pumpSurface(tester, const PubgetOfflineState(), network: network);
+
+      expect(find.byType(PubgetServiceUnavailableState), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+    });
+
+
+    testWidgets('confirmed platform link-down displays the offline state', (
+      tester,
+    ) async {
+      final network = NetworkService(
+        probe: () async => false,
+        // A finite platform event proves link-down without leaving an open
+        // broadcast controller alive after this widget test completes.
+        linkChanges: Stream<bool>.value(false),
+        initialLinkState: () async => false,
+      );
+      network.start();
+      addTearDown(network.dispose);
+      // testWidgets runs in a fake-async zone; use a tester pump to flush the
+      // finite stream event instead of Future.delayed, which never advances.
+      await tester.pump();
       await pumpSurface(tester, const PubgetOfflineState(), network: network);
 
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
@@ -145,7 +179,9 @@ void main() {
           child: Text('content'),
         ),
       );
-      expect(find.byType(PubgetOfflineState), findsOneWidget);
+      // Without a NetworkService, the offline hint is unverified and must
+      // resolve to service-unavailable rather than claiming link-down.
+      expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
 
       await pumpSurface(
         tester,

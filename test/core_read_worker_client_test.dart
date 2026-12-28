@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart';
@@ -26,6 +27,23 @@ void main() {
       expect(captured!.url.toString(), 'https://worker.example/core/discovery');
       expect(captured!.headers['Authorization'], 'Bearer test-token');
       expect(jsonDecode(captured!.body), {'section': 'groups'});
+    });
+
+    test('applies the configured request timeout', () async {
+      final client = HttpCoreReadWorkerClient(
+        tokenProvider: () async => 'test-token',
+        workerUrl: 'https://worker.example',
+        requestTimeout: const Duration(milliseconds: 1),
+        httpClient: MockClient((_) async {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          return Response('{}', 200);
+        }),
+      );
+
+      await expectLater(
+        client.post('/core/discovery'),
+        throwsA(isA<TimeoutException>()),
+      );
     });
 
     test('maps backend failures to typed HTTP status failures', () async {

@@ -11,7 +11,7 @@ final class UnavailableGroupRepository implements GroupRepository {
 
   final String message;
 
-  FailureResult<T> _fail<T>() => FailureResult<T>(NetworkError(message));
+  FailureResult<T> _fail<T>() => FailureResult<T>(UnavailableError(message));
 
   @override
   Future<Result<Group>> createGroup(GroupDraft draft) async => _fail();

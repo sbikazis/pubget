@@ -36,6 +36,7 @@ final class HttpCoreReadWorkerClient implements CoreReadWorkerClient {
     required Future<String?> Function() tokenProvider,
     http.Client? httpClient,
     String? workerUrl,
+    this.requestTimeout = const Duration(seconds: 20),
   }) : _tokenProvider = tokenProvider,
        _http = httpClient ?? http.Client(),
        _workerUrl = (workerUrl ?? defaultR2WorkerUrl).replaceFirst(
@@ -46,6 +47,7 @@ final class HttpCoreReadWorkerClient implements CoreReadWorkerClient {
   final Future<String?> Function() _tokenProvider;
   final http.Client _http;
   final String _workerUrl;
+  final Duration requestTimeout;
 
   factory HttpCoreReadWorkerClient.forFirebase({
     FirebaseAuth? auth,
@@ -83,7 +85,7 @@ final class HttpCoreReadWorkerClient implements CoreReadWorkerClient {
         'Content-Type': 'application/json',
       },
       body: jsonEncode(payload ?? <String, dynamic>{}),
-    );
+    ).timeout(requestTimeout);
 
     Map<String, dynamic> body;
     try {

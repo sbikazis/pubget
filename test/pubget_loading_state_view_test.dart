@@ -44,7 +44,9 @@ void main() {
     expect(find.byType(PubgetErrorState), findsOneWidget);
 
     await pumpState(tester, LoadingState.offline);
-    expect(find.byType(PubgetOfflineState), findsOneWidget);
+    // No platform link-down signal is available in this isolated fixture.
+    // The honest fallback is service-unavailable, not a false offline claim.
+    expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
   });
 
   testWidgets('refresh and pagination use distinct progress positions', (

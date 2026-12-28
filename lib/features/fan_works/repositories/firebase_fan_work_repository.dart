@@ -599,7 +599,7 @@ Failure _fanWorkFailure(Object error) {
       404 => NotFoundError(error.message),
       400 || 409 => ValidationError(error.message),
       429 => RateLimitedError(error.message),
-      503 => const NetworkError('Check your connection and try again.'),
+      503 => const UnavailableError('The Fan Work service is temporarily unavailable.'),
       _ => mapFirebaseFailure(error, message: 'This Fan Work action failed.'),
     };
   }
@@ -617,9 +617,8 @@ Failure _fanWorkFailure(Object error) {
       // A host that cannot be reached must not leak the raw platform text
       // (e.g. the literal "UNAVAILABLE" the Functions SDK puts on the message);
       // the copy below is the user-facing sentence.
-      'unavailable' || 'deadline-exceeded' => const NetworkError(
-        'Check your connection and try again.',
-      ),
+      'unavailable' => const UnavailableError('The Fan Work service is temporarily unavailable.'),
+      'deadline-exceeded' => const TimeoutError('The Fan Work request timed out.'),
       // §15.2 daily upload quota and other rate limits: the server names the
       // limit in its message, so surface that (with a safe fallback).
       'resource-exhausted' => RateLimitedError(
@@ -638,11 +637,14 @@ Failure _fanWorkFailure(Object error) {
       (error.code == 'canceled' || error.code == 'cancelled')) {
     return const CancelledError('Upload canceled.');
   }
-  if (error is FirebaseException &&
-      (error.code == 'unavailable' ||
-          error.code == 'deadline-exceeded' ||
-          error.code == 'network-request-failed')) {
+  if (error is FirebaseException && error.code == 'network-request-failed') {
     return const NetworkError('Check your connection and try again.');
+  }
+  if (error is FirebaseException && error.code == 'unavailable') {
+    return const UnavailableError('The Fan Work service is temporarily unavailable.');
+  }
+  if (error is FirebaseException && error.code == 'deadline-exceeded') {
+    return const TimeoutError('The Fan Work request timed out.');
   }
   if (error is FirebaseException && error.code == 'permission-denied') {
     return const PermissionError("You don't have permission.");

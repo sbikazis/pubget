@@ -6,10 +6,9 @@ import 'network_probe.dart';
 
 /// Axis Zero — three verdicts, not two.
 ///
-/// `unknown` is the honest answer when the platform says the link is up but a
-/// one-shot reachability probe fails. It must never be presented as a confirmed
-/// outage: the user may have perfectly working internet and a broken DNS
-/// resolver, a captive portal, or a transiently blocked 204 endpoint.
+/// `unknown` is the honest answer until connectivity is verified. A failed
+/// one-shot probe is not a confirmed outage: the user may have working internet
+/// and a broken DNS resolver, captive portal, or transiently blocked endpoint.
 enum NetworkStatus { online, offline, unknown }
 
 /// A lightweight reachability *hint*, never an authority on Firebase health.
@@ -20,9 +19,9 @@ enum NetworkStatus { online, offline, unknown }
 ///   The platform tells us when the radio changes; a single HTTPS-204 probe
 ///   only verifies that the internet behind that link is actually reachable.
 ///   No timers, no polling loop, no false "no connection" banner.
-/// * **Polling (legacy / injected tests).** Without [linkChanges] the original
-///   periodic behaviour is preserved exactly, so existing consumers and
-///   fixtures keep their contract.
+/// * **Probe-only mode (tests / unsupported platforms).** Without [linkChanges],
+///   failed probes remain `unknown`; only an explicit platform link-down event
+///   can establish `offline`.
 class NetworkService extends ChangeNotifier {
   NetworkService({
     Future<bool> Function()? probe,
@@ -45,11 +44,13 @@ class NetworkService extends ChangeNotifier {
   Timer? _timer;
   StreamSubscription<bool>? _linkSubscription;
   Future<void>? _refreshInFlight;
-  NetworkStatus _status = NetworkStatus.offline;
+  // Until positive evidence exists, the network state is unknown—not offline.
+  NetworkStatus _status = NetworkStatus.unknown;
   bool _disposed = false;
   bool _resolved = false;
   bool _started = false;
   bool _linkIsUp = true;
+  bool _hasReceivedLinkEvent = false;
 
   NetworkStatus get status => _status;
   bool get hasResolved => _resolved;
@@ -106,8 +107,8 @@ class NetworkService extends ChangeNotifier {
       hasLink = true;
     }
     if (_disposed) return;
-    _linkIsUp = hasLink;
-    if (!hasLink) {
+    if (!_hasReceivedLinkEvent) _linkIsUp = hasLink;
+    if (!_linkIsUp) {
       _publish(NetworkStatus.offline);
       return;
     }
@@ -116,11 +117,15 @@ class NetworkService extends ChangeNotifier {
 
   void _onLinkEvent(bool hasLink) {
     if (_disposed) return;
+    _hasReceivedLinkEvent = true;
     _linkIsUp = hasLink;
     if (!hasLink) {
       _publish(NetworkStatus.offline);
       return;
     }
+    // A link-up event invalidates the previous offline verdict immediately.
+    // Requests may proceed while reachability is re-verified.
+    _publish(NetworkStatus.unknown);
     unawaited(refresh());
   }
 
@@ -161,17 +166,25 @@ class NetworkService extends ChangeNotifier {
 
     if (_disposed) return;
 
+    // A stale in-flight probe must not overwrite a newer authoritative
+    // platform event that says the link is down.
+    if (_linkChanges != null && !_linkIsUp) {
+      _publish(NetworkStatus.offline);
+      return;
+    }
+
     if (online) {
       _publish(NetworkStatus.online);
       return;
     }
 
-    // Event-driven mode: a failed probe while the OS reports a live link is
-    // inconclusive, never a confirmed outage. Polling mode keeps its old
-    // contract (probe failure == offline) so existing fixtures stay valid.
-    final next = _linkChanges != null && _linkIsUp
-        ? NetworkStatus.unknown
-        : NetworkStatus.offline;
+    // A failed reachability probe does not prove the device is offline.
+    // Only an explicit platform link-down event is authoritative evidence
+    // for `offline`; DNS failures, captive portals, blocked probes and
+    // transient endpoint failures remain `unknown` in every mode.
+    final next = _linkChanges != null && !_linkIsUp
+        ? NetworkStatus.offline
+        : NetworkStatus.unknown;
     _publish(next);
   }
 

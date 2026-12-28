@@ -207,7 +207,7 @@ final class FirebaseAuthRepository implements AuthRepository {
         'network-request-failed' => const NetworkError(
           'Network unavailable. Check your connection and try again.',
         ),
-        'too-many-requests' => const NetworkError(
+        'too-many-requests' => const RateLimitedError(
           'Too many attempts. Please try again later.',
         ),
         'operation-not-allowed' => const PermissionError(

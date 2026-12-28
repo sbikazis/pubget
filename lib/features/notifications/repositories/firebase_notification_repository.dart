@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/api/core_read_worker_client.dart';
 import '../../../core/errors/failure.dart';
+import '../../../core/errors/firebase_failure_mapper.dart';
 import '../../../core/errors/result.dart';
 import '../models/app_notification.dart';
 import '../models/unread_counts.dart';
@@ -156,18 +157,15 @@ int _count(DocumentSnapshot<Map<String, dynamic>> snapshot, String field) =>
     ((snapshot.data()?[field] as num?)?.toInt() ?? 0).clamp(0, 9999);
 
 Failure _failure(Object error) {
-  if (error is FirebaseException &&
-      (error.code == 'unavailable' || error.code == 'deadline-exceeded')) {
-    return const NetworkError('Check your connection and try again.');
-  }
+  if (error is FirebaseException) return mapFirebaseFailure(error);
   if (error is CoreReadWorkerException) {
+    if (error.statusCode == 408) return const TimeoutError();
     if (error.statusCode == 401 || error.statusCode == 403) {
       return PermissionError(error.message);
     }
-    if (error.statusCode == 429 || error.statusCode >= 500) {
-      return NetworkError(error.message);
-    }
+    if (error.statusCode == 429) return RateLimitedError(error.message);
+    if (error.statusCode >= 500) return UnavailableError(error.message);
     return ValidationError(error.message);
   }
-  return UnknownError(error.toString());
+  return mapFirebaseFailure(error);
 }

@@ -54,12 +54,12 @@ PubgetFailureKind classifyPubgetFailure(
   if (failure is NetworkError) {
     // A broken transport is only "no internet" when the platform agrees.
     // If the link is up, this is the service failing — not the user's Wi-Fi.
-    return linkStatus == NetworkStatus.online
-        ? PubgetFailureKind.serviceUnavailable
-        : PubgetFailureKind.offline;
+    return linkStatus == NetworkStatus.offline
+        ? PubgetFailureKind.offline
+        : PubgetFailureKind.serviceUnavailable;
   }
   if (failure == null && offlineHint) {
-    return linkStatus == null || linkStatus == NetworkStatus.offline
+    return linkStatus == NetworkStatus.offline
         ? PubgetFailureKind.offline
         : PubgetFailureKind.serviceUnavailable;
   }

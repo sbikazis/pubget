@@ -14,8 +14,8 @@ FirebaseException _storageException(String code) => FirebaseException(
 
 void main() {
   group('mapMediaException transient classification', () {
-    test('unknown, internal and deadline-exceeded are service outages', () {
-      for (final code in <String>['unknown', 'internal', 'deadline-exceeded']) {
+    test('unknown and internal are service outages', () {
+      for (final code in <String>['unknown', 'internal']) {
         final failure = mapMediaException(_storageException(code));
         expect(
           failure,
@@ -24,6 +24,17 @@ void main() {
         );
         expect(failure.message, isNot(contains('connection')));
       }
+    });
+
+    test('deadline-exceeded is a timeout, not a generic outage', () {
+      expect(
+        mapMediaException(_storageException('deadline-exceeded')),
+        isA<TimeoutError>(),
+      );
+      expect(
+        mapMediaException(_storageException('retry-limit-exceeded')),
+        isA<UnavailableError>(),
+      );
     });
 
     test('a true transport failure stays a NetworkError', () {

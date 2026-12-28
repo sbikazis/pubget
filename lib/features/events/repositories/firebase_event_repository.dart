@@ -386,7 +386,8 @@ Failure _eventFailure(Object error) {
       401 || 403 => PermissionError(error.message),
       404 => NotFoundError(error.message),
       400 || 409 => ValidationError(error.message),
-      429 || 503 => NetworkError(error.message),
+      429 => RateLimitedError(error.message),
+      503 => UnavailableError(error.message),
       _ => mapFirebaseFailure(error, message: 'This event action failed.'),
     };
   }
@@ -396,10 +397,14 @@ Failure _eventFailure(Object error) {
         error.message ?? "You don't have permission.",
       ),
       'not-found' => NotFoundError(error.message ?? 'Event not found.'),
-      'unavailable' ||
-      'resource-exhausted' ||
-      'deadline-exceeded' => NetworkError(
-        error.message ?? 'Check your connection and try again.',
+      'unavailable' => UnavailableError(
+        error.message ?? 'The event service is temporarily unavailable.',
+      ),
+      'resource-exhausted' => RateLimitedError(
+        error.message ?? 'Too many event requests. Please wait.',
+      ),
+      'deadline-exceeded' => TimeoutError(
+        error.message ?? 'The event request timed out.',
       ),
       'already-exists' => ValidationError(
         error.message ?? 'You already submitted a response.',

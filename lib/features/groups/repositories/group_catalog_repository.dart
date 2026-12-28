@@ -176,7 +176,7 @@ final class FirebaseGroupCatalogRepository implements GroupCatalogRepository {
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {
-      return Success<T>(await runWithRetry(action, mapError: catalogFailure));
+      return Success<T>(await runWithRetry(action, mapError: catalogFailure, retrySafe: true));
     } on Object catch (error) {
       return FailureResult<T>(catalogFailure(error));
     }
@@ -203,8 +203,11 @@ Failure catalogFailure(Object error) {
       'unauthenticated' || 'permission-denied' => PermissionError(
         error.message ?? 'You are not allowed to browse the catalog.',
       ),
-      'unavailable' || 'deadline-exceeded' => NetworkError(
-        error.message ?? 'The catalog is unreachable right now.',
+      'unavailable' => UnavailableError(
+        error.message ?? 'The catalog service is temporarily unavailable.',
+      ),
+      'deadline-exceeded' => TimeoutError(
+        error.message ?? 'The catalog request timed out.',
       ),
       'resource-exhausted' => RateLimitedError(
         error.message ?? 'Too many requests. Please wait a moment.',

@@ -182,8 +182,10 @@ final class HttpFanWorkUploadTransport implements FanWorkUploadTransport {
       403 => const PermissionError('This upload is no longer authorized.'),
       400 || 413 => const ValidationError('That file cannot be uploaded here.'),
       404 => const NotFoundError('The upload session has expired.'),
-      408 || 429 => const RateLimitedError('The upload is busy. Try again.'),
-      _ => NetworkError(
+      408 => const TimeoutError('The upload timed out. Try again.'),
+      429 => const RateLimitedError('The upload service is busy. Try again.'),
+      >= 500 => const UnavailableError('The upload service is temporarily unavailable.'),
+      _ => UnknownError(
         reason == null || reason.isEmpty
             ? 'The upload failed.'
             : 'The upload failed: $reason',
