@@ -417,7 +417,53 @@ function createNotificationTriggers({ db, builder }) {
     });
   }
 
+  async function groupRankAudit(event) {
+    const audit = event.data && event.data.data();
+    if (!audit || !audit.targetUid || !audit.type) return;
+    const typeByAudit = {
+      warning: "member_warning",
+      manual_assign: Number(audit.to === undefined ? 0 : 1) ? "rank_changed" : "rank_changed",
+      auto_promote: "rank_promoted",
+      auto_demote: "rank_demoted",
+    };
+    const notificationType = typeByAudit[audit.type];
+    if (!notificationType) return;
+    const groupId = event.params.groupId;
+    const group = await db.collection("groups").doc(groupId).get();
+    if (!group.exists) return;
+    const groupName = group.data()?.name || "مجموعة";
+    const promoted = audit.type === "auto_promote" ||
+      (audit.type === "manual_assign" &&
+        Number(audit.to === undefined ? 0 : 1) > 0);
+    const body = audit.type === "warning"
+      ? String(audit.reason || "تلقيت تحذيراً من إدارة المجموعة").slice(0, 240)
+      : audit.type === "auto_demote"
+        ? `تم تحديث رتبتك إلى ${String(audit.to || "")} في مجموعة ${groupName}.`
+        : `تم تحديث رتبتك إلى ${String(audit.to || "")} في مجموعة ${groupName}.`;
+    return builder.build({
+      id: `group_rank_${event.id}`,
+      recipientIds: [audit.targetUid],
+      type: notificationType,
+      actorId: audit.byUid || null,
+      targetId: groupId,
+      action: audit.type === "warning" ? "member_warned" : "rank_changed",
+      destination: `/group?groupId=${encodeURIComponent(groupId)}`,
+      metadata: {
+        groupId,
+        groupName,
+        from: audit.from || null,
+        to: audit.to || null,
+        reason: audit.reason || null,
+      },
+      title: audit.type === "warning"
+        ? "تحذير من إدارة المجموعة"
+        : promoted ? "تم تحديث رتبتك" : "تحديث رتبتك",
+      body,
+    });
+  }
+
   return {
+    groupRankAudit,
     kirariPublished,
     kirariComment,
     kirariLike,
