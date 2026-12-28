@@ -249,3 +249,22 @@ Implemented in the same PR:
 - Economy, Fan Works, Mafia and Edit outcome producers now use the shared retry helper; the canonical builder's deterministic IDs/event receipts make repeated attempts idempotent.
 - Added unit tests for transient recovery, backoff bounds and exhaustion behavior; included the suite and syntax check in Functions CI.
 - FCM delivery remains separately best-effort as recorded above; these retries cover inbox notification creation, not ambiguous push transport outcomes.
+
+## 9. Session 3 — Notification Lifecycle & Database
+
+Implemented on the same PR branch:
+
+- `markRead` remains owner-scoped and transactional. It reads the notification and user counter in the same transaction, and only decrements when the notification exists and is unread. Repeated reads are no-ops.
+- `markAllRead` processes bounded pages of up to 400 notification documents. It re-reads every candidate inside the transaction and decrements global and typed unread counters only for documents still unread. Notifications created after a page query are not accidentally marked read.
+- Added `deleteNotification` as an authenticated callable. It can address only the caller's own notification path. Deleting an unread item decrements the global counter and its matching group/private/mention counter in the same transaction; deleting a read or missing item does not decrement anything.
+- Exposed deletion through the Firebase callable, Worker callable bridge, Flutter repository, provider and inbox tile. Client Firestore notification writes remain denied; the server remains authoritative.
+- Inbox queries use `createdAt DESC, documentId DESC`; older pages use the same two-field cursor, so equal timestamps have deterministic pagination order.
+- Firestore notification and unread-count stream errors now become typed `FailureResult` data events. Provider stream errors and completion-before-first-data are handled so opening the inbox cannot wait forever.
+- Added callable regression tests for idempotent mark-read, mark-all counter/type updates, delete-read/delete-unread behavior, and auth/input validation. Added Flutter provider tests for delete state and stream termination.
+
+### Session 3 consistency notes
+
+- Notification count semantics are per inbox document, not per grouped event. A grouped notification contributes one unread item; reopening it after a new event increments the unread counters once.
+- All lifecycle mutations are server transactions against the authenticated user's own notification path. Firestore rules continue to deny client create/update/delete.
+- Pagination is stable for equal `createdAt` values because document ID is the explicit secondary order and cursor field.
+- CI and all notification lifecycle tests must pass at the current PR head before Session 3 is declared complete.
