@@ -420,7 +420,7 @@ function createNotificationTriggers({ db, builder }) {
   async function groupRankAudit(event) {
     const audit = event.data && event.data.data();
     if (!audit || !audit.targetUid || !audit.type) return;
-    const rankOrder = ["ronin", "samurai", "hatamoto", "daimyo", "shogun", "mikado"];
+    const rankOrder = ["ronin", "gokenin", "samurai", "hatamoto", "daimyo", "shogun", "mikado"];
     const fromRank = rankOrder.indexOf(String(audit.from || ""));
     const toRank = rankOrder.indexOf(String(audit.to || ""));
     const promoted = audit.type === "auto_promote" ||
