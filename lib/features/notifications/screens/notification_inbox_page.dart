@@ -66,6 +66,7 @@ class NotificationInboxPage extends StatelessWidget {
                     await AppNavigation.go(context, item.destination);
                   }
                 },
+                onDelete: () => unawaited(provider.deleteNotification(item)),
               );
             },
           ),
@@ -98,10 +99,15 @@ class NotificationInboxPage extends StatelessWidget {
 }
 
 class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.item, required this.onTap});
+  const _NotificationTile({
+    required this.item,
+    required this.onTap,
+    required this.onDelete,
+  });
 
   final AppNotification item;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +155,11 @@ class _NotificationTile extends StatelessWidget {
           ),
           if (item.isUnread)
             const Icon(Icons.circle, size: 10, color: Colors.red),
+          IconButton(
+            tooltip: 'Delete notification',
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline),
+          ),
         ],
       ),
     );
