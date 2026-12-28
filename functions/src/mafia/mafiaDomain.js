@@ -4,6 +4,7 @@ const { ROLE_PERMISSIONS, normalizeRole } = require("../groupsDomain");
 const { ROLE_POSITIONS, hasPermission } = require("../pubgetRanks");
 const { postFromActivity } = require("../chatCardWriter");
 const { toMafiaActivity } = require("./mafiaActivity");
+const { buildNotificationWithRetry } = require("../notificationRetry");
 
 const TITLE_MAX = 80;
 // Master Spec 13.2: a Mafia lobby holds 7-15 players.
@@ -118,7 +119,7 @@ function createMafiaDomain({
     if (!notificationBuilder || typeof notificationBuilder.build !== "function") {
       return Promise.resolve();
     }
-    return notificationBuilder.build(payload).catch(() => {});
+    return buildNotificationWithRetry(notificationBuilder, payload).catch(() => {});
   }
 
   async function listGroupMemberIds(groupId) {
