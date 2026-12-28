@@ -25,7 +25,9 @@ class NotificationInboxPage extends StatelessWidget {
         title: Text(copy.inboxTitle),
         actions: <Widget>[
           TextButton(
-            onPressed: provider.unreadCount > 0 ? provider.markAllAsRead : null,
+            onPressed: provider.unreadCount > 0
+                ? () => unawaited(provider.markAllAsRead())
+                : null,
             child: Text(copy.markAllRead),
           ),
         ],
@@ -45,30 +47,71 @@ class NotificationInboxPage extends StatelessWidget {
         ),
         offline: PubgetOfflineState(
           key: const Key('notification-inbox-retry-offline'),
+          failure: provider.failure,
           onRetry: () => unawaited(provider.retry()),
         ),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (event) {
-            if (event.metrics.extentAfter < 240) provider.loadMore();
-            return false;
-          },
-          child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            itemCount: provider.items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-            itemBuilder: (context, index) {
-              final item = provider.items[index];
-              return _NotificationTile(
-                item: item,
-                onTap: () async {
-                  await provider.markAsRead(item);
-                  if (context.mounted) {
-                    await AppNavigation.go(context, item.destination);
-                  }
-                },
-                onDelete: () => unawaited(provider.deleteNotification(item)),
-              );
+        loadingMoreIndicator: const Padding(
+          padding: EdgeInsets.all(AppSpacing.md),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        child: RefreshIndicator(
+          onRefresh: provider.retry,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (event) {
+              if (event.metrics.extentAfter < 240) {
+                unawaited(provider.loadMore());
+              }
+              return false;
             },
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              itemCount: provider.items.length +
+                  (provider.failure != null ? 1 : 0) +
+                  (provider.paginationFailure != null || provider.hasMore ? 1 : 0),
+              separatorBuilder: (_, _) =>
+                  const SizedBox(height: AppSpacing.sm),
+              itemBuilder: (context, index) {
+                if (provider.failure != null && index == 0) {
+                  return PubgetStaleBanner(
+                    message: copy.refreshError,
+                    onRetry: () => unawaited(provider.retry()),
+                  );
+                }
+                final contentIndex =
+                    index - (provider.failure != null ? 1 : 0);
+                if (contentIndex >= provider.items.length) {
+                  if (provider.paginationFailure != null) {
+                    return Center(
+                      child: TextButton.icon(
+                        onPressed: () => unawaited(provider.loadMore()),
+                        icon: const Icon(Icons.refresh),
+                        label: Text(copy.loadMoreRetry),
+                      ),
+                    );
+                  }
+                  return provider.isLoadingMore
+                      ? const Padding(
+                          padding: EdgeInsets.all(AppSpacing.md),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      : const SizedBox.shrink();
+                }
+                final item = provider.items[contentIndex];
+                return _NotificationTile(
+                  item: item,
+                  onTap: () async {
+                    await provider.markAsRead(item);
+                    if (context.mounted) {
+                      await AppNavigation.go(context, item.destination);
+                    }
+                  },
+                  onDelete: () =>
+                      unawaited(provider.deleteNotification(item)),
+                  deleteLabel: copy.deleteNotification,
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -103,11 +146,13 @@ class _NotificationTile extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onDelete,
+    required this.deleteLabel,
   });
 
   final AppNotification item;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final String deleteLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +201,7 @@ class _NotificationTile extends StatelessWidget {
           if (item.isUnread)
             const Icon(Icons.circle, size: 10, color: Colors.red),
           IconButton(
-            tooltip: 'Delete notification',
+            tooltip: deleteLabel,
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline),
           ),
@@ -174,9 +219,8 @@ class _NotificationTile extends StatelessWidget {
     'kirari_comment' || 'kirari_comment_reply' => Icons.mode_comment_outlined,
     'kirari_comment_like' || 'kirari_like' => Icons.favorite_outline,
     'kirari_published' => Icons.play_circle_outline,
-    'game_invite' ||
-    'game_started' ||
-    'game_completed' => Icons.sports_esports_outlined,
+    'game_invite' || 'game_started' || 'game_completed' =>
+      Icons.sports_esports_outlined,
     'achievement_unlocked' => Icons.emoji_events_outlined,
     'edit_published' => Icons.movie_filter_outlined,
     'edit_failed' => Icons.error_outline,
@@ -204,9 +248,10 @@ class _NotificationTile extends StatelessWidget {
     }
     if (item.isGrouped) {
       return switch (item.type) {
-        'kirari_like' ||
-        'kirari_comment_like' => copy.groupedLikes(item.groupCount),
-        'kirari_comment' || 'kirari_comment_reply' => copy.groupedComments(item.groupCount),
+        'kirari_like' || 'kirari_comment_like' =>
+          copy.groupedLikes(item.groupCount),
+        'kirari_comment' || 'kirari_comment_reply' =>
+          copy.groupedComments(item.groupCount),
         'group_message' => copy.groupedGroupMessages(item.groupCount),
         'join_request' => copy.groupedJoinRequests(item.groupCount),
         'friend_request' => copy.groupedFriendRequests(item.groupCount),
