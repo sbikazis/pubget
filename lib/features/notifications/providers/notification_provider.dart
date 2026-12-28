@@ -52,25 +52,45 @@ final class NotificationProvider extends ChangeNotifier {
     final firstPage = Completer<void>();
     _itemsSubscription = _repository
         .getNotifications(uid, limit: pageSize)
-        .listen((result) {
-          _receive(result);
-          if (!firstPage.isCompleted) firstPage.complete();
-        });
-    _countSubscription = _repository.watchUnreadCounts(uid).listen((result) {
-      result.fold(
-        onSuccess: (counts) {
-          _unreadCount = counts.notifications;
-          _groupsUnreadCount = counts.groups;
-          _privateUnreadCount = counts.privateChats;
-          _mentionsUnreadCount = counts.mentions;
-          _safeNotify();
-        },
-        onFailure: (failure) {
-          _failure = failure;
-          _safeNotify();
-        },
-      );
-    });
+        .listen(
+          (result) {
+            _receive(result);
+            if (!firstPage.isCompleted) firstPage.complete();
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            _setFailure(UnknownError(error.toString()));
+            _safeNotify();
+            if (!firstPage.isCompleted) firstPage.complete();
+          },
+          onDone: () {
+            if (!firstPage.isCompleted) {
+              _setFailure(const UnknownError('Notification stream closed before its first result.'));
+              _safeNotify();
+              firstPage.complete();
+            }
+          },
+        );
+    _countSubscription = _repository.watchUnreadCounts(uid).listen(
+      (result) {
+        result.fold(
+          onSuccess: (counts) {
+            _unreadCount = counts.notifications;
+            _groupsUnreadCount = counts.groups;
+            _privateUnreadCount = counts.privateChats;
+            _mentionsUnreadCount = counts.mentions;
+            _safeNotify();
+          },
+          onFailure: (failure) {
+            _failure = failure;
+            _safeNotify();
+          },
+        );
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _failure = UnknownError(error.toString());
+        _safeNotify();
+      },
+    );
     await firstPage.future;
   }
 
