@@ -39,15 +39,22 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       .orderBy(FieldPath.documentId, descending: true)
       .limit(limit)
       .snapshots()
-      .map<Result<List<AppNotification>>>(
-        (snapshot) => Success(
-          snapshot.docs
-              .map((doc) => AppNotification.fromMap(doc.data(), id: doc.id))
-              .toList(growable: false),
+      .transform(
+        StreamTransformer<
+          QuerySnapshot<Map<String, dynamic>>,
+          Result<List<AppNotification>>
+        >.fromHandlers(
+          handleData: (snapshot, sink) {
+            sink.add(Success(
+              snapshot.docs
+                  .map((doc) => AppNotification.fromMap(doc.data(), id: doc.id))
+                  .toList(growable: false),
+            ));
+          },
+          handleError: (error, stackTrace, sink) {
+            sink.add(FailureResult<List<AppNotification>>(_failure(error)));
+          },
         ),
-      )
-      .handleError(
-        (Object error) => FailureResult<List<AppNotification>>(_failure(error)),
       );
 
   @override
@@ -74,18 +81,23 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       .collection('users')
       .doc(uid)
       .snapshots()
-      .map<Result<UnreadCounts>>(
-        (snapshot) => Success(
-          UnreadCounts(
-            notifications: _count(snapshot, 'unreadNotificationsCount'),
-            groups: _count(snapshot, 'unreadGroupsCount'),
-            privateChats: _count(snapshot, 'unreadPrivateMessagesCount'),
-            mentions: _count(snapshot, 'unreadMentionsCount'),
-          ),
+      .transform(
+        StreamTransformer<
+          DocumentSnapshot<Map<String, dynamic>>,
+          Result<UnreadCounts>
+        >.fromHandlers(
+          handleData: (snapshot, sink) {
+            sink.add(Success(UnreadCounts(
+              notifications: _count(snapshot, 'unreadNotificationsCount'),
+              groups: _count(snapshot, 'unreadGroupsCount'),
+              privateChats: _count(snapshot, 'unreadPrivateMessagesCount'),
+              mentions: _count(snapshot, 'unreadMentionsCount'),
+            )));
+          },
+          handleError: (error, stackTrace, sink) {
+            sink.add(FailureResult<UnreadCounts>(_failure(error)));
+          },
         ),
-      )
-      .handleError(
-        (Object error) => FailureResult<UnreadCounts>(_failure(error)),
       );
 
   @override
