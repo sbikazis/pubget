@@ -119,7 +119,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           db.collection("users").doc(recipientId).collection("notifications")
             .doc(useGroup ? groupedDocId(normalizedGroupKey, recipientId) : id));
         const eventRefs = useGroup ? refs.map((ref) =>
-          ref.collection("events").doc(hashId(id))) : [];
+          ref.collection("events").doc(`${hashId(id)}_${hashId(id, 374761393)}`)) : [];
         const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
         const eventSnapshots = useGroup
           ? await Promise.all(eventRefs.map((ref) => transaction.get(ref)))
