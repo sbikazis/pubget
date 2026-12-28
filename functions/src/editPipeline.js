@@ -7,6 +7,7 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { moderateEditCopy } = require("./contentFilter");
 const { EDITS_CONFIG, EDIT_RENDITIONS } = require("./editsConfig");
+const { buildNotificationWithRetry } = require("./notificationRetry");
 
 /** Target vertical canvas — same as TikTok / IG Reels / YouTube Shorts. */
 const TARGET_W = 1080;
@@ -362,7 +363,7 @@ function createEditPipeline({
         const destination = `${deepLinkPrefix}?highlight=${encodeURIComponent(editId)}`;
     try {
       if (kind === "published") {
-        await notifications.build({
+        await buildNotificationWithRetry(notifications, {
           id: `edit_published_${editId}`,
           recipientIds: [creatorId],
           type: "edit_published",
@@ -378,7 +379,7 @@ function createEditPipeline({
         return;
       }
       if (kind === "needs_review") {
-        await notifications.build({
+        await buildNotificationWithRetry(notifications, {
           id: `edit_review_${editId}`,
           recipientIds: [creatorId],
           type: "edit_needs_review",
@@ -393,7 +394,7 @@ function createEditPipeline({
         });
         return;
       }
-      await notifications.build({
+      await buildNotificationWithRetry(notifications, {
         id: `edit_failed_${editId}`,
         recipientIds: [creatorId],
         type: "edit_failed",
