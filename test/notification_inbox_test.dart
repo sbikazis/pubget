@@ -114,7 +114,7 @@ final class _FakeNotificationRepository implements NotificationRepository {
     int limit = 30,
   }) {
     loads++;
-    if (emitStreamError) return Stream<List<AppNotification>>.error(StateError('stream failed'));
+    if (emitStreamError) return Stream<Result<List<AppNotification>>>.error(StateError('stream failed'));
     final error = failure;
     if (error != null) return Stream.value(FailureResult(error));
     return Stream.value(Success(page.take(limit).toList(growable: false)));
