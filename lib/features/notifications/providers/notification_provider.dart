@@ -155,7 +155,7 @@ final class NotificationProvider extends ChangeNotifier {
       return;
     }
     _replaceItem(_withReadAt(notification, DateTime.now()));
-    _unreadCount = (_unreadCount - 1).clamp(0, 999999);
+    _unreadCount = (_unreadCount - 1).clamp(0, 999999).toInt();
     _safeNotify();
   }
 
@@ -174,7 +174,7 @@ final class NotificationProvider extends ChangeNotifier {
         changed++;
       }
     }
-    _unreadCount = (_unreadCount - changed).clamp(0, 999999);
+    _unreadCount = (_unreadCount - changed).clamp(0, 999999).toInt();
     _safeNotify();
   }
 
@@ -188,7 +188,7 @@ final class NotificationProvider extends ChangeNotifier {
     _items.removeWhere((item) => item.id == notification.id);
     _liveIds.remove(notification.id);
     if (notification.isUnread) {
-      _unreadCount = (_unreadCount - 1).clamp(0, 999999);
+      _unreadCount = (_unreadCount - 1).clamp(0, 999999).toInt();
     }
     _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
     _safeNotify();
