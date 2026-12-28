@@ -8,7 +8,7 @@ function snapshot(value) {
   return { exists: value !== undefined, data: () => value };
 }
 
-function createDb(seed = {}) {
+function createDb(seed = {}, failingPaths = new Set()) {
   const values = new Map(Object.entries(seed));
   function collectionReference(prefix) {
     return {
@@ -28,7 +28,10 @@ function createDb(seed = {}) {
   }
   function reference(path) {
     return {
-      async get() { return snapshot(values.get(path)); },
+      async get() {
+        if (failingPaths.has(path)) throw new Error("simulated Firestore read failure");
+        return snapshot(values.get(path));
+      },
       collection(name) {
         return collectionReference(path + "/" + name);
       },
@@ -42,8 +45,8 @@ function createDb(seed = {}) {
   };
 }
 
-function setup(seed = {}) {
-  const db = createDb(seed);
+function setup(seed = {}, failingPaths = new Set()) {
+  const db = createDb(seed, failingPaths);
   const calls = [];
   const builder = {
     async build(value) {
@@ -280,4 +283,19 @@ test("group rank audit events notify only the affected member", async () => {
   assert.equal(calls[0].type, "rank_promoted");
   assert.equal(calls[0].actorId, "moderator-1");
   assert.equal(calls[0].targetId, "g1");
+});
+
+
+test("mute lookup failures fail closed instead of notifying muted recipients", async () => {
+  const { triggers, calls } = setup({
+    "groups/g1": { name: "Group One" },
+    "groups/g1/members/alice": { uid: "alice" },
+    "groups/g1/members/bob": { uid: "bob" },
+    "users/alice": { username: "Alice" },
+  }, new Set(["users/bob/mutedChats/groups_g1"]));
+  await assert.rejects(() => triggers.groupMessage({
+    params: { groupId: "g1", messageId: "m-fail-closed" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  }), /simulated Firestore read failure/);
+  assert.equal(calls.length, 0);
 });
