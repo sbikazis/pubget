@@ -1,27 +1,11 @@
 "use strict";
 
 const PUSH_TYPES = new Set([
-  "group_message",
-  "private_message",
-  "join_request",
-  "request_accepted",
-  "request_rejected",
-  "friend_request",
-  "respect_received",
-  "edit_published",
-  "edit_failed",
-  "edit_needs_review",
-  "event_starting",
-  "event_result_available",
-  // §21.1: results, achievements and important social activity must reach
-  // the user even when the inbox is not open.
-  "event_ended",
-  "game_completed",
-  "achievement_unlocked",
-  "friend_accepted",
-  "member_warning",
-  "kirari_comment",
-  "kirari_comment_reply",
+  "group_message", "private_message", "join_request", "request_accepted",
+  "request_rejected", "friend_request", "respect_received", "edit_published",
+  "edit_failed", "edit_needs_review", "event_starting", "event_result_available",
+  "event_ended", "game_completed", "achievement_unlocked", "friend_accepted",
+  "member_warning", "kirari_comment", "kirari_comment_reply",
 ]);
 
 function validId(value) {
@@ -45,14 +29,11 @@ function hashId(value, seed = 2166136261) {
   return hash.toString(36);
 }
 
-// A group lives in one deterministic document per recipient. No query, no
-// composite index, and two rebuilds of the same event always touch the same
-// document — the same idempotency guarantee as the ungrouped path.
 function groupedDocId(groupKey, recipientId) {
   return `g_${hashId(groupKey)}_${hashId(groupKey, 374761393)}_${hashId(recipientId)}`;
 }
 
-function createNotificationBuilder({ db, messaging, FieldValue }) {
+function createNotificationBuilder({ db, messaging, FieldValue, logger = console }) {
   async function tokensForUsers(userIds) {
     const result = [];
     for (let offset = 0; offset < userIds.length; offset += 30) {
@@ -61,7 +42,7 @@ function createNotificationBuilder({ db, messaging, FieldValue }) {
         .where("uid", "in", chunk).get();
       snapshot.docs.forEach((doc) => {
         const token = doc.data()?.token;
-        if (typeof token === "string" && token.length <= 4096) {
+        if (typeof token === "string" && token.length > 0 && token.length <= 4096) {
           result.push({ ref: doc.ref, token, uid: doc.data().uid });
         }
       });
@@ -73,8 +54,9 @@ function createNotificationBuilder({ db, messaging, FieldValue }) {
     const invalid = error && (
       error.code === "messaging/registration-token-not-registered" ||
       error.code === "messaging/invalid-registration-token");
-    if (!invalid) return;
-    await item.ref.delete().catch(() => {});
+    if (invalid) await item.ref.delete().catch((cleanupError) => {
+      logger.warn?.("Unable to remove invalid FCM token", cleanupError);
+    });
   }
 
   async function sendPush(notification, recipientIds, title, body) {
@@ -97,85 +79,105 @@ function createNotificationBuilder({ db, messaging, FieldValue }) {
           groupCount: String(notification.groupCount || 1),
         },
       });
-      await Promise.all(response.responses.map((item, index) =>
+      await Promise.all((response.responses || []).map((item, index) =>
         item.success ? null : removeInvalidToken(chunk[index], item.error)));
+      if (response.failureCount > 0) {
+        logger.warn?.("Some notification push deliveries failed", {
+          type: notification.type,
+          failureCount: response.failureCount,
+        });
+      }
     }
   }
 
   async function build({
-    id,
-    recipientIds,
-    type,
-    actorId = null,
-    targetId,
-    action,
-    destination,
-    metadata = {},
-    groupKey = null,
-    title,
-    body,
+    id, recipientIds, type, actorId = null, targetId, action, destination,
+    metadata = {}, groupKey = null, title, body,
     pushWorthy = PUSH_TYPES.has(type),
   }) {
     if (!validId(id) || !Array.isArray(recipientIds) || !validId(targetId) ||
-        !validId(action) || !validId(destination)) {
+        !validId(action) || !validId(destination) ||
+        !type || typeof type !== "string" || type.length > 80 ||
+        !metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
       throw new Error("Invalid notification builder input.");
     }
     const uniqueRecipients = [...new Set(recipientIds.filter(validId))];
+    if (uniqueRecipients.length === 0) {
+      return { created: 0, grouped: 0, skipped: 0 };
+    }
     const useGroup = typeof groupKey === "string" && groupKey.trim().length > 0;
     const normalizedGroupKey = useGroup ? groupKey.trim().slice(0, 128) : null;
     const normalizedActor = actorId && validId(actorId) ? actorId : null;
     let changedCount = 0;
     let groupedCount = 0;
+    let skippedCount = 0;
+
     for (let offset = 0; offset < uniqueRecipients.length; offset += 200) {
       const recipients = uniqueRecipients.slice(offset, offset + 200);
       const changed = await db.runTransaction(async (transaction) => {
         const refs = recipients.map((recipientId) =>
-          db.collection("users").doc(recipientId)
-            .collection("notifications")
+          db.collection("users").doc(recipientId).collection("notifications")
             .doc(useGroup ? groupedDocId(normalizedGroupKey, recipientId) : id));
-        const snapshots = await Promise.all(
-          refs.map((ref) => transaction.get(ref)),
-        );
+        const eventRefs = useGroup ? refs.map((ref) =>
+          ref.collection("events").doc(hashId(id))) : [];
+        const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
+        const eventSnapshots = useGroup
+          ? await Promise.all(eventRefs.map((ref) => transaction.get(ref)))
+          : [];
         const committed = [];
         let grouped = 0;
+        let skipped = 0;
+
         recipients.forEach((recipientId, index) => {
           const ref = refs[index];
           const existing = snapshots[index];
           const userRef = db.collection("users").doc(recipientId);
           const domainCounter = unreadCounterField(type);
 
+          // The per-event receipt is the idempotency key for grouped events.
+          // It makes retries safe even when the same actor emits many events.
+          if (useGroup && eventSnapshots[index].exists) {
+            skipped++;
+            return;
+          }
+
           if (existing.exists) {
-            // Ungrouped notifications stay strictly idempotent. A grouped
-            // document merges a new actor into the same tile instead of
-            // creating a second unread row.
-            if (!useGroup) return;
+            if (!useGroup) {
+              skipped++;
+              return;
+            }
             const previous = existing.data() || {};
-            if (previous.groupKey !== normalizedGroupKey) return;
-            const actors = Array.isArray(previous.actorIds)
-              ? previous.actorIds
-              : previous.actorId ? [previous.actorId] : [];
-            const newActor = normalizedActor && !actors.includes(normalizedActor);
+            if (previous.groupKey !== normalizedGroupKey || previous.type !== type) {
+              skipped++;
+              return;
+            }
+            const previousActors = Array.isArray(previous.actorIds)
+              ? previous.actorIds : (previous.actorId ? [previous.actorId] : []);
+            const newActor = normalizedActor && !previousActors.includes(normalizedActor);
             const reopened = Boolean(previous.readAt);
-            if (!newActor && !reopened) return;
             const update = {
               lastActorId: normalizedActor,
               action,
               destination,
               metadata,
-              // Keep the feed ordered by newest activity. The original
-              // creation time is preserved for auditing as firstCreatedAt.
               createdAt: FieldValue.serverTimestamp(),
               lastActivityAt: FieldValue.serverTimestamp(),
               readAt: null,
               pushWorthy: Boolean(pushWorthy),
+              groupCount: FieldValue.increment(1),
             };
-            if (newActor) {
-              update.groupCount = FieldValue.increment(1);
-              if (typeof FieldValue.arrayUnion === "function") {
-                update.actorIds = FieldValue.arrayUnion(normalizedActor);
-              }
+            // Keep actor metadata bounded. groupCount is the event count,
+            // not the number of distinct actors.
+            if (newActor && previousActors.length < 50 &&
+                typeof FieldValue.arrayUnion === "function") {
+              update.actorIds = FieldValue.arrayUnion(normalizedActor);
             }
             transaction.update(ref, update);
+            transaction.create(eventRefs[index], {
+              eventId: id,
+              actorId: normalizedActor,
+              createdAt: FieldValue.serverTimestamp(),
+            });
             if (reopened) {
               const counters = {
                 unreadNotificationsCount: FieldValue.increment(1),
@@ -205,6 +207,13 @@ function createNotificationBuilder({ db, messaging, FieldValue }) {
             readAt: null,
             pushWorthy: Boolean(pushWorthy),
           });
+          if (useGroup) {
+            transaction.create(eventRefs[index], {
+              eventId: id,
+              actorId: normalizedActor,
+              createdAt: FieldValue.serverTimestamp(),
+            });
+          }
           const counters = {
             unreadNotificationsCount: FieldValue.increment(1),
           };
@@ -212,19 +221,29 @@ function createNotificationBuilder({ db, messaging, FieldValue }) {
           transaction.set(userRef, counters, { merge: true });
           committed.push(recipientId);
         });
-        return { committed, grouped };
+        return { committed, grouped, skipped };
       });
+
       changedCount += changed.committed.length;
       groupedCount += changed.grouped;
+      skippedCount += changed.skipped;
       if (changed.committed.length > 0) {
-        await sendPush({
-          id, type, targetId, destination, pushWorthy,
-          groupKey: normalizedGroupKey,
-          groupCount: changed.grouped > 0 ? 2 : 1,
-        }, changed.committed, title || "Pubget", body || "لديك إشعار جديد");
+        try {
+          await sendPush({
+            id, type, targetId, destination, pushWorthy,
+            groupKey: normalizedGroupKey,
+            groupCount: useGroup ? 1 : 1,
+          }, changed.committed, title || "Pubget", body || "لديك إشعار جديد");
+        } catch (error) {
+          // Inbox persistence is authoritative. A push transport failure must
+          // not roll back or cause the event trigger to recreate the inbox row.
+          logger.error?.("Notification persisted but FCM dispatch failed", {
+            notificationId: id, type, error,
+          });
+        }
       }
     }
-    return { created: changedCount, grouped: groupedCount };
+    return { created: changedCount, grouped: groupedCount, skipped: skippedCount };
   }
 
   return { build };
