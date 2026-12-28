@@ -869,49 +869,8 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         lastActiveAt: FieldValue.serverTimestamp(),
       });
       const groupName = (context.group.data() || {}).name || "المجموعة";
-      transaction.set(
-        db.collection("users").doc(targetUid).collection("notifications").doc(),
-        buildInboxNotification({
-          type: "member_warning",
-          actorId: uid,
-          targetId: targetUid,
-          action: "open_group",
-          destination: `/group?groupId=${groupId}`,
-          groupKey: groupId,
-          groupId,
-          title: "تحذير من إدارة المجموعة",
-          body: `تلقيت تحذيراً في ${groupName}`,
-          metadata: {
-            title: "تحذير من إدارة المجموعة",
-            body: `تلقيت تحذيراً في ${groupName}`,
-            warningType: type,
-            details,
-            groupId,
-            groupName,
-          },
-        }),
-      );
     });
     return { ok: true };
-  }
-
-  function buildInboxNotification({
-    type, actorId, targetId, action, destination, groupKey, groupId, title, body, metadata,
-  }) {
-    return {
-      type,
-      actorId: actorId || null,
-      targetId: targetId || "",
-      action: action || "",
-      destination: destination || "/home",
-      groupKey: groupKey || groupId || null,
-      groupId: groupId || null,
-      title: title || "",
-      body: body || "",
-      metadata: Object.assign({ title, body }, metadata || {}),
-      createdAt: FieldValue.serverTimestamp(),
-      readAt: null,
-    };
   }
 
   async function changeRole(request) {
@@ -973,32 +932,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       const promote = ROLE_POSITIONS[desired] > ROLE_POSITIONS[targetRank];
       const label = rankLabel(desired);
       const groupName = (context.group.data() || {}).name || "المجموعة";
-      transaction.set(
-        db.collection("users").doc(targetUid).collection("notifications").doc(),
-        buildInboxNotification({
-          type: promote ? "rank_promoted" : "rank_demoted",
-          actorId: uid,
-          targetId: targetUid,
-          action: "open_group",
-          destination: `/group?groupId=${groupId}`,
-          groupKey: groupId,
-          groupId,
-          title: promote ? `تمت ترقيتك إلى ${label}` : `تم تخفيض رتبتك إلى ${label}`,
-          body: promote
-            ? `تمت ترقيتك إلى ${label} في مجموعة ${groupName}.`
-            : `تم تخفيض رتبتك إلى ${label} في مجموعة ${groupName}.`,
-          metadata: {
-            title: promote ? `تمت ترقيتك إلى ${label}` : `تم تخفيض رتبتك إلى ${label}`,
-            body: promote
-              ? `تمت ترقيتك إلى ${label} في مجموعة ${groupName}.`
-              : `تم تخفيض رتبتك إلى ${label} في مجموعة ${groupName}.`,
-            from: targetRank,
-            to: desired,
-            groupId,
-            groupName,
-          },
-        }),
-      );
       if (promote) {
         transaction.set(groupPath(db, groupId).collection("messages").doc(), {
           type: "system",
@@ -1687,15 +1620,6 @@ function rankLabel(role) {
 function enqueueRankNotification(batch, db, FieldValue, {
   uid, groupId, type, title, body, publicInChat,
 }) {
-  const ref = db.collection("users").doc(uid).collection("notifications").doc();
-  batch.set(ref, {
-    type,
-    title,
-    body,
-    groupId,
-    createdAt: FieldValue.serverTimestamp(),
-    readAt: null,
-  });
   if (publicInChat && groupId) {
     const msgRef = db.collection("groups").doc(groupId).collection("messages").doc();
     batch.set(msgRef, {
