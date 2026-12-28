@@ -420,21 +420,19 @@ function createNotificationTriggers({ db, builder }) {
   async function groupRankAudit(event) {
     const audit = event.data && event.data.data();
     if (!audit || !audit.targetUid || !audit.type) return;
-    const typeByAudit = {
-      warning: "member_warning",
-      manual_assign: Number(audit.to === undefined ? 0 : 1) ? "rank_changed" : "rank_changed",
-      auto_promote: "rank_promoted",
-      auto_demote: "rank_demoted",
-    };
-    const notificationType = typeByAudit[audit.type];
-    if (!notificationType) return;
+    const rankOrder = ["ronin", "samurai", "hatamoto", "daimyo", "shogun", "mikado"];
+    const fromRank = rankOrder.indexOf(String(audit.from || ""));
+    const toRank = rankOrder.indexOf(String(audit.to || ""));
+    const promoted = audit.type === "auto_promote" ||
+      (audit.type === "manual_assign" && toRank > fromRank);
+    const notificationType = audit.type === "warning" ? "member_warning" :
+      audit.type === "auto_demote" || audit.type === "manual_assign" && !promoted
+        ? "rank_demoted" : "rank_promoted";
+    if (!["warning", "manual_assign", "auto_promote", "auto_demote"].includes(audit.type)) return;
     const groupId = event.params.groupId;
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists) return;
     const groupName = group.data()?.name || "مجموعة";
-    const promoted = audit.type === "auto_promote" ||
-      (audit.type === "manual_assign" &&
-        Number(audit.to === undefined ? 0 : 1) > 0);
     const body = audit.type === "warning"
       ? String(audit.reason || "تلقيت تحذيراً من إدارة المجموعة").slice(0, 240)
       : audit.type === "auto_demote"
