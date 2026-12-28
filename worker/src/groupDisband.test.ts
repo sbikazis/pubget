@@ -71,6 +71,7 @@ function harness() {
         if (name === "groups" && id === "group-1") return groupRef;
         if (name === "groupDisbandJobs" && id === "group-1") return jobRef;
         return {
+          userId: id,
           collection: () => ({
             doc: (notificationId: string) => ({
               notificationId,
