@@ -126,8 +126,11 @@ test("grouped events count each unique event and deduplicate retries", async () 
     await builder.build({ ...base, id: "like-2", actorId: "a1" }),
     { created: 1, grouped: 1, skipped: 0 },
   );
-  assert.equal(documents.size, 1, "a group must stay in one document");
-  const grouped = [...documents.values()][0];
+  const notificationDocs = [...documents.entries()]
+    .filter(([path]) => path.includes("/notifications/") &&
+      !path.includes("/events/"));
+  assert.equal(notificationDocs.length, 1, "a group must stay in one inbox document");
+  const grouped = notificationDocs[0][1];
   assert.equal(grouped.groupCount, 2, "count events, not distinct actors");
   assert.deepEqual(grouped.actorIds, ["a1"]);
   assert.equal(grouped.lastActorId, "a1");
@@ -137,7 +140,7 @@ test("grouped events count each unique event and deduplicate retries", async () 
     await builder.build({ ...base, id: "like-2", actorId: "a1" }),
     { created: 0, grouped: 0, skipped: 1 },
   );
-  assert.equal([...documents.values()][0].groupCount, 2);
+  assert.equal(notificationDocs[0][1].groupCount, 2);
 });
 
 test("important spec types are push-worthy", () => {
