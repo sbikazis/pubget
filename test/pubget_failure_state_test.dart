@@ -159,8 +159,10 @@ void main() {
         initialLinkState: () async => false,
       );
       network.start();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
       addTearDown(network.dispose);
+      // testWidgets runs in a fake-async zone; use a tester pump to flush the
+      // finite stream event instead of Future.delayed, which never advances.
+      await tester.pump();
       await pumpSurface(tester, const PubgetOfflineState(), network: network);
 
       expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
