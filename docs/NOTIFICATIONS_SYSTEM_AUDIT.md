@@ -242,3 +242,10 @@ Implemented in the same PR:
 - GitHub Actions for the current head must pass before this session is marked complete.
 - Push transport is still best-effort after the inbox transaction: FCM errors are logged and do not roll back the persisted inbox notification. Durable push retry/outbox and token lifecycle are reserved for the dedicated FCM session; no claim of guaranteed push delivery is made here.
 - Runtime deployment behavior is not asserted by source-level tests.
+
+
+### Safe backend retry coverage added
+- Added `functions/src/notificationRetry.js`: bounded exponential retry (maximum five attempts, three by default) around notification creation only. It never replays the domain mutation that generated the event.
+- Economy, Fan Works, Mafia and Edit outcome producers now use the shared retry helper; the canonical builder's deterministic IDs/event receipts make repeated attempts idempotent.
+- Added unit tests for transient recovery, backoff bounds and exhaustion behavior; included the suite and syntax check in Functions CI.
+- FCM delivery remains separately best-effort as recorded above; these retries cover inbox notification creation, not ambiguous push transport outcomes.
