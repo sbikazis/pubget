@@ -1232,6 +1232,10 @@ exports.onNewGroupMessage = onDocumentCreated(
   "groups/{groupId}/messages/{messageId}",
   notificationTriggers.groupMessage,
 );
+exports.onGroupRankAuditCreated = onDocumentCreated(
+  "groups/{groupId}/rankAudit/{auditId}",
+  notificationTriggers.groupRankAudit,
+);
 exports.onAchievementEvent = onDocumentCreated(
   "achievementEvents/{eventId}",
   achievementEventProcessor.handleEvent,
