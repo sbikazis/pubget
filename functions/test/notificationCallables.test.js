@@ -1,0 +1,170 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { createNotificationCallables } = require("../src/notificationCallables");
+
+class TestHttpsError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function createHarness(seed = {}) {
+  const values = new Map(Object.entries(seed));
+  const ref = (path) => ({
+    path,
+    collection(name) {
+      return collection(path + "/" + name);
+    },
+    doc(id) {
+      return ref(path + "/" + id);
+    },
+  });
+  const collection = (path) => ({
+    doc: (id) => ref(path + "/" + id),
+    where(field, operator, expected) {
+      assert.equal(operator, "==");
+      return {
+        limit(max) {
+          return {
+            async get() {
+              const prefix = path + "/";
+              const docs = [...values.entries()]
+                .filter(([key, data]) => key.startsWith(prefix) &&
+                  !key.slice(prefix.length).includes("/") &&
+                  data[field] === expected)
+                .slice(0, max)
+                .map(([key, data]) => ({
+                  ref: ref(key),
+                  id: key.slice(prefix.length),
+                  exists: true,
+                  data: () => data,
+                }));
+              return { docs, empty: docs.length === 0, size: docs.length };
+            },
+          };
+        },
+      };
+    },
+  });
+  const db = {
+    collection,
+    async runTransaction(callback) {
+      return callback({
+        async get(documentRef) {
+          const data = values.get(documentRef.path);
+          return {
+            exists: data !== undefined,
+            ref: documentRef,
+            data: () => data,
+          };
+        },
+        update(documentRef, patch) {
+          values.set(documentRef.path, {
+            ...(values.get(documentRef.path) || {}),
+            ...patch,
+          });
+        },
+        set(documentRef, patch, options) {
+          values.set(documentRef.path, options?.merge
+            ? { ...(values.get(documentRef.path) || {}), ...patch }
+            : patch);
+        },
+        delete(documentRef) {
+          values.delete(documentRef.path);
+        },
+      });
+    },
+  };
+  const callables = createNotificationCallables({
+    db,
+    FieldValue: { serverTimestamp: () => "server-time" },
+    HttpsError: TestHttpsError,
+  });
+  const request = (uid, data = {}) => ({
+    auth: uid ? { uid } : null,
+    data,
+  });
+  return { values, callables, request };
+}
+
+test("markRead decrements unread counters exactly once", async () => {
+  const harness = createHarness({
+    "users/alice": {
+      unreadNotificationsCount: 1,
+      unreadGroupsCount: 1,
+    },
+    "users/alice/notifications/n1": {
+      type: "group_message",
+      readAt: null,
+    },
+  });
+  await harness.callables.markRead(harness.request("alice", { notificationId: "n1" }));
+  await harness.callables.markRead(harness.request("alice", { notificationId: "n1" }));
+  assert.equal(harness.values.get("users/alice/notifications/n1").readAt, "server-time");
+  assert.equal(harness.values.get("users/alice").unreadNotificationsCount, 0);
+  assert.equal(harness.values.get("users/alice").unreadGroupsCount, 0);
+});
+
+test("markAllRead marks only unread documents and decrements each counter by type", async () => {
+  const harness = createHarness({
+    "users/alice": {
+      unreadNotificationsCount: 2,
+      unreadGroupsCount: 1,
+      unreadMentionsCount: 1,
+    },
+    "users/alice/notifications/group": { type: "group_message", readAt: null },
+    "users/alice/notifications/mention": { type: "mention", readAt: null },
+    "users/alice/notifications/read": { type: "friend_request", readAt: "yesterday" },
+  });
+  const result = await harness.callables.markAllRead(harness.request("alice"));
+  assert.deepEqual(result, { ok: true, count: 2 });
+  assert.equal(harness.values.get("users/alice").unreadNotificationsCount, 0);
+  assert.equal(harness.values.get("users/alice").unreadGroupsCount, 0);
+  assert.equal(harness.values.get("users/alice").unreadMentionsCount, 0);
+  assert.equal(harness.values.get("users/alice/notifications/read").readAt, "yesterday");
+});
+
+test("deleteNotification decrements counters only when deleting an unread notification", async () => {
+  const harness = createHarness({
+    "users/alice": {
+      unreadNotificationsCount: 1,
+      unreadPrivateMessagesCount: 1,
+    },
+    "users/alice/notifications/unread": {
+      type: "private_message",
+      readAt: null,
+    },
+    "users/alice/notifications/read": {
+      type: "friend_request",
+      readAt: "yesterday",
+    },
+  });
+  await harness.callables.deleteNotification(
+    harness.request("alice", { notificationId: "unread" }),
+  );
+  await harness.callables.deleteNotification(
+    harness.request("alice", { notificationId: "read" }),
+  );
+  await harness.callables.deleteNotification(
+    harness.request("alice", { notificationId: "missing" }),
+  );
+  assert.equal(harness.values.has("users/alice/notifications/unread"), false);
+  assert.equal(harness.values.has("users/alice/notifications/read"), false);
+  assert.equal(harness.values.get("users/alice").unreadNotificationsCount, 0);
+  assert.equal(harness.values.get("users/alice").unreadPrivateMessagesCount, 0);
+});
+
+test("notification lifecycle rejects unauthenticated and malformed identifiers", async () => {
+  const harness = createHarness();
+  await assert.rejects(
+    () => harness.callables.markRead(harness.request(null, { notificationId: "n1" })),
+    (error) => error.code === "unauthenticated",
+  );
+  await assert.rejects(
+    () => harness.callables.deleteNotification(harness.request("alice", { notificationId: " " })),
+    (error) => error.code === "invalid-argument",
+  );
+});
