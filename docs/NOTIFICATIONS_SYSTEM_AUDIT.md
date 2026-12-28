@@ -224,3 +224,21 @@ These are explicit acceptance tasks, not assumed defects until runtime or source
 **Runtime/deployment verification: NOT CLAIMED.**
 
 No application code was changed in Session 1. Session 2 will implement and test the stream/provider and builder/aggregation defects in this same PR.
+
+
+## 8. Session 2 implementation notes (current PR branch)
+
+Implemented in the same PR:
+- Grouped notification writes now create a deterministic per-recipient event receipt under the grouped notification. Replaying the same event ID does not increment counters or the grouped event count again.
+- `groupCount` now counts distinct event IDs, not distinct actors. Repeated messages/actions from one actor update the aggregate. Actor metadata is capped at 50 IDs.
+- Group/private message triggers verify the sender is a current group/chat participant before deriving recipients.
+- Friend-request recipients are restricted to the participant set, and the requester must be a participant.
+- Conversation mute and Kirari block/mute lookups now fail closed: database lookup failures propagate and cause the trigger to retry rather than sending to a recipient whose privacy state could not be verified.
+- Group warning/manual/automatic rank notifications are now generated from the rank-audit trigger through the canonical builder instead of direct notification writes.
+- Group-disband notifications now use the canonical client schema and a deterministic transaction that increments the unread count only when the notification is first created.
+- Added regression tests for grouped same-actor events/retries, outsider group/private senders, untrusted friend-request actors, and rank-audit recipient routing.
+
+### Remaining Session 2 verification
+- GitHub Actions for the current head must pass before this session is marked complete.
+- Push transport is still best-effort after the inbox transaction: FCM errors are logged and do not roll back the persisted inbox notification. Durable push retry/outbox and token lifecycle are reserved for the dedicated FCM session; no claim of guaranteed push delivery is made here.
+- Runtime deployment behavior is not asserted by source-level tests.
