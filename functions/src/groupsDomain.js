@@ -868,7 +868,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
         warningsCount,
         lastActiveAt: FieldValue.serverTimestamp(),
       });
-      const groupName = (context.group.data() || {}).name || "المجموعة";
     });
     return { ok: true };
   }
@@ -931,7 +930,6 @@ function createGroupsDomain({ db, FieldValue, HttpsError, randomUUID, achievemen
       });
       const promote = ROLE_POSITIONS[desired] > ROLE_POSITIONS[targetRank];
       const label = rankLabel(desired);
-      const groupName = (context.group.data() || {}).name || "المجموعة";
       if (promote) {
         transaction.set(groupPath(db, groupId).collection("messages").doc(), {
           type: "system",
