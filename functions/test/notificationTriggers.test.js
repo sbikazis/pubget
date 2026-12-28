@@ -219,3 +219,42 @@ test("Kirari comment likes notify the comment author, not the liker", async () =
   assert.equal(calls[0].type, "kirari_comment_like");
   assert.equal(calls[0].actorId, "fan");
 });
+
+
+test("group messages are ignored unless the sender is a current group member", async () => {
+  const { triggers, calls } = setup({
+    "groups/g1": { name: "Group One" },
+    "groups/g1/members/bob": { uid: "bob" },
+    "users/alice": { username: "Alice" },
+  });
+  await triggers.groupMessage({
+    params: { groupId: "g1", messageId: "outsider-message" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(calls.length, 0);
+});
+
+test("private messages are ignored unless the sender is a chat participant", async () => {
+  const { triggers, calls } = setup({
+    "privateChats/c1": { participantIds: ["bob", "carol"] },
+    "users/alice": { username: "Alice" },
+  });
+  await triggers.privateMessage({
+    params: { chatId: "c1", messageId: "outsider-message" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(calls.length, 0);
+});
+
+test("friend request recipients must come from the friendship participant set", async () => {
+  const { triggers, calls } = setup();
+  await triggers.friendRequest({
+    params: { friendshipId: "f1" },
+    data: { data: () => ({
+      status: "pending",
+      requestedBy: "attacker",
+      userIds: ["victim", "other-user"],
+    }) },
+  });
+  assert.equal(calls.length, 0);
+});
