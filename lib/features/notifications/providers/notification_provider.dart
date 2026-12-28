@@ -155,7 +155,7 @@ final class NotificationProvider extends ChangeNotifier {
       return;
     }
     _replaceItem(_withReadAt(notification, DateTime.now()));
-    _unreadCount = (_unreadCount - 1).clamp(0, 999999).toInt();
+    // The user document stream remains the sole authority for badge counts.
     _safeNotify();
   }
 
@@ -167,14 +167,12 @@ final class NotificationProvider extends ChangeNotifier {
       return;
     }
     final now = DateTime.now();
-    var changed = 0;
     for (var index = 0; index < _items.length; index++) {
       if (_items[index].isUnread) {
         _items[index] = _withReadAt(_items[index], now);
-        changed++;
       }
     }
-    _unreadCount = (_unreadCount - changed).clamp(0, 999999).toInt();
+    // Counts are updated only by the authoritative Firestore user snapshot.
     _safeNotify();
   }
 
@@ -187,9 +185,7 @@ final class NotificationProvider extends ChangeNotifier {
     }
     _items.removeWhere((item) => item.id == notification.id);
     _liveIds.remove(notification.id);
-    if (notification.isUnread) {
-      _unreadCount = (_unreadCount - 1).clamp(0, 999999).toInt();
-    }
+    // Do not guess badge totals locally; the counter stream is authoritative.
     _state = _items.isEmpty ? LoadingState.empty : LoadingState.loaded;
     _safeNotify();
   }
