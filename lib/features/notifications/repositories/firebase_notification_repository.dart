@@ -97,6 +97,10 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       _call('markAllNotificationsRead', const <String, dynamic>{});
 
   @override
+  Future<Result<void>> deleteNotification(String notificationId) =>
+      _call('deleteNotification', {'notificationId': notificationId});
+
+  @override
   Future<Result<bool>> registerDeviceToken() => _guard(() async {
     final permission = await _messaging.requestPermission(
       alert: true,
