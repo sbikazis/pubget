@@ -159,6 +159,11 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           : [];
         const userRefs = recipients.map((uid) => db.collection("users").doc(uid));
         const userSnapshots = await Promise.all(userRefs.map((ref) => transaction.get(ref)));
+        const deliveryReceiptRefs = recipients.map((uid) =>
+          userRefs[recipients.indexOf(uid)].collection("notificationReceipts")
+            .doc(`${hashId(id)}_${hashId(id, 374761393)}`));
+        const deliveryReceiptSnapshots = await Promise.all(
+          deliveryReceiptRefs.map((ref) => transaction.get(ref)));
         const committed = [];
         const pushRecipients = [];
         let grouped = 0;
@@ -171,8 +176,24 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           const domainCounter = unreadCounterField(type);
           const preferences = userSnapshots[index].data()?.notificationPreferences || {};
           const category = preferenceCategory(type);
-          if (preferences.inAppEnabled === false || preferences[category] === false) {
+          if (preferences[category] === false) {
             skipped++;
+            return;
+          }
+          if (preferences.inAppEnabled === false) {
+            // Push and inbox preferences are independent. A private server-only
+            // receipt prevents duplicate push sends when the inbox is disabled.
+            if (pushWorthy && preferences.pushEnabled !== false &&
+                !deliveryReceiptSnapshots[index].exists) {
+              transaction.create(deliveryReceiptRefs[index], {
+                eventId: id,
+                type,
+                createdAt: FieldValue.serverTimestamp(),
+              });
+              pushRecipients.push(recipientId);
+            } else {
+              skipped++;
+            }
             return;
           }
 
@@ -271,7 +292,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
       changedCount += changed.committed.length;
       groupedCount += changed.grouped;
       skippedCount += changed.skipped;
-      if (changed.committed.length > 0) {
+      if (changed.pushRecipients.length > 0) {
         try {
           await sendPush({
             id, type, targetId, destination, pushWorthy,
