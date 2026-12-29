@@ -13,6 +13,17 @@ function validId(value) {
     value.trim().length <= 128;
 }
 
+function preferenceCategory(type) {
+  if (["group_message", "join_request", "request_accepted", "request_rejected",
+    "member_warning", "group_disbanded"].includes(type)) return "groups";
+  if (type === "private_message") return "privateMessages";
+  if (["friend_request", "friend_accepted", "respect_received"].includes(type)) return "social";
+  if (type.startsWith("kirari_") || type.startsWith("edit_") ||
+      type.startsWith("fan_work_")) return "content";
+  if (type.startsWith("event_")) return "events";
+  return "system";
+}
+
 function unreadCounterField(type) {
   if (type === "group_message") return "unreadGroupsCount";
   if (type === "private_message") return "unreadPrivateMessagesCount";
@@ -139,7 +150,10 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
         const eventSnapshots = useGroup
           ? await Promise.all(eventRefs.map((ref) => transaction.get(ref)))
           : [];
+        const userRefs = recipients.map((uid) => db.collection("users").doc(uid));
+        const userSnapshots = await Promise.all(userRefs.map((ref) => transaction.get(ref)));
         const committed = [];
+        const pushRecipients = [];
         let grouped = 0;
         let skipped = 0;
 
@@ -148,6 +162,13 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           const existing = snapshots[index];
           const userRef = db.collection("users").doc(recipientId);
           const domainCounter = unreadCounterField(type);
+          const preferences = userSnapshots[index].data()?.notificationPreferences || {};
+          const category = preferenceCategory(type);
+          if (preferences.inAppEnabled === false || preferences[category] === false) {
+            skipped++;
+            return;
+          }
+          if (preferences.pushEnabled !== false) pushRecipients.push(recipientId);
 
           // The per-event receipt is the idempotency key for grouped events.
           // It makes retries safe even when the same actor emits many events.
@@ -236,7 +257,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           transaction.set(userRef, counters, { merge: true });
           committed.push(recipientId);
         });
-        return { committed, grouped, skipped };
+        return { committed, pushRecipients, grouped, skipped };
       });
 
       changedCount += changed.committed.length;
@@ -247,8 +268,8 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           await sendPush({
             id, type, targetId, destination, pushWorthy,
             groupKey: normalizedGroupKey,
-            groupCount: useGroup ? 1 : 1,
-          }, changed.committed, title || "Pubget", body || "لديك إشعار جديد");
+            groupCount: 1,
+          }, changed.pushRecipients, title || "Pubget", body || "لديك إشعار جديد");
         } catch (error) {
           // Inbox persistence is authoritative. A push transport failure must
           // not roll back or cause the event trigger to recreate the inbox row.
