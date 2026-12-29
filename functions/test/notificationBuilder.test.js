@@ -50,6 +50,10 @@ function fakeDb() {
           writes.push(ref.path);
         },
         set() {},
+        delete(ref) {
+          documents.delete(ref.path);
+          writes.push(ref.path);
+        },
       });
     },
   };
@@ -141,6 +145,64 @@ test("grouped events count each unique event and deduplicate retries", async () 
     { created: 0, grouped: 0, skipped: 1 },
   );
   assert.equal(notificationDocs[0][1].groupCount, 2);
+});
+
+test("invalid FCM tokens and matching ownership records are cleaned after send", async () => {
+  const { db, documents } = fakeDb();
+  const tokenId = "token-doc";
+  const tokenPath = "users/recipient/fcmTokens/" + tokenId;
+  const ownerPath = "fcmTokenOwners/" + tokenId;
+  documents.set(tokenPath, { uid: "recipient", token: "stale-device-token-12345" });
+  documents.set(ownerPath, { uid: "recipient" });
+  const tokenRef = { id: tokenId, path: tokenPath };
+  db.collectionGroup = () => ({
+    where: () => ({
+      get: async () => ({
+        docs: [{
+          ref: tokenRef,
+          data: () => ({ uid: "recipient", token: "stale-device-token-12345" }),
+        }],
+      }),
+    }),
+  });
+  let sends = 0;
+  const builder = createNotificationBuilder({
+    db,
+    messaging: {
+      sendEachForMulticast: async () => {
+        sends++;
+        return {
+          failureCount: 1,
+          responses: [{
+            success: false,
+            error: { code: "messaging/registration-token-not-registered" },
+          }],
+        };
+      },
+    },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  const input = {
+    id: "push-event-1",
+    recipientIds: ["recipient"],
+    type: "friend_request",
+    targetId: "recipient",
+    action: "friend_request",
+    destination: "/friend-requests",
+    title: "Friend request",
+    body: "Someone sent you a request",
+  };
+
+  await builder.build(input);
+  await builder.build(input);
+
+  assert.equal(sends, 1, "an idempotent event retry must not dispatch a second push");
+  assert.equal(documents.has(tokenPath), false);
+  assert.equal(documents.has(ownerPath), false);
 });
 
 test("important spec types are push-worthy", () => {
