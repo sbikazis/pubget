@@ -49,6 +49,9 @@ final class NotificationProvider extends ChangeNotifier {
     if (!force && _uid == uid && _itemsSubscription != null) return;
     await close();
     _uid = uid;
+    // Re-sync only when Android permission is already granted. The explicit
+    // enable-push action remains the only path that can show a permission prompt.
+    unawaited(_repository.registerDeviceToken(requestPermission: false));
     _state = LoadingState.loading;
     _failure = null;
     _paginationFailure = null;
@@ -190,7 +193,8 @@ final class NotificationProvider extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<Result<bool>> enablePush() => _repository.registerDeviceToken();
+  Future<Result<bool>> enablePush() =>
+      _repository.registerDeviceToken(requestPermission: true);
 
   void _receive(Result<List<AppNotification>> result) {
     result.fold(
