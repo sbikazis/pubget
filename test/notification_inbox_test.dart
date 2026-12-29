@@ -10,6 +10,16 @@ import 'package:pubget/features/notifications/providers/notification_provider.da
 import 'package:pubget/features/notifications/repositories/notification_repository.dart';
 
 void main() {
+  test('opening an authenticated inbox silently re-syncs an authorized FCM token', () async {
+    final repository = _FakeNotificationRepository();
+    final provider = NotificationProvider(repository: repository, pageSize: 2);
+    addTearDown(provider.dispose);
+
+    await provider.open('alice');
+
+    expect(repository.tokenPermissionRequests, <bool>[false]);
+  });
+
   test('retry re-fetches after a failed inbox load', () async {
     final repository = _FakeNotificationRepository()
       ..failure = const NetworkError('offline');
@@ -196,6 +206,7 @@ AppNotification _item(String id) => AppNotification(
 final class _FakeNotificationRepository implements NotificationRepository {
   int loads = 0;
   int olderLoads = 0;
+  final List<bool> tokenPermissionRequests = <bool>[];
   final List<String> deletedIds = <String>[];
   Failure? failure;
   Failure? deleteFailure;
@@ -263,7 +274,10 @@ final class _FakeNotificationRepository implements NotificationRepository {
   }
 
   @override
-  Future<Result<bool>> registerDeviceToken() async => const Success(true);
+  Future<Result<bool>> registerDeviceToken({bool requestPermission = true}) async {
+    tokenPermissionRequests.add(requestPermission);
+    return const Success(true);
+  }
 
   @override
   Future<Result<void>> unregisterDeviceToken() async =>
