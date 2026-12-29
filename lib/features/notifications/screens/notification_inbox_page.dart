@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/links/pubget_deep_link.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
@@ -101,9 +102,14 @@ class NotificationInboxPage extends StatelessWidget {
                 return _NotificationTile(
                   item: item,
                   onTap: () async {
+                    final target = PubgetDeepLink.parse(
+                      item.destination,
+                      notificationType: item.type,
+                    );
+                    if (target == null) return;
                     await provider.markAsRead(item);
                     if (context.mounted) {
-                      await AppNavigation.go(context, item.destination);
+                      await AppNavigation.go(context, target.path);
                     }
                   },
                   onDelete: () =>
