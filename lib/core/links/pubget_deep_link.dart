@@ -21,6 +21,7 @@ final class PubgetDeepLink {
 
   static const _staticPaths = <String>{
     '/home',
+    '/anime',
     '/notifications',
     '/groups',
     '/friend-requests',
@@ -57,11 +58,11 @@ final class PubgetDeepLink {
     'friend_request': {'/friend-requests'},
     'friend_accepted': {'/profile'},
     'respect_received': {'/profile'},
-    'kirari_published': {'/reel'},
-    'kirari_comment': {'/reel'},
-    'kirari_comment_reply': {'/reel'},
-    'kirari_like': {'/reel'},
-    'kirari_comment_like': {'/reel'},
+    'kirari_published': {'/reel', '/kirari/reel'},
+    'kirari_comment': {'/reel', '/kirari/reel'},
+    'kirari_comment_reply': {'/reel', '/kirari/reel'},
+    'kirari_like': {'/reel', '/kirari/reel'},
+    'kirari_comment_like': {'/reel', '/kirari/reel'},
     'edit_published': {'/reel', '/edits'},
     'edit_failed': {'/reel', '/edits'},
     'edit_needs_review': {'/reel', '/edits'},
@@ -117,7 +118,23 @@ final class PubgetDeepLink {
     String? legacyHighlight;
     var legacy = false;
 
-    if (segments.length == 2 && segments.first == 'reel') {
+    if (segments.length == 3 &&
+        segments[0] == 'kirari' &&
+        segments[1] == 'reel') {
+      if (segments[2].trim().isEmpty) return null;
+      path = '/kirari/reel/${Uri.encodeComponent(segments[2])}';
+    } else if (segments.length == 3 &&
+        segments[0] == 'anime' &&
+        segments[1] == 'character') {
+      if (segments[2].trim().isEmpty) return null;
+      path = '/anime/character/${Uri.encodeComponent(segments[2])}';
+    } else if (segments.length == 2 && segments.first == 'audio') {
+      if (segments[1].trim().isEmpty) return null;
+      path = '/audio/${Uri.encodeComponent(segments[1])}';
+    } else if (segments.length == 2 && segments.first == 'hashtag') {
+      if (segments[1].trim().isEmpty) return null;
+      path = '/hashtag/${Uri.encodeComponent(segments[1])}';
+    } else if (segments.length == 2 && segments.first == 'reel') {
       if (segments[1].trim().isEmpty) return null;
       path = PubgetLinks.reelPath(segments[1]);
     } else if (segments.length == 1 &&
