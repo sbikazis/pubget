@@ -371,3 +371,38 @@ test("important spec types are push-worthy", () => {
     assert.equal(PUSH_TYPES.has(type), true, `${type} must reach the user`);
   }
 });
+
+
+test("fan-out processes every recipient across 100-recipient transaction batches", async () => {
+  const { db, documents } = fakeDb();
+  const builder = createNotificationBuilder({
+    db,
+    messaging: { sendEachForMulticast: async () => ({ responses: [] }) },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  const recipientIds = Array.from({ length: 205 }, (_, index) => `recipient-${index}`);
+  const result = await builder.build({
+    id: "large-fanout-event",
+    recipientIds,
+    type: "friend_request",
+    targetId: "target",
+    action: "friend_request",
+    destination: "/friend-requests",
+    title: "Friend request",
+    body: "A new friend request",
+    pushWorthy: false,
+  });
+
+  assert.deepEqual(result, { created: 205, grouped: 0, skipped: 0 });
+  for (const recipientId of recipientIds) {
+    assert.equal(
+      documents.has(`users/${recipientId}/notifications/large-fanout-event`),
+      true,
+      `missing notification for ${recipientId}`,
+    );
+  }
+});
