@@ -2019,3 +2019,38 @@ test("a banned account cannot read group chat messages while a stale member reco
   await assertFails(db("bob").doc("groups/g1/messages/ban-check").get());
   await assertSucceeds(db("alice").doc("groups/g1/messages/ban-check").get());
 });
+
+
+test("notification preferences are owner-scoped and schema-validated", async () => {
+  await assertSucceeds(db("alice").doc("users/alice").update({
+    notificationPreferences: {
+      pushEnabled: false,
+      inAppEnabled: true,
+      groups: true,
+      privateMessages: false,
+      social: true,
+      content: true,
+      events: false,
+      system: true,
+    },
+  }));
+  await assertFails(db("alice").doc("users/alice").update({
+    notificationPreferences: { pushEnabled: "false" },
+  }));
+  await assertFails(db("alice").doc("users/alice").update({
+    notificationPreferences: {
+      pushEnabled: true,
+      inAppEnabled: true,
+      groups: true,
+      privateMessages: true,
+      social: true,
+      content: true,
+      events: true,
+      system: true,
+      arbitrary: "private",
+    },
+  }));
+  await assertFails(db("bob").doc("users/alice").update({
+    notificationPreferences: { pushEnabled: false },
+  }));
+});
