@@ -309,3 +309,28 @@ Implemented on the same PR branch:
 ### Session 5 delivery boundary
 
 An FCM HTTP v1 success is recorded only as **accepted by FCM**. It is not treated as proof that Android received, displayed, or that the user saw the notification. Device receipt/display telemetry is not currently implemented, and no real-device delivery claim is made by CI. Background and terminated rendering still require runtime verification on an Android device with notification permission enabled.
+
+
+## 11. Session 6 — Deep Links & System Integration
+
+Implemented on the same PR branch:
+
+- Notification destinations are now parsed as untrusted input. Only relative in-app routes and HTTPS links on the canonical Pubget Hosting domain are accepted; external hosts, fragments, malformed IDs, duplicate entity query keys and unknown route shapes are rejected.
+- Added a route-family contract for known notification types. Group messages, join requests/decisions, rank/warning events, private messages, friend requests/acceptance, Respect, Kirari interactions, Fan Work interactions, game invites/results, achievements, events and economy rewards are checked against their intended destination family.
+- Preserved legacy edit/reel highlight links by resolving them to the canonical reel entity while retaining the highlight ID.
+- Added canonical routing support for group short links, Store item links, Anime character entities and Kirari reel entities.
+- Inbox taps validate both notification type and destination before marking the item read or navigating. Malformed or stale links no longer fall through to the Home page.
+- FCM foreground actions and background/terminated notification taps share the same validated resolver. Initial-message lookup failures are contained and cannot block app startup.
+- Protected destinations continue through the existing authentication, email-verification, version and onboarding route guard. The router retains a protected pending destination across login/onboarding and restores it only after the guard allows access.
+- Existing domain pages remain responsible for checking target existence and membership/visibility at read time; a syntactically valid link is not treated as authorization to read a group, chat, reel, Fan Work or event.
+- Added deep-link tests for canonical and legacy routes, route/type mismatch, external hosts, missing/duplicate identifiers, and Anime/Kirari/Fan Work/Event/Group destinations.
+
+### Session 6 source-coverage boundary
+
+Source inspection confirms active notification producers for group/private messages, group join/decision/rank/disband events, friend requests/acceptance, Respect, Kirari publish/comment/reply/like, Fan Work like/comment, Mafia invites, Events and Economy rewards. Home is a landing surface rather than a notification entity target. No active general Posts producer or Anime Hub/Roleplay notification producer was found in the inspected notification source paths; no synthetic notification types or producers were added. Those domains can be added when they expose a real event contract with a verified recipient, visibility rule, entity ID and destination.
+
+### Session 6 acceptance boundary
+
+- Route validation and client-side auth-gate behavior are covered by source-level tests.
+- Deleted or inaccessible entities must continue to be rejected by their domain repository/page; this session does not claim a successful live Firestore read for every target.
+- FCM foreground/background/terminated navigation still requires runtime device verification. CI cannot prove OS notification presentation or actual delivery.
