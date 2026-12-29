@@ -213,6 +213,26 @@ test("deleteNotification decrements counters only when deleting an unread notifi
 });
 
 
+
+test("notification lifecycle callables cannot mutate another user's inbox", async () => {
+  const harness = createHarness({
+    "users/alice": { unreadNotificationsCount: 1 },
+    "users/alice/notifications/secret": {
+      type: "private_message", readAt: null,
+      metadata: { messageId: "private-message-1" },
+    },
+  });
+  await harness.callables.markRead(
+    harness.request("bob", { notificationId: "secret" }),
+  );
+  await harness.callables.deleteNotification(
+    harness.request("bob", { notificationId: "secret" }),
+  );
+  assert.equal(harness.values.has("users/alice/notifications/secret"), true);
+  assert.equal(harness.values.get("users/alice/notifications/secret").readAt, null);
+  assert.equal(harness.values.get("users/alice").unreadNotificationsCount, 1);
+});
+
 test("notification callables enforce a per-user rate limit", async () => {
   const harness = createHarness();
   for (let index = 0; index < 120; index++) {
