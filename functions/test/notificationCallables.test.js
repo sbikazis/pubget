@@ -212,6 +212,26 @@ test("deleteNotification decrements counters only when deleting an unread notifi
   assert.equal(harness.values.get("users/alice").unreadPrivateMessagesCount, 0);
 });
 
+
+test("notification callables enforce a per-user rate limit", async () => {
+  const harness = createHarness();
+  for (let index = 0; index < 120; index++) {
+    await harness.callables.markRead(
+      harness.request("alice", { notificationId: "missing-" + index }),
+    );
+  }
+  await assert.rejects(
+    () => harness.callables.markRead(
+      harness.request("alice", { notificationId: "over-limit" }),
+    ),
+    (error) => error.code === "resource-exhausted",
+  );
+  assert.equal(
+    harness.values.get("notificationRateLimits/alice_markRead").count,
+    120,
+  );
+});
+
 test("notification lifecycle rejects unauthenticated and malformed identifiers", async () => {
   const harness = createHarness();
   await assert.rejects(
