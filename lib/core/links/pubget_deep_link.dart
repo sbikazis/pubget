@@ -218,7 +218,10 @@ final class PubgetDeepLink {
         segments.first == 'mafia' ||
         segments.first == 'fan-work' ||
         segments.first == 'work' ||
-        segments.first == 'anime') {
+        segments.first == 'anime' ||
+        segments.first == 'group' ||
+        segments.first == 'profile' ||
+        segments.first == 'store') {
       if (segments.first == 'anime' &&
           segments.length >= 2 &&
           segments[1] == 'character') {
