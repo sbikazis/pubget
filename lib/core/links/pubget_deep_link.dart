@@ -191,7 +191,7 @@ final class PubgetDeepLink {
     final routeFamily = _routeFamily(path);
     if (allowedPaths != null && !allowedPaths.contains(routeFamily)) return null;
 
-    final query = uri.hasQuery ? '?' : null;
+    final query = uri.hasQuery && !legacy ? '?' : null;
     final normalized = '$path${query == null ? '' : query + uri.query}';
     return PubgetDeepLink._(
       path: normalized,
