@@ -90,6 +90,60 @@ function createHarness(seed = {}) {
   return { values, callables, request };
 }
 
+test("registerToken transfers a device token to the authenticated account", async () => {
+  const token = "fcm-device-token-123456789";
+  const tokenId = Buffer.from(token).toString("base64url").slice(0, 128);
+  const harness = createHarness({
+    "fcmTokenOwners/" + tokenId: { uid: "old-user" },
+    ["users/old-user/fcmTokens/" + tokenId]: {
+      uid: "old-user", token, platform: "android",
+    },
+  });
+
+  const result = await harness.callables.registerToken(
+    harness.request("new-user", { token, platform: "android" }),
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(harness.values.has("users/old-user/fcmTokens/" + tokenId), false);
+  assert.equal(
+    harness.values.get("users/new-user/fcmTokens/" + tokenId).uid,
+    "new-user",
+  );
+  assert.equal(harness.values.get("fcmTokenOwners/" + tokenId).uid, "new-user");
+});
+
+test("unregisterToken removes only the caller's token and its matching owner record", async () => {
+  const token = "fcm-device-token-123456789";
+  const tokenId = Buffer.from(token).toString("base64url").slice(0, 128);
+  const harness = createHarness({
+    "fcmTokenOwners/" + tokenId: { uid: "alice" },
+    ["users/alice/fcmTokens/" + tokenId]: { uid: "alice", token },
+  });
+
+  const result = await harness.callables.unregisterToken(
+    harness.request("alice", { token }),
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(harness.values.has("users/alice/fcmTokens/" + tokenId), false);
+  assert.equal(harness.values.has("fcmTokenOwners/" + tokenId), false);
+});
+
+test("token registration rejects unauthenticated and malformed tokens", async () => {
+  const harness = createHarness();
+  await assert.rejects(
+    () => harness.callables.registerToken(harness.request(null, {
+      token: "fcm-device-token-123456789",
+    })),
+    (error) => error.code === "unauthenticated",
+  );
+  await assert.rejects(
+    () => harness.callables.registerToken(harness.request("alice", { token: "short" })),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
 test("markRead decrements unread counters exactly once", async () => {
   const harness = createHarness({
     "users/alice": {
