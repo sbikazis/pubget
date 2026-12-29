@@ -104,7 +104,7 @@ void main() {
     final repository = _FakeNotificationRepository()..countsController = counts;
     final provider = NotificationProvider(repository: repository, pageSize: 2);
     addTearDown(() async {
-      await provider.dispose();
+      provider.dispose();
       await counts.close();
     });
 
