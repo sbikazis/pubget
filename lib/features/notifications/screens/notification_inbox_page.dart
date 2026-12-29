@@ -52,7 +52,7 @@ class NotificationInboxPage extends StatelessWidget {
         ),
         loadingMoreIndicator: const Padding(
           padding: EdgeInsets.all(AppSpacing.md),
-          child: Center(child: CircularProgressIndicator()),
+          child: const PubgetPageLoading(compact: true),
         ),
         child: RefreshIndicator(
           onRefresh: provider.retry,
@@ -93,7 +93,7 @@ class NotificationInboxPage extends StatelessWidget {
                   return provider.isLoadingMore
                       ? const Padding(
                           padding: EdgeInsets.all(AppSpacing.md),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: const PubgetPageLoading(compact: true),
                         )
                       : const SizedBox.shrink();
                 }
