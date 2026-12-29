@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -65,6 +66,9 @@ class _NotificationPreferencesCardState
   Widget build(BuildContext context) {
     final uid = context.watch<AuthProvider>().currentUser?.id;
     if (uid == null) return const SizedBox.shrink();
+    // Settings can be rendered in isolated widget tests before Firebase is
+    // bootstrapped. Do not touch the default Firestore app in that state.
+    if (Firebase.apps.isEmpty) return const SizedBox.shrink();
     final reference = FirebaseFirestore.instance.collection('users').doc(uid);
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: reference.snapshots(),
@@ -76,7 +80,7 @@ class _NotificationPreferencesCardState
           );
         }
         if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const PubgetPageLoading(compact: true);
         }
         final raw = snapshot.data?.data()?['notificationPreferences'];
         final preferences = <String, bool>{
