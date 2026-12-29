@@ -9,9 +9,14 @@ import '../models/auth_user.dart';
 import '../repositories/auth_repository.dart';
 
 final class AuthProvider extends ChangeNotifier {
-  AuthProvider({required AuthRepository repository}) : _repository = repository;
+  AuthProvider({
+    required AuthRepository repository,
+    Future<void> Function()? beforeSignOut,
+  }) : _repository = repository,
+       _beforeSignOut = beforeSignOut;
 
   final AuthRepository _repository;
+  final Future<void> Function()? _beforeSignOut;
   StreamSubscription<AuthUser?>? _subscription;
   AuthUser? _currentUser;
   LoadingState _state = LoadingState.initial;
@@ -99,6 +104,13 @@ final class AuthProvider extends ChangeNotifier {
 
   Future<Result<void>> signOut() async {
     _setState(LoadingState.loading);
+    try {
+      await _beforeSignOut?.call();
+    } catch (error) {
+      // Sign-out must remain available during a network outage. The backend
+      // ownership check prevents another account from unregistering this token.
+      debugPrint('FCM token cleanup before sign-out failed: $error');
+    }
     final result = await _repository.signOut();
     result.fold(
       onSuccess: (_) {

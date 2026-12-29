@@ -8,6 +8,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../authentication/providers/onboarding_provider.dart';
+import '../../notifications/widgets/notification_preferences_card.dart';
 import '../settings_provider.dart';
 import '../widgets/language_picker.dart';
 
@@ -76,6 +77,8 @@ class SettingsPage extends StatelessWidget {
           Text(copy.language, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           const PubgetCard(child: SettingsLanguageRadios()),
+          const SizedBox(height: AppSpacing.xl),
+          const NotificationPreferencesCard(),
           const SizedBox(height: AppSpacing.xl),
           Text(copy.appearance, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),

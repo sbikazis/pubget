@@ -1,5 +1,8 @@
 package com.sbikazis.pubget
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private companion object {
         const val READER_CHANNEL = "pubget/fan_work_reader"
+        const val PUSH_CHANNEL = "pubget_main_channel"
     }
 
     /**
@@ -27,6 +31,21 @@ class MainActivity : FlutterActivity() {
      * reader widget is not rebuilt when the app comes back.
      */
     private var protectRequested = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                PUSH_CHANNEL,
+                "Pubget notifications",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Messages and activity notifications from Pubget."
+            }
+            getSystemService(NotificationManager::class.java)
+                ?.createNotificationChannel(channel)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

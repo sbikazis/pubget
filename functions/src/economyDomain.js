@@ -18,6 +18,7 @@ const {
   catalogById,
   PREMIUM_CODE,
 } = require("./economyConfig");
+const { buildNotificationWithRetry } = require("./notificationRetry");
 
 function validId(value) {
   return typeof value === "string" && value.trim().length > 0 &&
@@ -138,7 +139,7 @@ function createEconomyDomain({
   async function notifySafe(payload) {
     if (!notificationBuilder || typeof notificationBuilder.build !== "function") return;
     try {
-      await notificationBuilder.build(payload);
+      await buildNotificationWithRetry(notificationBuilder, payload);
     } catch (_) {
       // Notifications must never roll back a committed ledger write.
     }

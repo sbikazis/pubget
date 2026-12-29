@@ -18,6 +18,7 @@ abstract interface class NotificationRepository {
 
   Future<Result<void>> markAsRead(String notificationId);
   Future<Result<void>> markAllAsRead();
-  Future<Result<bool>> registerDeviceToken();
+  Future<Result<void>> deleteNotification(String notificationId);
+  Future<Result<bool>> registerDeviceToken({bool requestPermission = true});
   Future<Result<void>> unregisterDeviceToken();
 }

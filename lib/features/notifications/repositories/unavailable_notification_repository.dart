@@ -35,7 +35,10 @@ final class UnavailableNotificationRepository
   Future<Result<void>> markAllAsRead() async => _failure();
 
   @override
-  Future<Result<bool>> registerDeviceToken() async => _failure();
+  Future<Result<void>> deleteNotification(String notificationId) async => _failure();
+
+  @override
+  Future<Result<bool>> registerDeviceToken({bool requestPermission = true}) async => _failure();
 
   @override
   Future<Result<void>> unregisterDeviceToken() async => _failure();

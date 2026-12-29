@@ -61,6 +61,63 @@ describe("Worker FCM messaging", () => {
     );
   });
 
+  test("retries an explicit transient FCM response and reports acceptance", async () => {
+    let attempts = 0;
+    const fetcher = vi.fn(async () => {
+      attempts++;
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { message: "temporarily unavailable" } }),
+        } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ name: "accepted" }) } as Response;
+    });
+    const messaging = createWorkerMessaging(env, {
+      fetcher: fetcher as unknown as typeof fetch,
+      getAccessToken: async () => "access-token",
+    });
+
+    const result = await messaging.sendEachForMulticast({ tokens: ["device-token"] });
+
+    expect(attempts).toBe(2);
+    expect(result).toMatchObject({ successCount: 1, failureCount: 0 });
+  });
+
+  test("does not retry ambiguous transport failures that could duplicate a push", async () => {
+    const fetcher = vi.fn(async () => {
+      throw new Error("connection reset after request write");
+    }) as unknown as typeof fetch;
+    const messaging = createWorkerMessaging(env, {
+      fetcher,
+      getAccessToken: async () => "access-token",
+    });
+
+    const result = await messaging.sendEachForMulticast({ tokens: ["device-token"] });
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.failureCount).toBe(1);
+    expect(result.responses[0].error?.code).toBe("messaging/internal-error");
+  });
+
+  test("does not retry permanent invalid-token responses", async () => {
+    const fetcher = vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { message: "invalid registration token" } }),
+    })) as unknown as typeof fetch;
+    const messaging = createWorkerMessaging(env, {
+      fetcher,
+      getAccessToken: async () => "access-token",
+    });
+
+    const result = await messaging.sendEachForMulticast({ tokens: ["invalid-token"] });
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.responses[0].error?.code).toBe("messaging/invalid-registration-token");
+  });
+
   test("skips FCM entirely when no device token is available", async () => {
     const fetcher = vi.fn(async () => ({ ok: true } as Response));
     const messaging = createWorkerMessaging(env, {

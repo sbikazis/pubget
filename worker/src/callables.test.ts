@@ -585,7 +585,7 @@ describe("authenticated callable bridge", () => {
       "startReelPlayback", "recordReelView", "recordReelSignal",
       "reelCommentAction", "getReelFeed", "reportReel",
       "registerFcmToken", "unregisterFcmToken", "markNotificationRead",
-      "markAllNotificationsRead",
+      "markAllNotificationsRead", "deleteNotification",
       "createGame", "initializeGame", "joinGame", "leaveGame", "startGame",
       "submitGameAction", "endGame", "cancelGame",
       "searchAnimeCatalog", "searchCharacterCatalog",

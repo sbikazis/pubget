@@ -2019,3 +2019,66 @@ test("a banned account cannot read group chat messages while a stale member reco
   await assertFails(db("bob").doc("groups/g1/messages/ban-check").get());
   await assertSucceeds(db("alice").doc("groups/g1/messages/ban-check").get());
 });
+
+
+
+test("notification documents are private to their owner and server-write-only", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("users/alice/notifications/n1").set({
+      type: "private_message", targetId: "chat-alice-bob",
+      metadata: { messageId: "m1" }, readAt: null,
+    });
+    await admin.doc("users/bob/notifications/n2").set({
+      type: "friend_request", targetId: "friendship-1",
+    });
+    await admin.doc("users/alice/fcmTokens/token-a").set({
+      uid: "alice", token: "private-fcm-token",
+    });
+  });
+  await assertSucceeds(db("alice").doc("users/alice/notifications/n1").get());
+  await assertFails(db("bob").doc("users/alice/notifications/n1").get());
+  await assertFails(db("alice").doc("users/bob/notifications/n2").get());
+  await assertFails(db("alice").doc("users/alice/notifications/n1").update({
+    readAt: serverTimestamp(),
+  }));
+  await assertFails(db("alice").doc("users/alice/notifications/forged").set({
+    type: "private_message", targetId: "other-user",
+  }));
+  await assertFails(db("alice").doc("users/alice/notifications/n1").delete());
+  await assertFails(db("alice").doc("users/alice/fcmTokens/token-a").get());
+});
+
+test("notification preferences are owner-scoped and schema-validated", async () => {
+  await assertSucceeds(db("alice").doc("users/alice").update({
+    notificationPreferences: {
+      pushEnabled: false,
+      inAppEnabled: true,
+      groups: true,
+      privateMessages: false,
+      social: true,
+      content: true,
+      events: false,
+      system: true,
+    },
+  }));
+  await assertFails(db("alice").doc("users/alice").update({
+    notificationPreferences: { pushEnabled: "false" },
+  }));
+  await assertFails(db("alice").doc("users/alice").update({
+    notificationPreferences: {
+      pushEnabled: true,
+      inAppEnabled: true,
+      groups: true,
+      privateMessages: true,
+      social: true,
+      content: true,
+      events: true,
+      system: true,
+      arbitrary: "private",
+    },
+  }));
+  await assertFails(db("bob").doc("users/alice").update({
+    notificationPreferences: { pushEnabled: false },
+  }));
+});

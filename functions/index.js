@@ -1217,6 +1217,10 @@ exports.markAllNotificationsRead = onCall(
   { region: "us-central1" },
   notificationCallables.markAllRead,
 );
+exports.deleteNotification = onCall(
+  { region: "us-central1" },
+  notificationCallables.deleteNotification,
+);
 exports.registerFcmToken = onCall(
   { region: "us-central1" },
   notificationCallables.registerToken,
@@ -1231,6 +1235,10 @@ exports.unregisterFcmToken = onCall(
 exports.onNewGroupMessage = onDocumentCreated(
   "groups/{groupId}/messages/{messageId}",
   notificationTriggers.groupMessage,
+);
+exports.onGroupRankAuditCreated = onDocumentCreated(
+  "groups/{groupId}/rankAudit/{auditId}",
+  notificationTriggers.groupRankAudit,
 );
 exports.onAchievementEvent = onDocumentCreated(
   "achievementEvents/{eventId}",
@@ -1408,24 +1416,43 @@ exports.disbandGroup = onCall({ region: "us-central1" }, async (request) => {
         ? data.farewellMessage.trim()
         : "";
       const body = farewell || `تم تفكيك مجموعة "${groupName}".`;
-      const writer = db.bulkWriter();
       for (const memberId of memberIds) {
         if (memberId === founderId) continue;
-        // A stable ID makes a retry safe if notification writing succeeded
-        // before a later recursive delete failure.
-        writer.set(db.collection("users").doc(memberId).collection("notifications")
-          .doc(`group_disbanded_${groupId}`), {
-            title: "تم تفكيك المجموعة",
-            body: body.slice(0, 1000),
+        const userRef = db.collection("users").doc(memberId);
+        const notificationRef = userRef.collection("notifications")
+          .doc(`group_disbanded_${groupId}`);
+        await db.runTransaction(async (transaction) => {
+          const [existing, userSnapshot] = await Promise.all([
+            transaction.get(notificationRef),
+            transaction.get(userRef),
+          ]);
+          if (existing.exists) return;
+          const preferences = userSnapshot.data()?.notificationPreferences || {};
+          if (preferences.groups === false || preferences.inAppEnabled === false) return;
+          transaction.create(notificationRef, {
             type: "group_disbanded",
-            refId: groupId,
-            senderId: founderId,
-            commentId: null,
+            actorId: founderId,
+            targetId: groupId,
+            action: "group_disbanded",
+            destination: "/groups",
+            metadata: {
+              groupId,
+              groupName,
+              title: "تم تفكيك المجموعة",
+              body: body.slice(0, 1000),
+            },
+            groupKey: null,
             createdAt: FieldValue.serverTimestamp(),
-            isRead: false,
+            firstCreatedAt: FieldValue.serverTimestamp(),
+            lastActivityAt: FieldValue.serverTimestamp(),
+            readAt: null,
+            pushWorthy: false,
           });
+          transaction.set(userRef, {
+            unreadNotificationsCount: FieldValue.increment(1),
+          }, { merge: true });
+        });
       }
-      await writer.close();
     }
 
     await db.recursiveDelete(groupRef);

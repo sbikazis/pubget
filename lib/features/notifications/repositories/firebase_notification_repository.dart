@@ -39,15 +39,22 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       .orderBy(FieldPath.documentId, descending: true)
       .limit(limit)
       .snapshots()
-      .map<Result<List<AppNotification>>>(
-        (snapshot) => Success(
-          snapshot.docs
-              .map((doc) => AppNotification.fromMap(doc.data(), id: doc.id))
-              .toList(growable: false),
+      .transform(
+        StreamTransformer<
+          QuerySnapshot<Map<String, dynamic>>,
+          Result<List<AppNotification>>
+        >.fromHandlers(
+          handleData: (snapshot, sink) {
+            sink.add(Success(
+              snapshot.docs
+                  .map((doc) => AppNotification.fromMap(doc.data(), id: doc.id))
+                  .toList(growable: false),
+            ));
+          },
+          handleError: (error, stackTrace, sink) {
+            sink.add(FailureResult<List<AppNotification>>(_failure(error)));
+          },
         ),
-      )
-      .handleError(
-        (Object error) => FailureResult<List<AppNotification>>(_failure(error)),
       );
 
   @override
@@ -74,18 +81,23 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       .collection('users')
       .doc(uid)
       .snapshots()
-      .map<Result<UnreadCounts>>(
-        (snapshot) => Success(
-          UnreadCounts(
-            notifications: _count(snapshot, 'unreadNotificationsCount'),
-            groups: _count(snapshot, 'unreadGroupsCount'),
-            privateChats: _count(snapshot, 'unreadPrivateMessagesCount'),
-            mentions: _count(snapshot, 'unreadMentionsCount'),
-          ),
+      .transform(
+        StreamTransformer<
+          DocumentSnapshot<Map<String, dynamic>>,
+          Result<UnreadCounts>
+        >.fromHandlers(
+          handleData: (snapshot, sink) {
+            sink.add(Success(UnreadCounts(
+              notifications: _count(snapshot, 'unreadNotificationsCount'),
+              groups: _count(snapshot, 'unreadGroupsCount'),
+              privateChats: _count(snapshot, 'unreadPrivateMessagesCount'),
+              mentions: _count(snapshot, 'unreadMentionsCount'),
+            )));
+          },
+          handleError: (error, stackTrace, sink) {
+            sink.add(FailureResult<UnreadCounts>(_failure(error)));
+          },
         ),
-      )
-      .handleError(
-        (Object error) => FailureResult<UnreadCounts>(_failure(error)),
       );
 
   @override
@@ -97,46 +109,68 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       _call('markAllNotificationsRead', const <String, dynamic>{});
 
   @override
-  Future<Result<bool>> registerDeviceToken() => _guard(() async {
-    final permission = await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    if (permission.authorizationStatus == AuthorizationStatus.denied) {
+  Future<Result<void>> deleteNotification(String notificationId) =>
+      _call('deleteNotification', {'notificationId': notificationId});
+
+  @override
+  Future<Result<bool>> registerDeviceToken({
+    bool requestPermission = true,
+  }) => _guard(() async {
+    var settings = await _messaging.getNotificationSettings();
+    if (requestPermission &&
+        settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) {
+      settings = await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
+    if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) {
       return false;
     }
+
     final token = await _messaging.getToken();
     if (token == null || token.isEmpty) return false;
+    await _registerToken(token);
+
+    // Install exactly one refresh listener. Refresh registration is retried on
+    // the next authenticated app open if the network is temporarily unavailable.
+    _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen(
+      (refreshedToken) {
+        unawaited(_registerToken(refreshedToken).catchError((Object error) {
+          debugPrint('FCM token refresh registration failed: $error');
+        }));
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('FCM token refresh stream failed: $error');
+      },
+    );
+    return true;
+  });
+
+  Future<void> _registerToken(String token) async {
     await _workerClient.post('/callables/registerFcmToken', {
       'token': token,
       'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
     });
     _registeredToken = token;
-    await _tokenRefreshSubscription?.cancel();
-    _tokenRefreshSubscription = _messaging.onTokenRefresh.listen((
-      refreshedToken,
-    ) async {
-      await _workerClient.post('/callables/registerFcmToken', {
-        'token': refreshedToken,
-        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-      });
-      _registeredToken = refreshedToken;
-    });
-    return true;
-  });
+  }
 
   @override
   Future<Result<void>> unregisterDeviceToken() async {
-    final token = _registeredToken ?? await _messaging.getToken();
-    if (token == null || token.isEmpty) return const Success(null);
-    final result = await _call('unregisterFcmToken', {'token': token});
-    if (result.isSuccess) {
-      _registeredToken = null;
+    try {
       await _tokenRefreshSubscription?.cancel();
       _tokenRefreshSubscription = null;
+      final token = await _messaging.getToken() ?? _registeredToken;
+      if (token == null || token.isEmpty) return const Success(null);
+      final result = await _call('unregisterFcmToken', {'token': token});
+      if (result.isSuccess) _registeredToken = null;
+      return result;
+    } on Object catch (error) {
+      return FailureResult(_failure(error));
     }
-    return result;
   }
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>

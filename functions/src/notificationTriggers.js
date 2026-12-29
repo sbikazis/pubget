@@ -6,8 +6,8 @@ function createNotificationTriggers({ db, builder }) {
     const checks = await Promise.all(recipientIds.map(async (uid) => {
       const snapshot = await db.collection("users").doc(uid)
         .collection("mutedChats").doc(`${scopeType}_${scopeId}`)
-        .get().catch(() => null);
-      if (!snapshot || !snapshot.exists) return uid;
+        .get();
+      if (!snapshot.exists) return uid;
       const data = snapshot.data() || {};
       if (data.muted !== true) return uid;
       const until = data.mutedUntil;
@@ -31,7 +31,11 @@ function createNotificationTriggers({ db, builder }) {
       db.collection("users").doc(message.senderId).get(),
     ]);
     if (!group.exists || !sender.exists) return;
-    const recipientIds = members.docs.map((doc) => doc.id)
+    const memberIds = new Set(members.docs.map((doc) => doc.id));
+    // A forged or stale message document must not notify users unless its
+    // sender is an actual current member of the target group.
+    if (!memberIds.has(message.senderId)) return;
+    const recipientIds = [...memberIds]
       .filter((uid) => uid !== message.senderId && uid !== "system");
     if (!recipientIds.length) return;
     const allowedRecipients = await filterConversationMuted(
@@ -69,8 +73,8 @@ function createNotificationTriggers({ db, builder }) {
     const group = await db.collection("groups").doc(groupId).get();
     if (!group.exists) return;
     const ownerId = group.data()?.founderId || group.data()?.ownerId;
-    const requesterId = request.userId || request.uid || event.params.requestId;
-    if (!ownerId || !requesterId) return;
+    const requesterId = request.userId || request.uid;
+    if (!ownerId || !requesterId || requesterId === ownerId) return;
     return builder.build({
       id: `join_request_${event.id}`,
       recipientIds: [ownerId],
@@ -89,8 +93,14 @@ function createNotificationTriggers({ db, builder }) {
   async function friendRequest(event) {
     const data = event.data && event.data.data();
     if (!data || data.status !== "pending" || !data.requestedBy) return;
-    const recipientIds = (data.userIds || [data.userA, data.userB])
-      .filter((uid) => uid && uid !== data.requestedBy);
+    const participants = [...new Set(
+      (Array.isArray(data.userIds) ? data.userIds : [data.userA, data.userB])
+        .filter((uid) => typeof uid === "string" && uid.length > 0),
+    )];
+    // Never trust requestedBy/recipient fields unless they belong to the
+    // friendship document's own participant set.
+    if (!participants.includes(data.requestedBy)) return;
+    const recipientIds = participants.filter((uid) => uid !== data.requestedBy);
     if (!recipientIds.length) return;
     return builder.build({
       id: `friend_request_${event.params.friendshipId}`,
@@ -147,7 +157,8 @@ function createNotificationTriggers({ db, builder }) {
     const participants = Array.isArray(data.participantIds)
       ? data.participantIds
       : [data.userA, data.userB];
-    const recipientIds = participants.filter(
+    if (!participants.includes(message.senderId)) return;
+    const recipientIds = [...new Set(participants)].filter(
       (uid) => uid && uid !== message.senderId,
     );
     if (!recipientIds.length) return;
@@ -185,15 +196,14 @@ function createNotificationTriggers({ db, builder }) {
   async function isBlockedPair(first, second) {
     if (!first || !second || first === second) return false;
     const relation = await db.collection("friendships")
-      .doc(friendshipDocumentId(first, second)).get().catch(() => null);
-    return Boolean(relation && relation.exists &&
-      relation.data()?.status === "blocked");
+      .doc(friendshipDocumentId(first, second)).get();
+    return Boolean(relation.exists && relation.data()?.status === "blocked");
   }
 
   async function isMuted(recipientId, actorId) {
     const muted = await db.collection("users").doc(recipientId)
-      .collection("kirariMutedCreators").doc(actorId).get().catch(() => null);
-    return Boolean(muted && muted.exists);
+      .collection("kirariMutedCreators").doc(actorId).get();
+    return Boolean(muted.exists);
   }
 
   async function respectReceived(event) {
@@ -285,8 +295,8 @@ function createNotificationTriggers({ db, builder }) {
     const blockedByRecipient = await Promise.all(recipientIds.map(async (fanId) => {
       const [userA, userB] = [creatorId, fanId].sort();
       const pairId = userA.length + ":" + userA + userB.length + ":" + userB;
-      const pair = await db.collection("friendships").doc(pairId).get().catch(() => null);
-      return pair && pair.exists && pair.data()?.status === "blocked" ? fanId : null;
+      const pair = await db.collection("friendships").doc(pairId).get();
+      return pair.exists && pair.data()?.status === "blocked" ? fanId : null;
     }));
     const blockedIds = new Set(blockedByRecipient.filter(Boolean));
     recipientIds = recipientIds.filter((uid) => !blockedIds.has(uid));
@@ -407,7 +417,52 @@ function createNotificationTriggers({ db, builder }) {
     });
   }
 
+  async function groupRankAudit(event) {
+    const audit = event.data && event.data.data();
+    if (!audit || !audit.targetUid || !audit.type ||
+        audit.type === "manual_assign" && audit.from === audit.to) return;
+    const rankOrder = ["ronin", "gokenin", "samurai", "hatamoto", "daimyo", "shogun", "mikado"];
+    const fromRank = rankOrder.indexOf(String(audit.from || ""));
+    const toRank = rankOrder.indexOf(String(audit.to || ""));
+    const promoted = audit.type === "auto_promote" ||
+      (audit.type === "manual_assign" && toRank > fromRank);
+    const notificationType = audit.type === "warning" ? "member_warning" :
+      audit.type === "auto_demote" || audit.type === "manual_assign" && !promoted
+        ? "rank_demoted" : "rank_promoted";
+    if (!["warning", "manual_assign", "auto_promote", "auto_demote"].includes(audit.type)) return;
+    const groupId = event.params.groupId;
+    const group = await db.collection("groups").doc(groupId).get();
+    if (!group.exists) return;
+    const groupName = group.data()?.name || "مجموعة";
+    const body = audit.type === "warning"
+      ? String(audit.reason || "تلقيت تحذيراً من إدارة المجموعة").slice(0, 240)
+      : audit.type === "auto_demote"
+        ? `تم تحديث رتبتك إلى ${String(audit.to || "")} في مجموعة ${groupName}.`
+        : `تم تحديث رتبتك إلى ${String(audit.to || "")} في مجموعة ${groupName}.`;
+    return builder.build({
+      id: `group_rank_${event.id}`,
+      recipientIds: [audit.targetUid],
+      type: notificationType,
+      actorId: audit.byUid || null,
+      targetId: groupId,
+      action: audit.type === "warning" ? "member_warned" : "rank_changed",
+      destination: `/group?groupId=${encodeURIComponent(groupId)}`,
+      metadata: {
+        groupId,
+        groupName,
+        from: audit.from || null,
+        to: audit.to || null,
+        reason: audit.reason || null,
+      },
+      title: audit.type === "warning"
+        ? "تحذير من إدارة المجموعة"
+        : promoted ? "تم تحديث رتبتك" : "تحديث رتبتك",
+      body,
+    });
+  }
+
   return {
+    groupRankAudit,
     kirariPublished,
     kirariComment,
     kirariLike,

@@ -43,7 +43,11 @@ final class AppNotification {
     actorId: map['actorId'] as String?,
     targetId: map['targetId'] as String? ?? '',
     action: map['action'] as String? ?? '',
-    destination: map['destination'] as String? ?? '/home',
+    // A missing legacy destination is unavailable, never an implicit Home
+    // redirect. The validated deep-link resolver will safely ignore it.
+    destination: map['destination'] is String
+        ? (map['destination'] as String).trim()
+        : '',
     metadata: map['metadata'] is Map
         ? Map<String, dynamic>.from(map['metadata'] as Map)
         : const <String, dynamic>{},

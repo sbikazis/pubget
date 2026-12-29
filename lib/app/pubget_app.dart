@@ -297,8 +297,20 @@ class PubgetApp extends StatelessWidget {
           create: (_) => AuthDraftStore(),
         ),
         provider.ChangeNotifierProvider<AuthProvider>(
-          create: (context) =>
-              AuthProvider(repository: context.read<AuthRepository>()),
+          create: (context) => AuthProvider(
+            repository: context.read<AuthRepository>(),
+            beforeSignOut: () async {
+              final result = await context
+                  .read<NotificationRepository>()
+                  .unregisterDeviceToken();
+              if (!result.isSuccess) {
+                debugPrint(
+                  'FCM token cleanup before sign-out failed: '
+                  '${result.failureOrNull?.message ?? 'unknown error'}',
+                );
+              }
+            },
+          ),
         ),
         provider.ChangeNotifierProxyProvider<AuthProvider, OnboardingProvider>(
           create: (context) =>
