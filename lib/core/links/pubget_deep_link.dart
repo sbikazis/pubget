@@ -52,7 +52,6 @@ final class PubgetDeepLink {
     'rank_promoted': {'/group'},
     'rank_demoted': {'/group'},
     'member_warning': {'/group'},
-    'group_joined': {'/group'},
     'group_disbanded': {'/groups'},
     'private_message': {'/private-chat'},
     'friend_request': {'/friend-requests'},
@@ -66,7 +65,6 @@ final class PubgetDeepLink {
     'edit_published': {'/reel', '/edits'},
     'edit_failed': {'/reel', '/edits'},
     'edit_needs_review': {'/reel', '/edits'},
-    'fan_work_published': {'/fan-work'},
     'fan_work_liked': {'/fan-work'},
     'fan_work_commented': {'/fan-work'},
     'game_invite': {'/game', '/mafia'},
@@ -78,9 +76,6 @@ final class PubgetDeepLink {
     'event_result_available': {'/event', '/events'},
     'economy_reward': {'/store'},
     'economy_purchase': {'/store'},
-    'earn_referral_invited': {'/store'},
-    'earn_referral_inviter': {'/store'},
-    'redeem_premium': {'/store'},
   };
 
   /// Returns null for malformed, external, unsupported or type-mismatched links.
