@@ -69,6 +69,31 @@ void main() {
       );
     });
 
+    test('resolves Fan Work, Anime and Kirari entity destinations', () {
+      expect(
+        PubgetDeepLink.parse(
+          '/fan-work/work-1',
+          notificationType: 'fan_work_liked',
+        )?.path,
+        '/fan-work/work-1',
+      );
+      expect(
+        PubgetDeepLink.parse('/anime/character/char-1')?.path,
+        '/anime/character/char-1',
+      );
+      expect(
+        PubgetDeepLink.parse('/kirari/reel/reel-1')?.path,
+        '/kirari/reel/reel-1',
+      );
+      expect(
+        PubgetDeepLink.parse(
+          '/event/event-1',
+          notificationType: 'event_result_available',
+        )?.path,
+        '/event/event-1',
+      );
+    });
+
     test('rejects unsafe uri components and accepts supported static routes', () {
       expect(PubgetDeepLink.parse('/groups#fragment'), isNull);
       expect(PubgetDeepLink.parse('https://user@pubget-aaf27.web.app/groups'), isNull);
