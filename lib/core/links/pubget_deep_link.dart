@@ -186,9 +186,10 @@ final class PubgetDeepLink {
 
     if (path == null || path.isEmpty) return null;
     final allowedPaths = _typePaths[notificationType];
-    if (allowedPaths != null && !allowedPaths.contains(path)) return null;
+    final routeFamily = _routeFamily(path);
+    if (allowedPaths != null && !allowedPaths.contains(routeFamily)) return null;
 
-    final query = uri.hasQuery ? '?';
+    final query = uri.hasQuery ? '?' : null;
     final normalized = '$path${query == null ? '' : query + uri.query}';
     return PubgetDeepLink._(
       path: normalized,
