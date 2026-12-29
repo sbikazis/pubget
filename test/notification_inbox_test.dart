@@ -86,16 +86,18 @@ void main() {
     addTearDown(provider.dispose);
 
     await provider.open('alice');
-    await provider.markAsRead(provider.items.first);
-    expect(provider.items.first.isUnread, isFalse);
+    final n1 = provider.items.singleWhere((item) => item.id == 'n1');
+    await provider.markAsRead(n1);
+    expect(provider.items.singleWhere((item) => item.id == 'n1').isUnread, isFalse);
 
+    final n2 = provider.items.singleWhere((item) => item.id == 'n2');
     repository.deleteFailure = const NetworkError('offline');
-    await provider.deleteNotification(provider.items.last);
-    expect(provider.items, hasLength(2));
+    await provider.deleteNotification(n2);
+    expect(provider.items.map((item) => item.id).toSet(), <String>{'n1', 'n2'});
     expect(provider.failure, isNotNull);
 
     repository.deleteFailure = null;
-    await provider.deleteNotification(provider.items.last);
+    await provider.deleteNotification(n2);
     expect(provider.items.map((item) => item.id), <String>['n1']);
   });
 
