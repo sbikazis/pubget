@@ -153,7 +153,7 @@ final class _GroupedRepository implements NotificationRepository {
       const Success<void>(null);
 
   @override
-  Future<Result<bool>> registerDeviceToken() async => const Success(true);
+  Future<Result<bool>> registerDeviceToken({bool requestPermission = true}) async => const Success(true);
 
   @override
   Future<Result<void>> unregisterDeviceToken() async => const Success<void>(null);
@@ -191,7 +191,7 @@ final class _FailingGroupedRepository implements NotificationRepository {
       const Success<void>(null);
 
   @override
-  Future<Result<bool>> registerDeviceToken() async => const Success(true);
+  Future<Result<bool>> registerDeviceToken({bool requestPermission = true}) async => const Success(true);
 
   @override
   Future<Result<void>> unregisterDeviceToken() async =>
