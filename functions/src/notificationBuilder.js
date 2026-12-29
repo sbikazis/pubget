@@ -159,8 +159,8 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           : [];
         const userRefs = recipients.map((uid) => db.collection("users").doc(uid));
         const userSnapshots = await Promise.all(userRefs.map((ref) => transaction.get(ref)));
-        const deliveryReceiptRefs = recipients.map((uid) =>
-          userRefs[recipients.indexOf(uid)].collection("notificationReceipts")
+        const deliveryReceiptRefs = recipients.map((uid, index) =>
+          userRefs[index].collection("notificationReceipts")
             .doc(`${hashId(id)}_${hashId(id, 374761393)}`));
         const deliveryReceiptSnapshots = await Promise.all(
           deliveryReceiptRefs.map((ref) => transaction.get(ref)));
