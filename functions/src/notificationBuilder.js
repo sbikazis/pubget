@@ -168,7 +168,6 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
             skipped++;
             return;
           }
-          if (preferences.pushEnabled !== false) pushRecipients.push(recipientId);
 
           // The per-event receipt is the idempotency key for grouped events.
           // It makes retries safe even when the same actor emits many events.
@@ -222,6 +221,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
               transaction.set(userRef, counters, { merge: true });
             }
             committed.push(recipientId);
+            if (preferences.pushEnabled !== false) pushRecipients.push(recipientId);
             grouped++;
             return;
           }
@@ -256,6 +256,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
           if (domainCounter) counters[domainCounter] = FieldValue.increment(1);
           transaction.set(userRef, counters, { merge: true });
           committed.push(recipientId);
+          if (preferences.pushEnabled !== false) pushRecipients.push(recipientId);
         });
         return { committed, pushRecipients, grouped, skipped };
       });
