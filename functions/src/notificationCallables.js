@@ -15,6 +15,26 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     return request.auth.uid;
   }
 
+  async function enforceRateLimit(uid, action, limit, windowMs = 60_000) {
+    const ref = db.collection("notificationRateLimits").doc(`${uid}_${action}`);
+    const now = Date.now();
+    await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      const current = snapshot.data() || {};
+      const startedAt = Number(current.windowStartedAt || 0);
+      const count = startedAt > 0 && now - startedAt < windowMs
+        ? Number(current.count || 0) : 0;
+      if (count >= limit) {
+        throw new HttpsError("resource-exhausted", "Too many notification requests. Try again shortly.");
+      }
+      tx.set(ref, {
+        windowStartedAt: count === 0 ? now : startedAt,
+        count: count + 1,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   function notificationRef(uid, id) {
     return db.collection("users").doc(uid).collection("notifications").doc(id);
   }
@@ -41,6 +61,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
 
   async function markRead(request) {
     const uid = auth(request);
+    await enforceRateLimit(uid, "markRead", 120);
     const id = request.data && request.data.notificationId;
     if (typeof id !== "string" || !id.trim() || id.trim().length > 128) {
       throw new HttpsError("invalid-argument", "notificationId is required.");
@@ -59,6 +80,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
 
   async function markAllRead(request) {
     const uid = auth(request);
+    await enforceRateLimit(uid, "markAllRead", 5);
     const userRef = db.collection("users").doc(uid);
     const notifications = db.collection("users").doc(uid).collection("notifications");
     let total = 0;
@@ -108,6 +130,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
 
   async function deleteNotification(request) {
     const uid = auth(request);
+    await enforceRateLimit(uid, "deleteNotification", 60);
     const id = request.data && request.data.notificationId;
     if (typeof id !== "string" || !id.trim() || id.trim().length > 128) {
       throw new HttpsError("invalid-argument", "notificationId is required.");
@@ -138,6 +161,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
 
   async function registerToken(request) {
     const uid = auth(request);
+    await enforceRateLimit(uid, "registerToken", 20);
     const data = request.data || {};
     if (typeof data.token !== "string" || data.token.length < 10 ||
         data.token.length > 4096) {
@@ -165,6 +189,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
 
   async function unregisterToken(request) {
     const uid = auth(request);
+    await enforceRateLimit(uid, "unregisterToken", 20);
     const token = request.data && request.data.token;
     if (typeof token !== "string" || token.length < 10 || token.length > 4096) {
       throw new HttpsError("invalid-argument", "Invalid FCM token.");
