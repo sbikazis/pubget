@@ -54,9 +54,24 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
     const invalid = error && (
       error.code === "messaging/registration-token-not-registered" ||
       error.code === "messaging/invalid-registration-token");
-    if (invalid) await item.ref.delete().catch((cleanupError) => {
+    if (!invalid) return;
+    try {
+      const tokenId = item.ref.id || item.ref.path?.split("/").pop();
+      if (!tokenId) {
+        await item.ref.delete();
+        return;
+      }
+      const ownerRef = db.collection("fcmTokenOwners").doc(tokenId);
+      await db.runTransaction(async (transaction) => {
+        const owner = await transaction.get(ownerRef);
+        transaction.delete(item.ref);
+        // Never clear a newer account's ownership record after a token has
+        // moved between accounts while an old send was in flight.
+        if (owner.data()?.uid === item.uid) transaction.delete(ownerRef);
+      });
+    } catch (cleanupError) {
       logger.warn?.("Unable to remove invalid FCM token", cleanupError);
-    });
+    }
   }
 
   async function sendPush(notification, recipientIds, title, body) {
