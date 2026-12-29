@@ -116,7 +116,7 @@ test("registerToken transfers a device token to the authenticated account", asyn
 
 test("unregisterToken removes only the caller's token and its matching owner record", async () => {
   const token = "fcm-device-token-123456789";
-  const tokenId = Buffer.from(token).toString("base64url").slice(0, 128);
+  const tokenId = createHash("sha256").update(token).digest("hex");
   const harness = createHarness({
     ["fcmTokenOwners/" + tokenId]: { uid: "alice" },
     ["users/alice/fcmTokens/" + tokenId]: { uid: "alice", token },
