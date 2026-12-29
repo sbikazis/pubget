@@ -346,8 +346,13 @@ export function createGroupDisband({
           // The deterministic notification ID and counter update share one
           // transaction, so resumed cleanup cannot double-increment unread.
           await db.runTransaction(async (transaction: any) => {
-            const existing = await transaction.get(notificationRef);
+            const [existing, userSnapshot] = await Promise.all([
+              transaction.get(notificationRef),
+              transaction.get(userRef),
+            ]);
             if (existing.exists) return;
+            const preferences = userSnapshot.data()?.notificationPreferences || {};
+            if (preferences.groups === false || preferences.inAppEnabled === false) return;
             transaction.create(notificationRef, {
               type: "group_disbanded",
               actorId: founderId,
