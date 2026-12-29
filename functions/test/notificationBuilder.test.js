@@ -218,12 +218,12 @@ test("in-app and category preferences suppress inbox creation; push preference o
     notificationPreferences: { groups: false },
   });
   db.collectionGroup = () => ({
-    where: () => ({
+    where: (_field, _operator, userIds) => ({
       get: async () => ({
-        docs: [{
+        docs: userIds.includes("no-push") ? [{
           ref: { id: "token-no-push", path: "users/no-push/fcmTokens/token-no-push" },
           data: () => ({ uid: "no-push", token: "device-token-no-push-123456" }),
-        }],
+        }] : [],
       }),
     }),
   });
@@ -255,7 +255,7 @@ test("in-app and category preferences suppress inbox creation; push preference o
     ...base,
     recipientIds: ["no-inbox", "no-push", "no-group-alerts"],
   });
-  assert.deepEqual(result, { created: 1, grouped: 0, skipped: 2 });
+  assert.deepEqual(result, { created: 1, grouped: 0, skipped: 1 });
   assert.equal(documents.has("users/no-inbox/notifications/preference-test"), false);
   assert.equal(documents.has("users/no-group-alerts/notifications/preference-test"), false);
   assert.equal(documents.has("users/no-push/notifications/preference-test"), true);
