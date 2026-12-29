@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/links/pubget_deep_link.dart';
+import 'package:pubget/features/notifications/models/app_notification.dart';
 
 void main() {
   group('PubgetDeepLink notification destination validation', () {
@@ -25,6 +26,32 @@ void main() {
         )?.path,
         '/profile?uid=u-1',
       );
+    });
+
+    test('game invites resolve to both supported game domains', () {
+      expect(
+        PubgetDeepLink.parse(
+          '/game/game-1',
+          notificationType: 'game_invite',
+        )?.path,
+        '/game/game-1',
+      );
+      expect(
+        PubgetDeepLink.parse(
+          '/mafia/game-1',
+          notificationType: 'game_invite',
+        )?.path,
+        '/mafia/game-1',
+      );
+    });
+
+    test('missing legacy destinations do not default to Home', () {
+      final item = AppNotification.fromMap(
+        <String, dynamic>{'type': 'unknown'},
+        id: 'legacy-1',
+      );
+      expect(item.destination, isEmpty);
+      expect(PubgetDeepLink.parse(item.destination), isNull);
     });
 
     test('rejects known notification types routed to the wrong domain', () {
