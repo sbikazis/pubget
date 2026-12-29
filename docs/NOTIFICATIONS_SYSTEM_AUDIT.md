@@ -290,3 +290,22 @@ Acceptance notes:
 - A failed older-page request does not hide previously loaded notifications.
 - Badge counts are server-authoritative; the provider does not locally guess cross-domain unread totals.
 - CI verification is required before Session 4 is marked complete.
+
+
+## 10. Session 5 — Push Notifications & FCM
+
+Implemented on the same PR branch:
+
+- FCM token registration now checks the existing permission state first. The app silently re-registers a token only when notification permission is already authorized; the explicit Enable Push action is the only path that requests permission.
+- Token refresh registration is installed once, updates the server record for each new token, and catches stream/registration failures without leaking token values. A later authenticated app open re-syncs the current token.
+- Server token document IDs now use SHA-256. Registration atomically transfers a token between account owners and removes the previous account's token document. Unregister is authenticated and removes only the caller's token and matching ownership record.
+- Signing out attempts token unregistration before Firebase Auth is cleared. A network failure does not trap the user in the account; the next authenticated open re-syncs ownership.
+- Invalid/unregistered FCM tokens are removed together with their owner record only when that record still belongs to the same user, preventing cleanup from deleting a newer account's ownership.
+- Worker FCM HTTP v1 delivery retries explicit 429/503/504 responses with bounded exponential backoff. Ambiguous network exceptions are not replayed because FCM may already have accepted the message and a retry could create a duplicate.
+- Foreground messages surface in an in-app banner. Android background/terminated notification messages use the FCM notification payload and system tray; taps are routed through the existing deep-link binder, including cold-start messages.
+- Android creates the declared `pubget_main_channel` at startup and already declares the Android 13 `POST_NOTIFICATIONS` permission.
+- Existing notification-event transaction receipts prevent duplicate dispatch when a producer retries the same event. Tests cover token ownership transfer, unregister authorization, token refresh sync on authenticated open, invalid-token cleanup, idempotent push dispatch, transient FCM retries and ambiguous transport failures.
+
+### Session 5 delivery boundary
+
+An FCM HTTP v1 success is recorded only as **accepted by FCM**. It is not treated as proof that Android received, displayed, or that the user saw the notification. Device receipt/display telemetry is not currently implemented, and no real-device delivery claim is made by CI. Background and terminated rendering still require runtime verification on an Android device with notification permission enabled.
