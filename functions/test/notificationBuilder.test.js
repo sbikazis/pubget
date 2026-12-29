@@ -352,10 +352,10 @@ test("push remains enabled when the in-app inbox is disabled", async () => {
   assert.equal(sent, 1, "the private delivery receipt makes retries idempotent");
   assert.equal(documents.has("users/recipient/notifications/push-only-event"), false);
   assert.equal(
-    documents.has("users/recipient/notificationReceipts/" +
-      "1w2q5c_1m2l9y"),
-    false,
-    "receipt is stored using the deterministic hash, not a guessed identifier",
+    [...documents.keys()].some((key) =>
+      key.startsWith("users/recipient/notificationReceipts/")),
+    true,
+    "a server-only receipt must be stored to deduplicate push-only retries",
   );
 });
 
