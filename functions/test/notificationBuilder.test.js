@@ -205,6 +205,53 @@ test("invalid FCM tokens and matching ownership records are cleaned after send",
   assert.equal(documents.has(ownerPath), false);
 });
 
+
+test("in-app and category preferences suppress inbox creation; push preference only suppresses FCM", async () => {
+  const { db, documents } = fakeDb();
+  documents.set("users/no-inbox", {
+    notificationPreferences: { inAppEnabled: false },
+  });
+  documents.set("users/no-push", {
+    notificationPreferences: { pushEnabled: false },
+  });
+  documents.set("users/no-group-alerts", {
+    notificationPreferences: { groups: false },
+  });
+  const sent = [];
+  const builder = createNotificationBuilder({
+    db,
+    messaging: {
+      sendEachForMulticast: async (message) => {
+        sent.push(message);
+        return { failureCount: 0, responses: message.tokens.map(() => ({ success: true })) };
+      },
+    },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  const base = {
+    id: "preference-test",
+    type: "group_message",
+    targetId: "group-1",
+    action: "message_created",
+    destination: "/group-chat?groupId=group-1",
+    title: "Group",
+    body: "New message",
+  };
+  const result = await builder.build({
+    ...base,
+    recipientIds: ["no-inbox", "no-push", "no-group-alerts"],
+  });
+  assert.deepEqual(result, { created: 1, grouped: 0, skipped: 2 });
+  assert.equal(documents.has("users/no-inbox/notifications/preference-test"), false);
+  assert.equal(documents.has("users/no-group-alerts/notifications/preference-test"), false);
+  assert.equal(documents.has("users/no-push/notifications/preference-test"), true);
+  assert.equal(sent.length, 0, "push-disabled recipient must not receive an FCM request");
+});
+
 test("important spec types are push-worthy", () => {
   for (const type of [
     "event_ended",
