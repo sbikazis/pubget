@@ -306,6 +306,59 @@ test("group and private message push previews never contain message text", async
   assert.equal(JSON.stringify(payloads[0]).includes("Highly confidential"), false);
 });
 
+
+test("push remains enabled when the in-app inbox is disabled", async () => {
+  const { db, documents } = fakeDb();
+  documents.set("users/recipient", {
+    notificationPreferences: { inAppEnabled: false, pushEnabled: true },
+  });
+  db.collectionGroup = () => ({
+    where: () => ({
+      get: async () => ({
+        docs: [{
+          ref: { id: "token-1", path: "users/recipient/fcmTokens/token-1" },
+          data: () => ({ uid: "recipient", token: "device-token-recipient-123456" }),
+        }],
+      }),
+    }),
+  });
+  let sent = 0;
+  const builder = createNotificationBuilder({
+    db,
+    messaging: {
+      sendEachForMulticast: async () => {
+        sent++;
+        return { failureCount: 0, responses: [{ success: true }] };
+      },
+    },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  const input = {
+    id: "push-only-event",
+    recipientIds: ["recipient"],
+    type: "private_message",
+    targetId: "chat-1",
+    action: "message_created",
+    destination: "/private-chat?chatId=chat-1",
+    title: "Pubget",
+    body: "New message",
+  };
+  await builder.build(input);
+  await builder.build(input);
+  assert.equal(sent, 1, "the private delivery receipt makes retries idempotent");
+  assert.equal(documents.has("users/recipient/notifications/push-only-event"), false);
+  assert.equal(
+    documents.has("users/recipient/notificationReceipts/" +
+      "1w2q5c_1m2l9y"),
+    false,
+    "receipt is stored using the deterministic hash, not a guessed identifier",
+  );
+});
+
 test("important spec types are push-worthy", () => {
   for (const type of [
     "event_ended",
