@@ -1,7 +1,8 @@
 import { getGoogleAccessToken } from "./firebaseAuth";
 
 /**
- * Firebase-Admin-shaped messaging adapter for the Worker. `notificationBuilder`
+ * Firebase-Admin-shaped messaging adapter for the Worker. A successful response
+ * means FCM accepted the request; it is not a device-delivery receipt. `notificationBuilder`
  * only needs `sendEachForMulticast`, so the rest of the notification contract
  * stays unchanged while pushes travel through FCM HTTP v1.
  */
@@ -92,53 +93,65 @@ export function createWorkerMessaging(
 
       const responses: SendResult[] = [];
       for (const deviceToken of tokens) {
-        try {
-          const response = await fetcher(url, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "content-type": "application/json",
-            },
-            body: JSON.stringify({
-              message: {
-                token: deviceToken,
-                notification: {
-                  title: message.notification?.title || "Pubget",
-                  body: message.notification?.body || "لديك إشعار جديد",
-                },
-                data,
-              },
-            }),
-          });
-          if (response.ok) {
-            responses.push({ success: true });
-            continue;
-          }
-          let detail = "";
+        let result: SendResult = { success: false };
+        // Retry only explicit transient HTTP responses. Network exceptions are
+        // ambiguous (FCM may have accepted the request), so do not replay them
+        // and risk displaying a duplicate notification.
+        for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const body = await response.json() as {
-              error?: { message?: string; status?: string };
+            const response = await fetcher(url, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({
+                message: {
+                  token: deviceToken,
+                  notification: {
+                    title: message.notification?.title || "Pubget",
+                    body: message.notification?.body || "لديك إشعار جديد",
+                  },
+                  data,
+                },
+              }),
+            });
+            if (response.ok) {
+              result = { success: true };
+              break;
+            }
+            let detail = "";
+            try {
+              const body = await response.json() as {
+                error?: { message?: string; status?: string };
+              };
+              detail = body?.error?.message ?? "";
+            } catch {
+              detail = `FCM HTTP ${response.status}`;
+            }
+            result = {
+              success: false,
+              error: {
+                code: errorCode(response.status, detail),
+                message: detail || `FCM HTTP ${response.status}`,
+              },
             };
-            detail = body?.error?.message ?? "";
-          } catch {
-            detail = `FCM HTTP ${response.status}`;
+            if (![429, 503, 504].includes(response.status) || attempt === 2) {
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200 * (2 ** attempt)));
+          } catch (error) {
+            result = {
+              success: false,
+              error: {
+                code: "messaging/internal-error",
+                message: error instanceof Error ? error.message : String(error),
+              },
+            };
+            break;
           }
-          responses.push({
-            success: false,
-            error: {
-              code: errorCode(response.status, detail),
-              message: detail || `FCM HTTP ${response.status}`,
-            },
-          });
-        } catch (error) {
-          responses.push({
-            success: false,
-            error: {
-              code: "messaging/internal-error",
-              message: error instanceof Error ? error.message : String(error),
-            },
-          });
         }
+        responses.push(result);
       }
 
       return {
