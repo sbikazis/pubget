@@ -69,7 +69,7 @@ final class PubgetDeepLink {
     'fan_work_published': {'/fan-work'},
     'fan_work_liked': {'/fan-work'},
     'fan_work_commented': {'/fan-work'},
-    'game_invite': {'/mafia'},
+    'game_invite': {'/game', '/mafia'},
     'game_started': {'/game'},
     'game_completed': {'/game'},
     'achievement_unlocked': {'/achievements'},
