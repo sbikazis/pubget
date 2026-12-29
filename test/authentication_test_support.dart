@@ -31,6 +31,7 @@ final class FakeAuthRepository implements AuthRepository {
   var signUpCalls = 0;
   var googleCalls = 0;
   var verificationEmailCalls = 0;
+  var signOutCalls = 0;
   final _controller = StreamController<AuthUser?>.broadcast();
 
   @override
@@ -94,6 +95,7 @@ final class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<Result<void>> signOut() async {
+    signOutCalls++;
     user = null;
     _controller.add(null);
     return const Success<void>(null);
