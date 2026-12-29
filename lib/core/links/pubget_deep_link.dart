@@ -72,6 +72,7 @@ final class PubgetDeepLink {
     'game_started': {'/game'},
     'game_completed': {'/game'},
     'achievement_unlocked': {'/achievements'},
+    'event_starting': {'/event'},
     'event_ended': {'/event', '/events'},
     'event_result_available': {'/event', '/events'},
     'economy_reward': {'/store'},
@@ -177,6 +178,30 @@ final class PubgetDeepLink {
       legacyHighlightId: legacyHighlight,
       isLegacy: legacy,
     );
+  }
+
+  static String _routeFamily(String path) {
+    final segments = Uri.parse(path).pathSegments;
+    if (segments.isEmpty) return '/';
+    if (segments.length >= 2 &&
+        (segments.first == 'kirari' && segments[1] == 'reel')) {
+      return '/kirari/reel';
+    }
+    if (segments.first == 'reel' ||
+        segments.first == 'event' ||
+        segments.first == 'game' ||
+        segments.first == 'mafia' ||
+        segments.first == 'fan-work' ||
+        segments.first == 'work' ||
+        segments.first == 'anime') {
+      if (segments.first == 'anime' &&
+          segments.length >= 2 &&
+          segments[1] == 'character') {
+        return '/anime/character';
+      }
+      return '/${segments.first}';
+    }
+    return '/${segments.join('/')}';
   }
 
   static String? _singleValue(Uri uri, String key) {
