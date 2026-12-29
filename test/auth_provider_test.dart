@@ -113,6 +113,31 @@ void main() {
     expect(provider.state, LoadingState.loaded);
   });
 
+  test('sign-out runs FCM token cleanup before ending the auth session', () async {
+    final repository = FakeAuthRepository();
+    addTearDown(repository.close);
+    var cleanupCalls = 0;
+    final provider = AuthProvider(
+      repository: repository,
+      beforeSignOut: () async {
+        expect(repository.signOutCalls, 0);
+        cleanupCalls++;
+      },
+    );
+    addTearDown(provider.dispose);
+
+    await provider.initialize();
+    await provider.signInWithEmail(
+      email: 'fan@example.com',
+      password: 'password',
+    );
+    await provider.signOut();
+
+    expect(cleanupCalls, 1);
+    expect(repository.signOutCalls, 1);
+    expect(provider.isAuthenticated, isFalse);
+  });
+
   test('restored session stays authenticated without going to login', () async {
     final repository = FakeAuthRepository(
       user: const AuthUser(id: 'user-1', email: 'fan@example.com'),
