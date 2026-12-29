@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../providers/notification_provider.dart';
 
 class NotificationPreferencesCard extends StatefulWidget {
   const NotificationPreferencesCard({super.key});
@@ -37,6 +38,16 @@ class _NotificationPreferencesCardState
       _failure = null;
     });
     try {
+      if (key == 'pushEnabled' && value) {
+        final permission = await context.read<NotificationProvider>().enablePush();
+        if (!permission.isSuccess || permission.valueOrNull != true) {
+          if (mounted) {
+            setState(() => _failure =
+                'Push permission was not granted. Check your device notification settings.');
+          }
+          return;
+        }
+      }
       final next = <String, bool>{..._defaults, ...current, key: value};
       await FirebaseFirestore.instance.collection('users').doc(uid).update(
         <String, dynamic>{'notificationPreferences': next},
