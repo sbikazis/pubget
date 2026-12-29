@@ -95,7 +95,14 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
       const chunk = uniqueTokens.slice(offset, offset + 500);
       const response = await messaging.sendEachForMulticast({
         tokens: chunk.map((item) => item.token),
-        notification: { title, body },
+        // Message contents never enter OS-level lock-screen previews. The
+        // authenticated inbox remains the only place to read conversation data.
+        notification: {
+          title: ["group_message", "private_message"].includes(notification.type)
+            ? "Pubget" : title,
+          body: ["group_message", "private_message"].includes(notification.type)
+            ? "لديك رسالة جديدة" : body,
+        },
         data: {
           type: notification.type,
           destination: notification.destination,
