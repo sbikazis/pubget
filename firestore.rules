@@ -26,6 +26,18 @@ service cloud.firestore {
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
+    function validNotificationPreferences(value) {
+      return value is map &&
+        value.keys().hasOnly(['pushEnabled','inAppEnabled','groups','privateMessages','social','content','events','system']) &&
+        value.get('pushEnabled', true) is bool &&
+        value.get('inAppEnabled', true) is bool &&
+        value.get('groups', true) is bool &&
+        value.get('privateMessages', true) is bool &&
+        value.get('social', true) is bool &&
+        value.get('content', true) is bool &&
+        value.get('events', true) is bool &&
+        value.get('system', true) is bool;
+    }
     // Unified media layer (lib/core/media): the only statuses a client may
     // write on a `media` record.
     function validMediaStatus(value) {
@@ -562,8 +574,11 @@ service cloud.firestore {
           'favoriteAnimeIds','favoriteQuote','animeTwin','socialLinks',
           'sectionPrivacy','activityVisibility',
           'whoCanMessageMe',
-          'isProfileCompleted','hasSkippedOnboarding','updatedAt','language'
+          'isProfileCompleted','hasSkippedOnboarding','updatedAt','language',
+          'notificationPreferences'
         ]) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['notificationPreferences']) ||
+           validNotificationPreferences(request.resource.data.notificationPreferences)) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displayName']) ||
            (request.resource.data.displayName is string &&
             request.resource.data.displayName.size() > 0 &&
