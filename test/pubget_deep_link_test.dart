@@ -4,6 +4,55 @@ import 'package:pubget/features/notifications/models/app_notification.dart';
 
 void main() {
   group('PubgetDeepLink notification destination validation', () {
+
+    test('active notification types resolve to their declared route families', () {
+      final cases = <({String type, String destination})>[
+        (type: 'group_message', destination: '/group-chat?groupId=g-1'),
+        (type: 'join_request', destination: '/group-requests?groupId=g-1'),
+        (type: 'request_accepted', destination: '/group?groupId=g-1'),
+        (type: 'request_rejected', destination: '/group?groupId=g-1'),
+        (type: 'rank_promoted', destination: '/group?groupId=g-1'),
+        (type: 'rank_demoted', destination: '/group?groupId=g-1'),
+        (type: 'member_warning', destination: '/group?groupId=g-1'),
+        (type: 'group_joined', destination: '/group?groupId=g-1'),
+        (type: 'group_disbanded', destination: '/groups'),
+        (type: 'private_message', destination: '/private-chat?chatId=c-1'),
+        (type: 'friend_request', destination: '/friend-requests'),
+        (type: 'friend_accepted', destination: '/profile?uid=u-1'),
+        (type: 'respect_received', destination: '/profile?uid=u-1'),
+        (type: 'kirari_published', destination: '/reel/r-1'),
+        (type: 'kirari_comment', destination: '/reel/r-1'),
+        (type: 'kirari_comment_reply', destination: '/reel/r-1'),
+        (type: 'kirari_like', destination: '/reel/r-1'),
+        (type: 'kirari_comment_like', destination: '/reel/r-1'),
+        (type: 'edit_published', destination: '/edits?highlight=r-1'),
+        (type: 'edit_failed', destination: '/edits?highlight=r-1'),
+        (type: 'edit_needs_review', destination: '/edits?highlight=r-1'),
+        (type: 'fan_work_liked', destination: '/fan-work/w-1'),
+        (type: 'fan_work_commented', destination: '/fan-work/w-1'),
+        (type: 'game_invite', destination: '/game/g-1'),
+        (type: 'game_invite', destination: '/mafia/g-1'),
+        (type: 'game_started', destination: '/game/g-1'),
+        (type: 'game_completed', destination: '/game/g-1'),
+        (type: 'achievement_unlocked', destination: '/achievements?id=a-1'),
+        (type: 'event_starting', destination: '/event/e-1'),
+        (type: 'event_result_available', destination: '/event/e-1'),
+        (type: 'economy_reward', destination: '/store'),
+        (type: 'economy_purchase', destination: '/store'),
+      ];
+
+      for (final item in cases) {
+        expect(
+          PubgetDeepLink.parse(
+            item.destination,
+            notificationType: item.type,
+          ),
+          isNotNull,
+          reason: '${item.type} must accept ${item.destination}',
+        );
+      }
+    });
+
     test('resolves supported group, private chat and profile destinations', () {
       expect(
         PubgetDeepLink.parse(
