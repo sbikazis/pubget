@@ -145,7 +145,7 @@ function createNotificationBuilder({ db, messaging, FieldValue, logger = console
     let groupedCount = 0;
     let skippedCount = 0;
 
-    for (let offset = 0; offset < uniqueRecipients.length; offset += 200) {
+    for (let offset = 0; offset < uniqueRecipients.length; offset += 100) {
       const recipients = uniqueRecipients.slice(offset, offset + 100);
       const changed = await db.runTransaction(async (transaction) => {
         const refs = recipients.map((recipientId) =>
