@@ -127,6 +127,15 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     return { ok: true };
   }
 
+  async function tokenDocumentId(token) {
+    const digest = await crypto.subtle.digest(
+      "SHA-256", new TextEncoder().encode(token),
+    );
+    return Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+  }
+
   async function registerToken(request) {
     const uid = auth(request);
     const data = request.data || {};
@@ -134,7 +143,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
         data.token.length > 4096) {
       throw new HttpsError("invalid-argument", "Invalid FCM token.");
     }
-    const tokenId = Buffer.from(data.token).toString("base64url").slice(0, 128);
+    const tokenId = await tokenDocumentId(data.token);
     const ownerRef = db.collection("fcmTokenOwners").doc(tokenId);
     await db.runTransaction(async (tx) => {
       const owner = await tx.get(ownerRef);
@@ -160,7 +169,7 @@ function createNotificationCallables({ db, FieldValue, HttpsError }) {
     if (typeof token !== "string" || token.length < 10 || token.length > 4096) {
       throw new HttpsError("invalid-argument", "Invalid FCM token.");
     }
-    const tokenId = Buffer.from(token).toString("base64url").slice(0, 128);
+    const tokenId = await tokenDocumentId(token);
     const ownerRef = db.collection("fcmTokenOwners").doc(tokenId);
     await db.runTransaction(async (tx) => {
       const owner = await tx.get(ownerRef);
