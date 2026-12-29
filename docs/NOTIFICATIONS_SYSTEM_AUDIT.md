@@ -334,3 +334,19 @@ Source inspection confirms active notification producers for group/private messa
 - Route validation and client-side auth-gate behavior are covered by source-level tests.
 - Deleted or inaccessible entities must continue to be rejected by their domain repository/page; this session does not claim a successful live Firestore read for every target.
 - FCM foreground/background/terminated navigation still requires runtime device verification. CI cannot prove OS notification presentation or actual delivery.
+
+
+## Session 7 — Preferences, Security & Reliability
+
+Implemented on the notification branch:
+
+- Added a strict, owner-writable `notificationPreferences` schema to the user document. Supported booleans are `pushEnabled`, `inAppEnabled`, `groups`, `privateMessages`, `social`, `content`, `events`, and `system`; unexpected keys and non-boolean values are rejected by Firestore Rules.
+- Added a live Notification Preferences card to Settings. It reads the authenticated user's own document and persists changes to that document; it does not accept a caller-supplied target UID.
+- Notification generation now enforces category preferences and separates in-app delivery from push delivery. Push-only delivery uses a deterministic server-written receipt so event retries do not send duplicate pushes when the inbox is disabled.
+- Group/private-message text is excluded from OS-level push previews. The push contains a generic message notice; message content remains behind authenticated conversation access.
+- Added per-user/per-action callable rate limits: mark-read 120/min, mark-all-read 5/min, delete 60/min, and FCM token register/unregister 20/min. Rate-limit state is server-owned.
+- Reduced recipient fan-out transaction pages to 100 to keep notification, receipt and user-counter writes below Firestore transaction write limits.
+- Firestore Rules retain owner-only notification reads and deny client writes to notification documents and FCM token documents. Added emulator coverage for cross-user notification reads and attempted client writes, plus preference schema/ownership validation.
+- Added Functions tests for preference enforcement, independent push/in-app controls, deterministic push-only retry receipts, privacy-safe message previews and callable rate limiting.
+
+Validation note: the changes are committed to this PR branch. CI must complete on the final head before Session 7 can be accepted; no green result is claimed until the corresponding jobs report success.
