@@ -113,46 +113,64 @@ final class FirebaseNotificationRepository implements NotificationRepository {
       _call('deleteNotification', {'notificationId': notificationId});
 
   @override
-  Future<Result<bool>> registerDeviceToken() => _guard(() async {
-    final permission = await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    if (permission.authorizationStatus == AuthorizationStatus.denied) {
+  Future<Result<bool>> registerDeviceToken({
+    bool requestPermission = true,
+  }) => _guard(() async {
+    var settings = await _messaging.getNotificationSettings();
+    if (requestPermission &&
+        settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) {
+      settings = await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
+    if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) {
       return false;
     }
+
     final token = await _messaging.getToken();
     if (token == null || token.isEmpty) return false;
+    await _registerToken(token);
+
+    // Install exactly one refresh listener. Refresh registration is retried on
+    // the next authenticated app open if the network is temporarily unavailable.
+    _tokenRefreshSubscription ??= _messaging.onTokenRefresh.listen(
+      (refreshedToken) {
+        unawaited(_registerToken(refreshedToken).catchError((Object error) {
+          debugPrint('FCM token refresh registration failed: $error');
+        }));
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('FCM token refresh stream failed: $error');
+      },
+    );
+    return true;
+  });
+
+  Future<void> _registerToken(String token) async {
     await _workerClient.post('/callables/registerFcmToken', {
       'token': token,
       'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
     });
     _registeredToken = token;
-    await _tokenRefreshSubscription?.cancel();
-    _tokenRefreshSubscription = _messaging.onTokenRefresh.listen((
-      refreshedToken,
-    ) async {
-      await _workerClient.post('/callables/registerFcmToken', {
-        'token': refreshedToken,
-        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
-      });
-      _registeredToken = refreshedToken;
-    });
-    return true;
-  });
+  }
 
   @override
   Future<Result<void>> unregisterDeviceToken() async {
-    final token = _registeredToken ?? await _messaging.getToken();
-    if (token == null || token.isEmpty) return const Success(null);
-    final result = await _call('unregisterFcmToken', {'token': token});
-    if (result.isSuccess) {
-      _registeredToken = null;
+    try {
       await _tokenRefreshSubscription?.cancel();
       _tokenRefreshSubscription = null;
+      final token = await _messaging.getToken() ?? _registeredToken;
+      if (token == null || token.isEmpty) return const Success(null);
+      final result = await _call('unregisterFcmToken', {'token': token});
+      if (result.isSuccess) _registeredToken = null;
+      return result;
+    } on Object catch (error) {
+      return FailureResult(_failure(error));
     }
-    return result;
   }
 
   Future<Result<void>> _call(String name, Map<String, dynamic> data) =>
