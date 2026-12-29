@@ -217,6 +217,16 @@ test("in-app and category preferences suppress inbox creation; push preference o
   documents.set("users/no-group-alerts", {
     notificationPreferences: { groups: false },
   });
+  db.collectionGroup = () => ({
+    where: () => ({
+      get: async () => ({
+        docs: [{
+          ref: { id: "token-no-push", path: "users/no-push/fcmTokens/token-no-push" },
+          data: () => ({ uid: "no-push", token: "device-token-no-push-123456" }),
+        }],
+      }),
+    }),
+  });
   const sent = [];
   const builder = createNotificationBuilder({
     db,
