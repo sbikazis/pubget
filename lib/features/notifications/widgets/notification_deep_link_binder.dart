@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_router.dart';
@@ -30,6 +30,7 @@ class NotificationDeepLinkBinder extends StatefulWidget {
 class _NotificationDeepLinkBinderState
     extends State<NotificationDeepLinkBinder> {
   StreamSubscription<RemoteMessage>? _opened;
+  StreamSubscription<RemoteMessage>? _foreground;
   var _handledInitial = false;
 
   @override
@@ -38,6 +39,7 @@ class _NotificationDeepLinkBinderState
     final messaging = widget.messaging;
     if (messaging == null) return;
     _opened = FirebaseMessaging.onMessageOpenedApp.listen(_handleMessage);
+    _foreground = FirebaseMessaging.onMessage.listen(_showForegroundMessage);
     if (!_handledInitial) {
       _handledInitial = true;
       unawaited(
@@ -46,6 +48,26 @@ class _NotificationDeepLinkBinderState
         }),
       );
     }
+  }
+
+  void _showForegroundMessage(RemoteMessage message) {
+    if (!mounted) return;
+    final title = message.notification?.title ?? 'Pubget';
+    final body = message.notification?.body ?? 'You have a new notification.';
+    final destination = message.data['destination'];
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text('$title — $body'),
+        behavior: SnackBarBehavior.floating,
+        action: destination is String && PubgetDeepLink.parse(destination) != null
+            ? SnackBarAction(
+                label: 'Open',
+                onPressed: () => _handleMessage(message),
+              )
+            : null,
+      ),
+    );
   }
 
   void _handleMessage(RemoteMessage message) {
@@ -71,6 +93,7 @@ class _NotificationDeepLinkBinderState
   @override
   void dispose() {
     _opened?.cancel();
+    _foreground?.cancel();
     super.dispose();
   }
 
