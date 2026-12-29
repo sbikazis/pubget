@@ -262,6 +262,50 @@ test("in-app and category preferences suppress inbox creation; push preference o
   assert.equal(sent.length, 0, "push-disabled recipient must not receive an FCM request");
 });
 
+
+test("group and private message push previews never contain message text", async () => {
+  const { db, documents } = fakeDb();
+  db.collectionGroup = () => ({
+    where: () => ({
+      get: async () => ({
+        docs: [{
+          ref: { id: "private-token", path: "users/recipient/fcmTokens/private-token" },
+          data: () => ({ uid: "recipient", token: "device-token-private-123456" }),
+        }],
+      }),
+    }),
+  });
+  const payloads = [];
+  const builder = createNotificationBuilder({
+    db,
+    messaging: {
+      sendEachForMulticast: async (payload) => {
+        payloads.push(payload);
+        return { failureCount: 0, responses: [{ success: true }] };
+      },
+    },
+    FieldValue: {
+      serverTimestamp: () => "timestamp",
+      increment: (value) => ({ __inc: value }),
+      arrayUnion: (...values) => ({ __union: values }),
+    },
+  });
+  await builder.build({
+    id: "private-message-privacy",
+    recipientIds: ["recipient"],
+    type: "private_message",
+    targetId: "chat-1",
+    action: "message_created",
+    destination: "/private-chat?chatId=chat-1",
+    title: "Sensitive sender",
+    body: "Highly confidential message body",
+  });
+  assert.equal(payloads.length, 1);
+  assert.equal(payloads[0].notification.title, "Pubget");
+  assert.equal(payloads[0].notification.body, "لديك رسالة جديدة");
+  assert.equal(JSON.stringify(payloads[0]).includes("Highly confidential"), false);
+});
+
 test("important spec types are push-worthy", () => {
   for (const type of [
     "event_ended",
