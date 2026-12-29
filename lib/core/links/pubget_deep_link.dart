@@ -1,15 +1,10 @@
 import 'pubget_links.dart';
 
-/// Resolves a stored notification `destination` into a canonical app route.
+/// A validated in-app destination from a stored notification or FCM payload.
 ///
-/// Two shapes are accepted so old notification records keep working without a
-/// data migration:
-///
-/// * canonical entity links — `/reel/:id`, `/audio/:id`, `/hashtag/:tag`
-/// * legacy feed-highlight links — `/edits?highlight=:id`, `/reels?highlight=:id`
-///
-/// Legacy links are rewritten to `/reel/:id`, while the recovered id is kept in
-/// [legacyHighlightId] so the feed can still focus the clip when it mounts.
+/// Notification destinations are untrusted input: old documents, malformed
+/// payloads and stale links must never be allowed to fall through to the
+/// router's generic home fallback.
 final class PubgetDeepLink {
   const PubgetDeepLink._({
     required this.path,
@@ -17,47 +12,177 @@ final class PubgetDeepLink {
     this.isLegacy = false,
   });
 
-  /// In-app path accepted by `AppNavigation.go` and the app router.
   final String path;
-
-  /// Reel id carried by a legacy feed-highlight link, if any.
   final String? legacyHighlightId;
-
-  /// Whether [path] was rewritten from a legacy feed-highlight link.
   final bool isLegacy;
 
   static const _legacyFeedSegments = <String>{'edits', 'reels'};
+  static const _knownHost = 'pubget-aaf27.web.app';
 
-  static PubgetDeepLink? parse(String raw) {
+  static const _staticPaths = <String>{
+    '/home',
+    '/notifications',
+    '/groups',
+    '/friend-requests',
+    '/store',
+    '/edits',
+    '/reels',
+    '/events',
+    '/achievements',
+    '/search',
+  };
+
+  static const _queryEntityKeys = <String, String>{
+    '/group': 'groupId',
+    '/group-chat': 'groupId',
+    '/group-requests': 'groupId',
+    '/private-chat': 'chatId',
+    '/profile': 'uid',
+    '/store/item': 'itemId',
+    '/anime/cast': 'animeId',
+  };
+
+  static const _typePaths = <String, Set<String>>{
+    'group_message': {'/group-chat'},
+    'group_chat': {'/group-chat'},
+    'join_request': {'/group-requests'},
+    'request_accepted': {'/group'},
+    'request_rejected': {'/group'},
+    'rank_promoted': {'/group'},
+    'rank_demoted': {'/group'},
+    'member_warning': {'/group'},
+    'group_joined': {'/group'},
+    'group_disbanded': {'/groups'},
+    'private_message': {'/private-chat'},
+    'friend_request': {'/friend-requests'},
+    'friend_accepted': {'/profile'},
+    'respect_received': {'/profile'},
+    'kirari_published': {'/reel'},
+    'kirari_comment': {'/reel'},
+    'kirari_comment_reply': {'/reel'},
+    'kirari_like': {'/reel'},
+    'kirari_comment_like': {'/reel'},
+    'edit_published': {'/reel', '/edits'},
+    'edit_failed': {'/reel', '/edits'},
+    'edit_needs_review': {'/reel', '/edits'},
+    'fan_work_published': {'/fan-work'},
+    'fan_work_liked': {'/fan-work'},
+    'fan_work_commented': {'/fan-work'},
+    'game_invite': {'/mafia'},
+    'game_started': {'/game'},
+    'game_completed': {'/game'},
+    'achievement_unlocked': {'/achievements'},
+    'event_ended': {'/event', '/events'},
+    'event_result_available': {'/event', '/events'},
+    'economy_reward': {'/store'},
+    'economy_purchase': {'/store'},
+    'earn_referral_invited': {'/store'},
+    'earn_referral_inviter': {'/store'},
+    'redeem_premium': {'/store'},
+  };
+
+  /// Returns null for malformed, external, unsupported or type-mismatched links.
+  ///
+  /// [notificationType] is optional for backwards compatibility with legacy
+  /// callers. When supplied, known notification types are constrained to their
+  /// registered destination family.
+  static PubgetDeepLink? parse(
+    String raw, {
+    String? notificationType,
+  }) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
     final uri = Uri.tryParse(
       trimmed.startsWith('/') ? 'https://local$trimmed' : trimmed,
     );
-    if (uri == null) return null;
+    if (uri == null || uri.hasFragment || uri.userInfo.isNotEmpty) return null;
+    if (uri.hasScheme &&
+        (uri.scheme != 'https' ||
+            !{'local', _knownHost}.contains(uri.host.toLowerCase()))) {
+      return null;
+    }
+    if (uri.hasAuthority &&
+        !{'local', _knownHost}.contains(uri.host.toLowerCase())) {
+      return null;
+    }
+
     final segments = <String>[
       for (final segment in uri.pathSegments)
         if (segment.isNotEmpty) segment,
     ];
     if (segments.isEmpty) return null;
 
-    if (segments.length == 2 && segments.first == 'reel') {
-      final id = segments[1].trim();
-      if (id.isEmpty) return null;
-      return PubgetDeepLink._(path: PubgetLinks.reelPath(id));
-    }
+    String? path;
+    String? legacyHighlight;
+    var legacy = false;
 
-    if (segments.length == 1 && _legacyFeedSegments.contains(segments.first)) {
-      final highlight = uri.queryParameters['highlight']?.trim() ?? '';
-      if (highlight.isNotEmpty) {
-        return PubgetDeepLink._(
-          path: PubgetLinks.reelPath(highlight),
-          legacyHighlightId: highlight,
-          isLegacy: true,
-        );
+    if (segments.length == 2 && segments.first == 'reel') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.reelPath(segments[1]);
+    } else if (segments.length == 1 &&
+        _legacyFeedSegments.contains(segments.first)) {
+      final highlight = _singleValue(uri, 'highlight');
+      if (highlight != null) {
+        path = PubgetLinks.reelPath(highlight);
+        legacyHighlight = highlight;
+        legacy = true;
+      } else if (uri.queryParameters.isEmpty) {
+        path = '/${segments.first}';
+      }
+    } else if (segments.length == 2 && segments.first == 'fan-work') {
+      if (segments[1].trim().isEmpty) return null;
+      path = '/fan-work/${Uri.encodeComponent(segments[1])}';
+    } else if (segments.length == 2 && segments.first == 'work') {
+      if (segments[1].trim().isEmpty) return null;
+      path = '/work/${Uri.encodeComponent(segments[1])}';
+    } else if (segments.length == 2 && segments.first == 'event') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.eventPath(segments[1]);
+    } else if (segments.length == 2 && segments.first == 'game') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.gamePath(segments[1]);
+    } else if (segments.length == 2 && segments.first == 'mafia') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.mafiaPath(segments[1]);
+    } else if (segments.length == 2 && segments.first == 'anime') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.animePath(segments[1]);
+    } else if (segments.length == 2 && segments.first == 'profile') {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.profilePath(segments[1]);
+    } else {
+      final candidate = '/${segments.join('/')}';
+      if (_staticPaths.contains(candidate)) {
+        path = candidate;
+      } else if (_queryEntityKeys.containsKey(candidate) &&
+          _singleValue(uri, _queryEntityKeys[candidate]!) != null) {
+        path = candidate;
+      } else if (candidate == '/anime/cast' &&
+          _singleValue(uri, 'animeId') != null) {
+        path = candidate;
+      } else if (candidate == '/store/item' &&
+          _singleValue(uri, 'itemId') != null) {
+        path = candidate;
       }
     }
 
-    return PubgetDeepLink._(path: trimmed);
+    if (path == null || path.isEmpty) return null;
+    final allowedPaths = _typePaths[notificationType];
+    if (allowedPaths != null && !allowedPaths.contains(path)) return null;
+
+    final query = uri.hasQuery ? '?';
+    final normalized = '$path${query == null ? '' : query + uri.query}';
+    return PubgetDeepLink._(
+      path: normalized,
+      legacyHighlightId: legacyHighlight,
+      isLegacy: legacy,
+    );
+  }
+
+  static String? _singleValue(Uri uri, String key) {
+    final values = uri.queryParametersAll[key];
+    if (values == null || values.length != 1) return null;
+    final value = values.single.trim();
+    return value.isEmpty ? null : value;
   }
 }
