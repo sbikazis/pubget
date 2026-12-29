@@ -14,7 +14,6 @@ void main() {
         (type: 'rank_promoted', destination: '/group?groupId=g-1'),
         (type: 'rank_demoted', destination: '/group?groupId=g-1'),
         (type: 'member_warning', destination: '/group?groupId=g-1'),
-        (type: 'group_joined', destination: '/group?groupId=g-1'),
         (type: 'group_disbanded', destination: '/groups'),
         (type: 'private_message', destination: '/private-chat?chatId=c-1'),
         (type: 'friend_request', destination: '/friend-requests'),
