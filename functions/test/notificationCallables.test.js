@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const { createHash } = require("node:crypto");
 const { createNotificationCallables } = require("../src/notificationCallables");
 
 class TestHttpsError extends Error {
@@ -92,7 +93,7 @@ function createHarness(seed = {}) {
 
 test("registerToken transfers a device token to the authenticated account", async () => {
   const token = "fcm-device-token-123456789";
-  const tokenId = Buffer.from(token).toString("base64url").slice(0, 128);
+  const tokenId = createHash("sha256").update(token).digest("hex");
   const harness = createHarness({
     ["fcmTokenOwners/" + tokenId]: { uid: "old-user" },
     ["users/old-user/fcmTokens/" + tokenId]: {
