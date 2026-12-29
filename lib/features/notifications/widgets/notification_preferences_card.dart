@@ -72,7 +72,9 @@ class _NotificationPreferencesCardState
           ..._defaults,
           if (raw is Map)
             for (final entry in raw.entries)
-              if (entry.key is String && entry.value is bool)
+              if (entry.key is String &&
+                  _defaults.containsKey(entry.key as String) &&
+                  entry.value is bool)
                 entry.key as String: entry.value as bool,
         };
         Widget toggle(String key, String label, String description) =>
