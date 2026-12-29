@@ -168,6 +168,13 @@ final class PubgetDeepLink {
     } else if (segments.length == 2 && segments.first == 'profile') {
       if (segments[1].trim().isEmpty) return null;
       path = PubgetLinks.profilePath(segments[1]);
+    } else if (segments.length == 2 &&
+        (segments.first == 'group' || segments.first == 'g')) {
+      if (segments[1].trim().isEmpty) return null;
+      path = PubgetLinks.groupPath(segments[1]);
+    } else if (segments.length == 2 && segments.first == 'store') {
+      if (segments[1].trim().isEmpty || segments[1] == 'item') return null;
+      path = PubgetLinks.storeItemPath(segments[1]);
     } else {
       final candidate = '/${segments.join('/')}';
       if (_staticPaths.contains(candidate)) {
