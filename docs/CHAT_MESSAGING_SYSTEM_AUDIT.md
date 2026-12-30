@@ -307,3 +307,32 @@ A source audit cannot certify deployed production behavior without live service/
 - Group-chat message search is not exposed as a supported feature in the current UI; it is not claimed as implemented.
 - Run Flutter analyze and targeted widget/provider tests on the latest PR head. Verify the resulting CI before declaring Session 7 complete.
 - Physical-device layout, accessibility and media playback QA across screen sizes still requires runtime validation; source review alone cannot certify it.
+
+
+## Session 8 — Final Acceptance & Release Closure (in progress)
+
+### CI evidence on the pre-acceptance head
+
+- PR head before this acceptance update: `136e87f00d8c9fac1a115995bd00d124d93ceb87`.
+- All seven GitHub Actions workflows on that exact SHA completed successfully: CI, Validate Flutter Builds, Cloudflare R2 Worker validation, Verify Client, Deploy Hosting, Flutter failure diagnostics, and Kirari CI.
+- The CI job explicitly completed `flutter analyze --no-pub --no-fatal-infos`, Flutter tests, Functions syntax/unit tests, Worker route/domain tests, Firestore/Storage emulator tests, Flutter Web release build, and Android APK compile.
+- The Firestore/Storage emulator job reported 122 tests passed, 0 failed, 0 skipped. The Storage emulator reported cross-service Firestore lookups as SUPPORTED in this run, so the cross-service guarded Storage tests executed rather than being skipped.
+- Functions `npm test` includes the group/private chat domain tests and notification trigger tests. Worker CI includes chat media registration, media object, route authorization, callable and related Worker tests.
+- The Linux Flutter job intentionally used `flutter test --exclude-tags golden`; therefore the earlier green result did not include golden tests.
+
+### Acceptance improvement added
+
+- Added a macOS CI job, `Full Flutter suite (including goldens)`, to run the complete `flutter test --reporter expanded` suite without excluding golden tests. This addresses the platform-specific golden-test omission in the Linux gate.
+- This new workflow change is commit `acfcae0b2945820aa9abf9fea3928b27923cd271`. Its CI result must be checked on the final PR head before acceptance.
+
+### Release blockers / evidence still missing
+
+1. **Recoverable media upload is not complete.** Current upload flow can retain bytes in memory; process termination or network loss does not have a verified durable/resumable continuation path. The upload interruption and app-restart acceptance case is not passed.
+2. **No full deployed end-to-end chat lifecycle has been demonstrated.** Current CI proves unit, emulator, Worker contract and build behavior, but does not exercise one real private/group conversation across Flutter, Firebase Functions/Firestore, Worker and live R2 from send through read, retry and deletion.
+3. **No physical-device FCM/deep-link acceptance evidence yet.** Foreground/background/terminated delivery, actual per-user notification preferences/token lifecycle, expired authentication and deleted/non-member destination behavior still need device/backend verification.
+4. **Network interruption/recovery and cross-device realtime synchronization** have not been exercised in a real client session. Provider tests and source inspection are not substitutes for this runtime evidence.
+5. **UI/device QA** for media playback, responsive layouts and accessibility has not been certified on physical devices.
+
+### Current decision
+
+Session 8 is **not accepted and PR must not be merged** until the new full Flutter/macOS gate is green and the release blockers above are either resolved with evidence or explicitly accepted as out of scope by the project owner. The PR remains a single draft PR; no merge or CI bypass is authorized.
