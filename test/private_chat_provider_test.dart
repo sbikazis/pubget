@@ -382,42 +382,39 @@ void main() {
     await list.open('alice');
     repository.chats.add(
       Success(<PrivateChatSummary>[
-        PrivateChatSummary(
-          id: '5:alice3:bob',
-          participantIds: const <String>['alice', 'bob'],
-          userA: 'alice',
-          userB: 'bob',
-          lastMessageAt: DateTime(2026, 2, 2),
-          lastMessageText: 'Are you there?',
-          lastMessageSenderId: 'bob',
-          createdAt: DateTime(2026, 1, 1),
-          participants: const <String, PrivateChatParticipant>{
-            'alice': PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
-            'bob': PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
-          },
+        _privateChatSummary('5:alice3:bob', DateTime(2026, 2, 2)),
+        _privateChatSummary(
+          'hidden-chat',
+          DateTime(2026, 2, 3),
+          hiddenFor: const <String, bool>{'alice': true},
         ),
       ]),
     );
     await pumpEventQueue();
+    expect(list.visibleChats.map((chat) => chat.id), <String>['5:alice3:bob']);
     expect(list.unreadCount, 1);
   });
 }
 
-PrivateChatSummary _privateChatSummary(String id, DateTime lastMessageAt) =>
-    PrivateChatSummary(
-      id: id,
-      participantIds: const <String>['alice', 'bob'],
-      userA: 'alice',
-      userB: 'bob',
-      lastMessageAt: lastMessageAt,
-      lastMessageText: 'Message',
-      lastMessageSenderId: 'bob',
-      createdAt: DateTime(2026, 1, 1),
-      participants: const <String, PrivateChatParticipant>{
-        'alice': PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
-        'bob': PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
-      },
-    );
+PrivateChatSummary _privateChatSummary(
+  String id,
+  DateTime lastMessageAt, {
+  Map<String, bool> hiddenFor = const <String, bool>{},
+}) => PrivateChatSummary(
+  id: id,
+  participantIds: const <String>['alice', 'bob'],
+  userA: 'alice',
+  userB: 'bob',
+  lastMessageAt: lastMessageAt,
+  lastMessageText: 'Message',
+  lastMessageSenderId: 'bob',
+  createdAt: DateTime(2026, 1, 1),
+  participants: const <String, PrivateChatParticipant>{
+    'alice': PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
+    'bob': PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
+  },
+  hiddenFor: hiddenFor,
+);
 
 ChatMessage _serverMessage(String id) => ChatMessage.fromMap(<String, dynamic>{
   'senderId': 'bob',
