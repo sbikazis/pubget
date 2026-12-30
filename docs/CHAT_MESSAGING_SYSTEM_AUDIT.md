@@ -283,3 +283,27 @@ A source audit cannot certify deployed production behavior without live service/
 - Verify the chat screen membership/deleted-conversation handling after a notification tap against live Firestore data.
 - Verify actual per-user settings and token lifecycle with real device accounts. Source tests establish builder policy but cannot prove device delivery.
 - The current client has no verified server-side active-conversation presence contract. Foreground duplicate alerts are suppressed client-side; server-side suppression while an app is backgrounded is not claimed.
+
+
+## Session 7 — Chat UI & UX Completion
+
+### UI review and fixes
+
+1. Private conversation search previously filtered only the currently loaded page and hid the pagination affordance while a query was active. Search could therefore appear to return no results even when an older conversation existed. The list now keeps a load-more action available during search, and clearly labels the empty loaded-page state.
+2. The private chat file picker advertised both PDF and TXT, but the upload contract only accepts PDF for `file` messages. Selecting TXT silently returned without sending. The picker now advertises only the supported PDF type, matching Worker validation.
+3. Added a widget regression test for a no-match search with older pages still available.
+
+### Existing UI behavior verified by source review
+
+- Private and group message screens are backed by their respective providers and realtime repositories; no hardcoded demo message list was found in these screens.
+- Both message lists expose first-load loading, empty, offline and error states, plus older-message pagination and failed-message retry/delete actions.
+- Both screens route media taps through the shared media viewer/download resolution flow; group chat also wires sticker, audio, event and game message actions.
+- Private chat supports text, image/video selection, voice capture and PDF attachment; unsupported TXT selection has been removed rather than pretending it is uploadable.
+- Group message rows are cached against content revision and list bounds to avoid rebuilding the full row model for every chrome/progress update.
+
+### Remaining validation / known limits
+
+- Search is a local filter over loaded private conversation summaries; pagination now lets the user progressively search older pages, but this is not a server-side global search.
+- Group-chat message search is not exposed as a supported feature in the current UI; it is not claimed as implemented.
+- Run Flutter analyze and targeted widget/provider tests on the latest PR head. Verify the resulting CI before declaring Session 7 complete.
+- Physical-device layout, accessibility and media playback QA across screen sizes still requires runtime validation; source review alone cannot certify it.
