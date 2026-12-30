@@ -858,18 +858,23 @@ final class PrivateChatProvider extends ChangeNotifier {
       if (!_isCurrent(receiptChatId, activeGeneration)) {
         return;
       }
-      if (!read.isSuccess || !delivered.isSuccess) {
+      final batchSucceeded = read.isSuccess && delivered.isSuccess;
+      if (!batchSucceeded) {
         _failure = (!read.isSuccess
             ? read.failureOrNull
             : delivered.failureOrNull);
-        if (_receiptRetryAttempt++ < 3 && _pageActive) {
+        if (_receiptRetryAttempt < 3 && _pageActive) {
+          _receiptRetryAttempt++;
           _receiptRetryTimer?.cancel();
           _receiptRetryTimer = Timer(
             chatSendBackoffDelay(_receiptRetryAttempt),
-            () => _drainReceipts(
-              chatId: receiptChatId,
-              generation: activeGeneration,
-            ),
+            () {
+              _receiptRetryTimer = null;
+              _drainReceipts(
+                chatId: receiptChatId,
+                generation: activeGeneration,
+              );
+            },
           );
         }
         _safeNotify();
@@ -877,7 +882,11 @@ final class PrivateChatProvider extends ChangeNotifier {
         _receiptRetryAttempt = 0;
       }
       _receiptInFlight = false;
-      if (_isCurrent(receiptChatId, activeGeneration)) {
+      // Do not immediately recurse after a failed batch: that bypasses the
+      // backoff and can spin forever once the retry budget is exhausted.
+      // Successful batches may drain the next page; failed batches resume on
+      // the scheduled backoff or the next authoritative reconnect/snapshot.
+      if (batchSucceeded && _isCurrent(receiptChatId, activeGeneration)) {
         _drainReceipts(
           chatId: receiptChatId,
           generation: activeGeneration,
