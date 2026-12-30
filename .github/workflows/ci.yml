@@ -88,7 +88,7 @@ jobs:
     name: Full Flutter suite (including goldens)
     # Pin the runner image instead of macos-latest: golden PNGs are rasterized
     # with platform fonts, and latest silently advances OS/architecture.
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -98,6 +98,7 @@ jobs:
         with:
           flutter-version: '3.32.8'
           channel: 'stable'
+          architecture: x64
           cache: true
 
       - name: Get packages
