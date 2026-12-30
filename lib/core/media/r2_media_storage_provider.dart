@@ -18,9 +18,8 @@ import 'media_storage_provider.dart';
 /// * credentials never reach the app — the worker signs uploads server-side;
 /// * the app only ever holds short-lived presigned URLs (15 min) or the
 ///   worker's own authenticated endpoints;
-/// * object keys are minted by the worker for direct-to-R2 uploads and by
-///   `buildMediaKey` for small proxied uploads; a user file name never
-///   becomes a key.
+/// * object keys are minted by the Worker from a stable operation ID;
+///   user-provided file names never become storage keys.
 final class R2MediaStorageProvider implements MediaStorageProvider {
   R2MediaStorageProvider({
     required String workerUrl,
@@ -46,11 +45,6 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
   final Future<String?> Function() _idTokenProvider;
   final http.Client _client;
   late final PersistentR2UploadQueue _uploadQueue;
-
-  /// Payloads at or below this size go through the worker's proxied
-  /// `POST /upload` (one round trip, no presign quota spent); larger ones
-  /// use a presigned PUT straight to R2.
-  final int directUploadMaxBytes;
 
   /// Releases this provider's HTTP connection pool.
   ///
