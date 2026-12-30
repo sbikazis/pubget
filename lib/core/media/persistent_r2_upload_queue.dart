@@ -171,7 +171,9 @@ final class PersistentR2UploadQueue {
       await cancel(operationId);
       throw const CancelledError('Upload canceled.');
     }
-    final start = await _client.post(
+    late http.Response start;
+    try {
+      start = await _client.post(
       _uri('/media/multipart'),
       headers: {...await _headers(), 'content-type': 'application/json'},
       body: jsonEncode({
@@ -184,6 +186,12 @@ final class PersistentR2UploadQueue {
         if (scopeId != null) 'scopeId': scopeId,
       }),
     ).timeout(const Duration(seconds: 30));
+    } on Object catch (error) {
+      state['status'] = 'paused';
+      state['lastError'] = error.toString();
+      await _save(fingerprint, state);
+      rethrow;
+    }
     if (start.statusCode != 200 && start.statusCode != 201) {
       throw _httpFailure(start.statusCode, 'Could not create upload session.');
     }
@@ -311,11 +319,19 @@ final class PersistentR2UploadQueue {
       await cancel(operationId);
       throw const CancelledError('Upload canceled.');
     }
-    final complete = await _client.post(
+    late http.Response complete;
+    try {
+      complete = await _client.post(
       _uri('/media/multipart/$operationId/complete'),
       headers: {...await _headers(), 'content-type': 'application/json'},
       body: '{}',
     ).timeout(const Duration(minutes: 2));
+    } on Object catch (error) {
+      state['status'] = 'paused';
+      state['lastError'] = error.toString();
+      await _save(fingerprint, state);
+      rethrow;
+    }
     if (complete.statusCode != 201 && complete.statusCode != 200) {
       final reconciled = await _reconcile(operationId);
       if (reconciled['status'] != 'completed') {
