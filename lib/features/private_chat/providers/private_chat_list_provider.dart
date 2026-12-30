@@ -70,7 +70,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
   int get unreadCount {
     final uid = _currentUserId;
     if (uid == null) return 0;
-    return _chats.where((chat) => chat.isUnreadFor(uid)).length;
+    return _chats.where((chat) =>
+        !chat.isHiddenFor(uid) && chat.isUnreadFor(uid)).length;
   }
 
   Future<void> open(String currentUserId) async {
@@ -114,7 +115,11 @@ final class PrivateChatListProvider extends ChangeNotifier {
       onError: (Object error) {
         if (!_isCurrentSession(generation, currentUserId)) return;
         _failure = mapFirebaseFailure(error);
-        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
+        _state = _chats.isEmpty
+            ? (_failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error)
+            : LoadingState.loaded;
         _safeNotify();
       },
     );
