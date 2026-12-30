@@ -919,9 +919,8 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     if (_disposed || !_isSession(groupId, generation)) return;
     result.fold(
       onSuccess: (incoming) {
-        // A live Firestore snapshot arrived: this is conclusive evidence that
-        // the device is online, whatever the DNS probe last reported.
-        _network?.noteSuccessfulRequest();
+        // Firestore may emit a cached snapshot while the device is offline.
+        // Keep it readable, but do not treat cache data as proof of connectivity.
         _merge(incoming);
         _contentRevision++;
         unawaited(_markDelivered(incoming));
