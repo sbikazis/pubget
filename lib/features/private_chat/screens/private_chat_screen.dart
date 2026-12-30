@@ -529,7 +529,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen>
   Future<void> _pickFile() async {
     final file = await openFile(
       acceptedTypeGroups: <XTypeGroup>[
-        const XTypeGroup(label: 'Documents', extensions: <String>['pdf', 'txt']),
+        const XTypeGroup(label: 'PDF documents', extensions: <String>['pdf']),
       ],
     );
     if (file == null || !mounted) return;
