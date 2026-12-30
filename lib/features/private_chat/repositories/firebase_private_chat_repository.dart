@@ -49,7 +49,6 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
 
   List<PrivateChatSummary> _summaries(
     QuerySnapshot<Map<String, dynamic>> snapshot,
-    String uid,
   ) {
     // Keep hidden documents in the stream model so a hide performed on
     // another device can clear a previously visible row in the provider.
@@ -83,7 +82,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         .snapshots()
         .map(
           (snapshot) =>
-              Success<List<PrivateChatSummary>>(_summaries(snapshot, uid)),
+              Success<List<PrivateChatSummary>>(_summaries(snapshot)),
         )
         .handleError(
           (Object error) =>
