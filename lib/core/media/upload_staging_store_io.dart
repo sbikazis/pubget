@@ -18,7 +18,7 @@ final class FileUploadStagingStore implements UploadStagingStore {
   }
 
   Future<File> _file(String key) async {
-    if (!RegExp(r'^[A-Za-z0-9_-]{36}\\.upload$').hasMatch(key)) {
+    if (!RegExp(r'^[A-Za-z0-9_-]{36}\.upload$').hasMatch(key)) {
       throw ArgumentError.value(key, 'key', 'Invalid staged upload key.');
     }
     return File('${(await _root()).path}/$key');
