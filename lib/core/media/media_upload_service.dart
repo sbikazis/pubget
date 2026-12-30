@@ -294,9 +294,10 @@ final class MediaUploadService {
     // R2 multipart object names are the stable operation UUID. Reusing it as
     // the metadata document ID makes a retry idempotent after an ambiguous
     // Firestore response. Non-R2/test providers retain random IDs.
-    if (RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
-}
-, caseSensitive: false).hasMatch(candidate)) {
+    if (RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    ).hasMatch(candidate)) {
       return candidate;
     }
     return generateMediaId(_random);
