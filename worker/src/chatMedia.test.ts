@@ -140,6 +140,62 @@ describe("server-owned chat media registration", () => {
   });
 
 
+  test("treats a repeated registration for the same ready media object as idempotent", async () => {
+    const key = "privateChats/chat-1/alice/photo.png";
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1/media/media-1": {
+        uploaderId: "alice",
+        mediaType: "image",
+        originalPath: key,
+        status: "ready",
+      },
+    });
+    const bucket = { head: vi.fn(async () => imageObject) };
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).resolves.toMatchObject({
+      ok: true,
+      mediaId: "media-1",
+      mediaUrl: key,
+    });
+    expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
+      originalPath: key,
+      status: "ready",
+    });
+  });
+
+  test("rejects reuse of a media ID for a different uploaded object", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1/media/media-1": {
+        uploaderId: "alice",
+        mediaType: "image",
+        originalPath: "privateChats/chat-1/alice/old-photo.png",
+        status: "ready",
+      },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "already-exists",
+    });
+  });
+
   test("rejects private-chat media after either participant blocks the relationship", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
