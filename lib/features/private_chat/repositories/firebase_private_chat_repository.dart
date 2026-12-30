@@ -271,6 +271,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       scopeType: 'privateChats',
       scopeId: chatId,
       onProgress: onProgress,
+      retainForMetadataCommit: true,
     );
 
     // Chat media metadata is server-owned by Firestore rules. The Worker
@@ -284,6 +285,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         'mediaType': type.name,
         'fileName': fileName,
       });
+      await _mediaStorageProvider.acknowledgeUpload(path);
     } catch (_) {
       // Ask the Worker to durably queue cleanup even if registration failed
       // before the Firestore media document was created. Direct deletion is a
@@ -300,6 +302,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
           await _mediaStorageProvider.delete(path);
         } catch (_) {}
       }
+      await _mediaStorageProvider.discardUpload(path);
       rethrow;
     }
     onProgress(1);
