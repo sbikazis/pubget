@@ -351,20 +351,27 @@ final class PersistentR2UploadQueue {
     for (final prefKey in keys) {
       final raw = prefs.getString(prefKey);
       if (raw == null) continue;
+      Map<String, dynamic> state;
       try {
-        final state = jsonDecode(raw) as Map<String, dynamic>;
-        if (state['operationId'] != operationId) continue;
-        await _client.delete(
-          _uri('/media/multipart/$operationId/abort'),
-          headers: await _headers(),
-        );
-        final stagedKey = state['stagedKey'] as String?;
-        if (stagedKey != null) await _stagingStore.delete(stagedKey);
-        await prefs.remove(prefKey);
+        state = jsonDecode(raw) as Map<String, dynamic>;
       } on Object {
-        // Best-effort abort. Local state is retained only when the operation
-        // could not be identified; otherwise the next retry reconciles it.
+        continue;
       }
+      if (state['operationId'] != operationId) continue;
+      final uploadId = state['uploadId'] as String?;
+      if (uploadId != null && uploadId.isNotEmpty) {
+        try {
+          await _client.delete(
+            _uri('/media/multipart/$operationId/abort'),
+            headers: await _headers(),
+          );
+        } on Object {
+          // The server's seven-day expiry cleanup remains the final safety net.
+        }
+      }
+      final stagedKey = state['stagedKey'] as String?;
+      if (stagedKey != null) await _stagingStore.delete(stagedKey);
+      await prefs.remove(prefKey);
     }
   }
 
