@@ -368,8 +368,13 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
   Stream<Result<T>> _resultStream<T>(Stream<T> source) =>
       source.transform(
         StreamTransformer<T, Result<T>>.fromHandlers(
-          handleData: (value, sink) => sink.add(Success<T>(value)),
-          handleError: (Object error, StackTrace stackTrace, sink) {
+          handleData: (T value, EventSink<Result<T>> sink) =>
+              sink.add(Success<T>(value)),
+          handleError: (
+            Object error,
+            StackTrace stackTrace,
+            EventSink<Result<T>> sink,
+          ) {
             sink.add(FailureResult<T>(_chatFailure(error)));
           },
         ),
