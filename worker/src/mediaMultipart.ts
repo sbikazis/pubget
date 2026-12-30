@@ -156,7 +156,7 @@ export async function cleanupExpiredMediaUploadSessions(
   return { inspected, removed, aborted };
 }
 
-function responseSession(session: Session): Response {
+function responseSession(session: Session, status = 200): Response {
   return json({
     operationId: session.operationId,
     key: session.key,
@@ -164,7 +164,7 @@ function responseSession(session: Session): Response {
     status: session.status,
     sizeBytes: session.sizeBytes,
     parts: session.parts,
-  });
+  }, status);
 }
 
 /**
@@ -249,7 +249,7 @@ export async function handleMediaMultipart(
       createdAt: Date.now(), updatedAt: Date.now(),
     };
     await saveSession(env, session);
-    return responseSession(session);
+    return responseSession(session, 201);
   }
 
   const operationId = parts[2] ?? "";
