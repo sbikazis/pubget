@@ -249,6 +249,7 @@ final class MediaUploadService {
       extension: extension,
       onProgress: onProgress,
       isCancelled: isCancelled,
+      retainForMetadataCommit: true,
     );
   }
 
