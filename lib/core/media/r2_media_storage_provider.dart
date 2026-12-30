@@ -35,7 +35,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
   final String _baseUrl;
   final Future<String?> Function() _idTokenProvider;
   final http.Client _client;
-  final PersistentR2UploadQueue _uploadQueue;
+  late final PersistentR2UploadQueue _uploadQueue;
 
   /// Payloads at or below this size go through the worker's proxied
   /// `POST /upload` (one round trip, no presign quota spent); larger ones
@@ -317,15 +317,16 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
 }
 ), ''),
        _idTokenProvider = idTokenProvider,
-       _client = client ?? http.Client(),
-       _uploadQueue = PersistentR2UploadQueue(
-         workerUrl: workerUrl,
-         idTokenProvider: idTokenProvider,
-         client: client ?? http.Client(),
-         preferences: preferences,
-         stagingDirectory: stagingDirectory,
-         chunkBytes: chunkBytes,
-       );
+       _client = client ?? http.Client() {
+    _uploadQueue = PersistentR2UploadQueue(
+      workerUrl: workerUrl,
+      idTokenProvider: idTokenProvider,
+      client: _client,
+      preferences: preferences,
+      stagingDirectory: stagingDirectory,
+      chunkBytes: chunkBytes,
+    );
+  }
 
   final String _baseUrl;
   final Future<String?> Function() _idTokenProvider;
