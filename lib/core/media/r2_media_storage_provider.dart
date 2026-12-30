@@ -65,8 +65,9 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     String? scopeId,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
+    bool retainForMetadataCommit = false,
   }) async {
-    return _uploadQueue.upload(
+    final key = await _uploadQueue.upload(
       ownerUid: ownerUid,
       kind: kind,
       bytes: bytes,
@@ -77,6 +78,8 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       onProgress: onProgress,
       isCancelled: isCancelled,
     );
+    if (!retainForMetadataCommit) await _uploadQueue.acknowledge(key);
+    return key;
   }
 
   /// Called only after the corresponding Firestore metadata commit succeeds.
