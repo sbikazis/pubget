@@ -192,7 +192,7 @@ class _AppImageLoaderState extends State<AppImageLoader> {
   }
 }
 
-class _ResolvedThumbnail extends StatelessWidget {
+class _ResolvedThumbnail extends StatefulWidget {
   const _ResolvedThumbnail({
     required this.reference,
     required this.width,
@@ -210,24 +210,47 @@ class _ResolvedThumbnail extends StatelessWidget {
   final Widget fallback;
 
   @override
+  State<_ResolvedThumbnail> createState() => _ResolvedThumbnailState();
+}
+
+class _ResolvedThumbnailState extends State<_ResolvedThumbnail> {
+  late Future<String?> _resolved;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolved = widget.urlResolver(widget.reference);
+  }
+
+  @override
+  void didUpdateWidget(_ResolvedThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reference != widget.reference) {
+      _resolved = widget.urlResolver(widget.reference);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
-        future: urlResolver(reference),
+        future: _resolved,
         builder: (context, snapshot) {
           final url = snapshot.data;
           if (snapshot.connectionState != ConnectionState.done || url == null) {
-            return fallback;
+            return widget.fallback;
           }
           return CachedNetworkImage(
             imageUrl: url,
-            cacheKey: reference.trim(),
-            width: width,
-            height: height,
-            fit: fit,
-            memCacheWidth: width == null ? null : (width! * MediaQuery.devicePixelRatioOf(context)).ceil(),
+            cacheKey: widget.reference.trim(),
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            memCacheWidth: widget.width == null
+                ? null
+                : (widget.width! * MediaQuery.devicePixelRatioOf(context)).ceil(),
             fadeInDuration: const Duration(milliseconds: 80),
             fadeOutDuration: Duration.zero,
-            placeholder: (_, _) => fallback,
-            errorWidget: (_, _, _) => fallback,
+            placeholder: (_, _) => widget.fallback,
+            errorWidget: (_, _, _) => widget.fallback,
           );
         },
       );
