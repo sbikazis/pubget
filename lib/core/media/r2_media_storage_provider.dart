@@ -149,7 +149,6 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     return (url: url, expiresAt: expiresAt);
   }
 
-  @override
   Failure _mapWorkerError(http.Response response) {
     var message = 'The media service could not resolve this file.';
     try {
