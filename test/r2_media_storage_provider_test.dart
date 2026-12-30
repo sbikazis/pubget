@@ -156,6 +156,35 @@ void main() {
       expect(completed, isTrue);
     });
 
+    test('cancellation before transfer clears the staged operation', () async {
+      final prefs = await SharedPreferences.getInstance();
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        return http.Response('unexpected request', 500);
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        preferences: prefs,
+        stagingStore: staging,
+      );
+
+      await expectLater(
+        provider.upload(
+          ownerUid: 'alice',
+          kind: MediaKind.image,
+          bytes: Uint8List.fromList([1, 2, 3]),
+          contentType: 'image/png',
+          extension: 'png',
+          isCancelled: () => true,
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(requests, 0);
+    });
+
     test('sends conversation scope and resolves URLs with the current token', () async {
       late Map<String, dynamic> uploadBody;
       late Uri resolveUri;
