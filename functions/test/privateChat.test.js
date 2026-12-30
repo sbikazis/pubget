@@ -18,6 +18,7 @@ const FieldValue = {
 };
 
 function clone(value) {
+  if (value instanceof Date) return new Date(value.getTime());
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map(clone);
   const next = {};
