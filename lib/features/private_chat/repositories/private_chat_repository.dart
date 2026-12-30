@@ -64,6 +64,12 @@ abstract interface class PrivateChatRepository {
 }
 
 
+
+/// Optional live aggregate for unread conversations across every page.
+abstract interface class PrivateChatUnreadCountRepository {
+  Stream<Result<int>> watchUnreadCount(String userId);
+}
+
 /// Optional capability for safely discarding an uploaded private-chat
 /// attachment that was never committed as a message.
 abstract interface class PrivateChatMediaDiscardRepository {
