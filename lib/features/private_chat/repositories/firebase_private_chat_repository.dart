@@ -15,7 +15,7 @@ import '../../groups/services/chat_send_reliability.dart';
 import '../models/private_chat_models.dart';
 import 'private_chat_repository.dart';
 
-final class FirebasePrivateChatRepository implements PrivateChatRepository, PrivateChatMediaDiscardRepository {
+final class FirebasePrivateChatRepository implements PrivateChatRepository, PrivateChatUnreadCountRepository, PrivateChatMediaDiscardRepository {
   FirebasePrivateChatRepository({
     FirebaseFirestore? firestore,
     // Retained for wiring compatibility; writes now use the free Worker path.
@@ -87,6 +87,24 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         .handleError(
           (Object error) =>
               FailureResult<List<PrivateChatSummary>>(_chatFailure(error)),
+        );
+  }
+
+  @override
+  Stream<Result<int>> watchUnreadCount(String userId) {
+    return _chats
+        .where('participantIds', arrayContains: userId)
+        .snapshots()
+        .map((snapshot) {
+          final unread = snapshot.docs
+              .map((doc) => PrivateChatSummary.fromMap(doc.data(), id: doc.id))
+              .where((chat) =>
+                  !chat.isHiddenFor(userId) && chat.isUnreadFor(userId))
+              .length;
+          return Success<int>(unread);
+        })
+        .handleError(
+          (Object error) => FailureResult<int>(_chatFailure(error)),
         );
   }
 
