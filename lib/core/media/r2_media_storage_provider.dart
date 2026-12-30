@@ -4,10 +4,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../errors/failure.dart';
 import 'persistent_r2_upload_queue.dart';
 import 'upload_staging_store.dart';
-
-import '../errors/failure.dart';
 import 'media_kind.dart';
 import 'media_storage_provider.dart';
 
