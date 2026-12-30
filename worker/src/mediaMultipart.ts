@@ -114,6 +114,48 @@ async function saveSession(env: Env, session: Session): Promise<void> {
   );
 }
 
+
+async function reconcileCompletedObject(env: Env, session: Session): Promise<boolean> {
+  if (session.status === "completed") return true;
+  const object = await env.MEDIA_BUCKET.head(session.key);
+  if (!object || object.size !== session.sizeBytes ||
+      object.customMetadata?.operationId !== session.operationId ||
+      object.customMetadata?.uploadedBy !== session.uid) return false;
+  session.status = "completed";
+  await saveSession(env, session);
+  return true;
+}
+
+export async function cleanupExpiredMediaUploadSessions(
+  env: Env,
+  now = Date.now(),
+): Promise<{ inspected: number; removed: number; aborted: number }> {
+  const listed = await env.MEDIA_BUCKET.list({ prefix: "_media-upload-sessions/", limit: 1000 });
+  let inspected = 0;
+  let removed = 0;
+  let aborted = 0;
+  for (const item of listed.objects) {
+    inspected++;
+    const object = await env.MEDIA_BUCKET.get(item.key);
+    if (!object) continue;
+    let session: Session;
+    try { session = await object.json<Session>(); }
+    catch { continue; }
+    if (!Number.isFinite(session.updatedAt) || now - session.updatedAt <= MAX_AGE_MS) continue;
+    if (session.status === "uploading") {
+      try {
+        await env.MEDIA_BUCKET.resumeMultipartUpload(session.key, session.uploadId).abort();
+        aborted++;
+      } catch {
+        // R2 may already have expired the multipart upload.
+      }
+    }
+    await env.MEDIA_BUCKET.delete(item.key);
+    removed++;
+  }
+  return { inspected, removed, aborted };
+}
+
 function responseSession(session: Session): Response {
   return json({
     operationId: session.operationId,
@@ -173,6 +215,7 @@ export async function handleMediaMultipart(
 
     const existing = await readSession(env, uid, operationId);
     if (existing) {
+      await reconcileCompletedObject(env, existing);
       if (existing.kind !== kind || existing.contentType !== contentType ||
           existing.extension !== extension || existing.sizeBytes !== sizeBytes) {
         return json({ error: "Upload operation ID is already bound to different media." }, 409);
@@ -213,6 +256,7 @@ export async function handleMediaMultipart(
   if (!validOperationId(operationId)) return json({ error: "Invalid upload operation ID." }, 400);
   const session = await readSession(env, uid, operationId);
   if (!session) return json({ error: "Upload session not found." }, 404);
+  await reconcileCompletedObject(env, session);
   if (session.status === "aborted") return json({ error: "Upload session was aborted." }, 410);
 
   const scopeParts = session.key.split("/");
