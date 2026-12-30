@@ -235,10 +235,12 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         .doc(mediaId)
         .get();
     final existing = existingSnapshot.data();
+    final expectedStoredMediaType =
+        type == ChatMessageType.gif ? 'image' : type.name;
     if (existing != null &&
         existing['status'] == 'ready' &&
         existing['uploaderId'] == uid &&
-        existing['mediaType'] == type.name) {
+        existing['mediaType'] == expectedStoredMediaType) {
       final originalPath = existing['originalPath'] as String?;
       final mediaPath = existing['mediumPath'] as String? ?? originalPath;
       if (originalPath != null && mediaPath != null) {
