@@ -272,6 +272,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       scopeId: chatId,
       onProgress: onProgress,
       retainForMetadataCommit: true,
+      idempotencyKey: mediaId,
     );
 
     // Chat media metadata is server-owned by Firestore rules. The Worker
