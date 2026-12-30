@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-import 'upload_staging_store.dart';
+import 'upload_staging_store_contract.dart';
 
 /// Native app-private staging with atomic temp-file rename.
 final class FileUploadStagingStore implements UploadStagingStore {
