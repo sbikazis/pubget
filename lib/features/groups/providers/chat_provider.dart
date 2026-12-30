@@ -1052,8 +1052,14 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
         if (groupId != null) {
           unawaited(_outbox.remove(groupId, id));
         }
-        // Use the committed server timestamp so concurrent messages have
-        // the same deterministic order on every device.
+        final existingIndex = _messageIndex[id];
+        if (existingIndex != null &&
+            !_messages[existingIndex].isOptimistic &&
+            _messages[existingIndex].sendState == ChatSendState.sent) {
+          // A Firestore snapshot is more authoritative than the callable's
+          // fallback timestamp; never let the later HTTP response overwrite it.
+          return;
+        }
         _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
