@@ -89,6 +89,12 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
   Future<void> cancelUpload(String operationId) =>
       _uploadQueue.cancel(operationId);
 
+  Future<void> discardUpload(String storageKey) async {
+    final name = storageKey.split('/').last;
+    final operationId = name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : '';
+    if (operationId.isNotEmpty) await _uploadQueue.cancel(operationId);
+  }
+
   @override
   Future<void> delete(String storageKey) async {
     final token = await _requireToken();
