@@ -398,6 +398,18 @@ void main() {
     expect(list.unreadCount, 0);
   });
 
+  test('private unread badge streams the aggregate beyond loaded pages', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
+    await list.open('alice');
+    repository.unreadCounts.add(const Success<int>(27));
+    await pumpEventQueue();
+
+    expect(list.unreadCount, 27);
+  });
+
   test('list unreadCount matches conversations unread for the current user', () async {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
@@ -478,13 +490,14 @@ final class _PrivateTestNetworkService extends NetworkService {
   void pulse() => notifyListeners();
 }
 
-final class _FakePrivateChatRepository implements PrivateChatRepository {
+final class _FakePrivateChatRepository implements PrivateChatRepository, PrivateChatUnreadCountRepository {
   final cancelGate = Completer<void>();
   late final StreamController<Result<List<ChatMessage>>> stream =
       StreamController<Result<List<ChatMessage>>>.broadcast(
         onCancel: () => delayCancel ? cancelGate.future : null,
       );
   final chats = StreamController<Result<List<PrivateChatSummary>>>.broadcast();
+  final unreadCounts = StreamController<Result<int>>.broadcast();
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
   final pendingReceiptCompleters = <Completer<Result<void>>>[];
   final uploadResults = <Result<ChatMediaUpload>>[];
@@ -510,6 +523,9 @@ final class _FakePrivateChatRepository implements PrivateChatRepository {
   @override
   Stream<Result<List<PrivateChatSummary>>> watchChats({int limit = 20}) =>
       chats.stream;
+
+  @override
+  Stream<Result<int>> watchUnreadCount(String userId) => unreadCounts.stream;
 
   @override
   Future<Result<List<PrivateChatSummary>>> getOlderChats({
