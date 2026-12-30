@@ -50,14 +50,13 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-pub --no-fatal-infos
 
-      # Golden tests are rasterized per-platform: the committed PNGs were
-      # produced on macOS, so Linux (this runner) renders the Arabic text
-      # differently and the comparison fails. Exclude the `golden` tag here;
-      # run `flutter test` locally on macOS to validate goldens.
+      # Run every test, including golden tests, on the canonical Linux
+      # rasterizer used to produce the committed PNGs. macOS font rasterization
+      # differs, so do not run this same golden suite on a second platform.
       - name: Tests
         run: |
           set +e
-          flutter test --exclude-tags golden --reporter expanded > /tmp/flutter-tests.log 2>&1
+          flutter test --reporter expanded > /tmp/flutter-tests.log 2>&1
           status=$?
           if [ $status -ne 0 ]; then
             # A bare `tail` hides the assertion that actually failed: the
@@ -81,36 +80,6 @@ jobs:
           path: /tmp/flutter-tests.log
           if-no-files-found: ignore
 
-  # Run the complete Flutter suite on macOS as well as the Linux fast gate.
-  # The Linux job excludes golden tests because their raster output differs
-  # from the committed macOS reference images.
-  flutter-full-suite-macos:
-    name: Full Flutter suite (including goldens)
-    # Pin the runner image instead of macos-latest: golden PNGs are rasterized
-    # with platform fonts, and latest silently advances OS/architecture.
-    runs-on: macos-15-intel
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.32.8'
-          channel: 'stable'
-          architecture: x64
-          cache: true
-
-      - name: Get packages
-        run: flutter pub get
-
-      - name: Run all Flutter tests, including golden tests
-        run: flutter test --reporter expanded
-
-  # Axis Zero: a green analyzer is not a green app. `analyze` cannot catch a
-  # missing plugin registrant, a Gradle/plugin incompatibility, or a native
-  # build failure — only a real APK compile can. Debug keeps this gate free of
-  # signing secrets while still compiling every Dart/native dependency.
   android-build:
     name: Android APK compile gate
     runs-on: ubuntu-latest
