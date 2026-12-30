@@ -174,8 +174,6 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _currentUserId = null;
     _chats.clear();
     _chatIndex.clear();
-    _liveChatIds.clear();
-    _olderChatIds.clear();
     _hasMore = true;
     _loadingMore = false;
     _failure = null;
