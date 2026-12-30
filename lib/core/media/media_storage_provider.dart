@@ -78,6 +78,7 @@ abstract interface class MediaStorageProvider {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
     bool retainForMetadataCommit = false,
+    String? idempotencyKey,
   });
 
   /// Removes the object at [storageKey]. Deleting a missing object succeeds.
