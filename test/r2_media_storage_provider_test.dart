@@ -85,7 +85,7 @@ void main() {
         idTokenProvider: () async => 'test-token',
         client: client,
         preferences: prefs,
-        stagingDirectory: staging,
+        stagingStore: staging,
       );
       final replay = await restarted.upload(
         ownerUid: 'alice',
@@ -215,7 +215,7 @@ void main() {
         idTokenProvider: () async => 'test-token',
         client: client,
         preferences: await SharedPreferences.getInstance(),
-        stagingDirectory: staging,
+        stagingStore: staging,
       );
       final key = await provider.upload(
         ownerUid: 'alice',
