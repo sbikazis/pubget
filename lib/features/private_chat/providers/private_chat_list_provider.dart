@@ -104,8 +104,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _mutedChatIds = <String>{};
     _streamUnreadCount = 0;
     _hasStreamUnreadCount = false;
-    final unreadRepository = _repository;
-    if (unreadRepository is PrivateChatUnreadCountRepository) {
+    if (_repository is PrivateChatUnreadCountRepository) {
+      final unreadRepository = _repository as PrivateChatUnreadCountRepository;
       _unreadSubscription = unreadRepository.watchUnreadCount(currentUserId).listen(
         (result) {
           if (!_isCurrentSession(generation, currentUserId)) return;
