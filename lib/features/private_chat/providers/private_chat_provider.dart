@@ -644,9 +644,14 @@ final class PrivateChatProvider extends ChangeNotifier {
   }
 
   void _onNetworkChanged() {
-    if (_network?.canAttemptRequest == true) {
-      _kickPendingRetries(forceImmediate: true);
-    }
+    if (_network?.canAttemptRequest != true) return;
+    _kickPendingRetries(forceImmediate: true);
+    // Receipt batches are kept pending after transient failures. Resume them
+    // when connectivity returns instead of waiting for another message snapshot.
+    _receiptRetryTimer?.cancel();
+    _receiptRetryTimer = null;
+    _receiptRetryAttempt = 0;
+    _drainReceipts();
   }
 
   void _kickPendingRetries({bool forceImmediate = false}) {
