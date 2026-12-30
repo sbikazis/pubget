@@ -51,9 +51,11 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     QuerySnapshot<Map<String, dynamic>> snapshot,
     String uid,
   ) {
+    // Keep hidden documents in the stream model so a hide performed on
+    // another device can clear a previously visible row in the provider.
+    // Presentation and unread aggregation apply the per-user hidden flag.
     return snapshot.docs
         .map((doc) => PrivateChatSummary.fromMap(doc.data(), id: doc.id))
-        .where((chat) => !chat.isHiddenFor(uid))
         .toList(growable: false);
   }
 
