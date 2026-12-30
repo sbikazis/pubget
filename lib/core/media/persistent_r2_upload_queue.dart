@@ -294,12 +294,17 @@ final class PersistentR2UploadQueue {
               // Preserve the local checkpoint and retry after backoff.
             }
             if (!succeeded) {
-              await Future<void>.delayed(Duration(milliseconds: (250 * (1 << attempt)).clamp(250, 4000)));
+              await Future<void>.delayed(Duration(milliseconds: (250 * (1 << attempt)).clamp(250, 4000).toInt()));
             }
           }
         }
       }
-      if (!succeeded) throw lastError ?? StateError('Upload part could not be confirmed.');
+      if (!succeeded) {
+        state['status'] = 'paused';
+        state['lastError'] = lastError?.toString() ?? 'Upload part could not be confirmed.';
+        await _save(fingerprint, state);
+        throw lastError ?? Exception('Upload part could not be confirmed.');
+      }
       onProgress?.call((endOffset / total).clamp(0, 1).toDouble());
     }
 
