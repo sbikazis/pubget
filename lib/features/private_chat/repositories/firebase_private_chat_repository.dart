@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -77,35 +78,26 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         ),
       );
     }
-    return _listQuery(uid)
-        .limit(limit)
-        .snapshots()
-        .map(
-          (snapshot) =>
-              Success<List<PrivateChatSummary>>(_summaries(snapshot)),
-        )
-        .handleError(
-          (Object error) =>
-              FailureResult<List<PrivateChatSummary>>(_chatFailure(error)),
-        );
+    return _resultStream(
+      _listQuery(uid)
+          .limit(limit)
+          .snapshots()
+          .map((snapshot) => _summaries(snapshot)),
+    );
   }
 
   @override
   Stream<Result<int>> watchUnreadCount(String userId) {
-    return _chats
-        .where('participantIds', arrayContains: userId)
-        .snapshots()
-        .map((snapshot) {
-          final unread = snapshot.docs
+    return _resultStream(
+      _chats
+          .where('participantIds', arrayContains: userId)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
               .map((doc) => PrivateChatSummary.fromMap(doc.data(), id: doc.id))
               .where((chat) =>
                   !chat.isHiddenFor(userId) && chat.isUnreadFor(userId))
-              .length;
-          return Success<int>(unread);
-        })
-        .handleError(
-          (Object error) => FailureResult<int>(_chatFailure(error)),
-        );
+              .length),
+    );
   }
 
   @override
@@ -121,7 +113,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         .startAfter(<Object>[Timestamp.fromDate(timestamp), before.id])
         .limit(limit)
         .get();
-    return _summaries(snapshot, uid);
+    return _summaries(snapshot);
   });
 
   @override
@@ -129,22 +121,16 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     String chatId, {
     int limit = 40,
   }) {
-    return _messages(chatId)
-        .orderBy('createdAt', descending: true)
-        .orderBy(FieldPath.documentId, descending: true)
-        .limit(limit)
-        .snapshots()
-        .map(
-          (snapshot) => Success<List<ChatMessage>>(
-            snapshot.docs
-                .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
-                .toList(growable: false),
-          ),
-        )
-        .handleError(
-          (Object error) =>
-              FailureResult<List<ChatMessage>>(_chatFailure(error)),
-        );
+    return _resultStream(
+      _messages(chatId)
+          .orderBy('createdAt', descending: true)
+          .orderBy(FieldPath.documentId, descending: true)
+          .limit(limit)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
+              .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
+              .toList(growable: false)),
+    );
   }
 
   @override
@@ -322,6 +308,16 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       _guard(() async {
         await _workerClient.post('/callables/$name', data);
       });
+
+  Stream<Result<T>> _resultStream<T>(Stream<T> source) =>
+      source.transform(
+        StreamTransformer<T, Result<T>>.fromHandlers(
+          handleData: (value, sink) => sink.add(Success<T>(value)),
+          handleError: (Object error, StackTrace stackTrace, sink) {
+            sink.add(FailureResult<T>(_chatFailure(error)));
+          },
+        ),
+      );
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {
