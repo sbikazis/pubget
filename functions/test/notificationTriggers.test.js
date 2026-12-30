@@ -299,3 +299,18 @@ test("mute lookup failures fail closed instead of notifying muted recipients", a
   }), /simulated Firestore read failure/);
   assert.equal(calls.length, 0);
 });
+
+
+test("private messages do not notify a recipient after either side blocks the sender", async () => {
+  const { triggers, calls } = setup({
+    "privateChats/c1": { participantIds: ["alice", "bob"] },
+    "users/alice": { username: "Alice" },
+    "users/bob": { username: "Bob" },
+    ["friendships/" + pairId("alice", "bob")]: { status: "blocked" },
+  });
+  await triggers.privateMessage({
+    params: { chatId: "c1", messageId: "m-blocked" },
+    data: { data: () => ({ senderId: "alice", type: "text", text: "hello" }) },
+  });
+  assert.equal(calls.length, 0);
+});
