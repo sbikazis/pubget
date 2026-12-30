@@ -343,6 +343,7 @@ void main() {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     await list.open('alice');
     repository.chats.addError(Exception('backend unavailable'));
     await pumpEventQueue();
@@ -355,6 +356,7 @@ void main() {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     await list.open('alice');
     repository.chats.add(Success(<PrivateChatSummary>[
       _privateChatSummary('alice-bob', DateTime(2026, 2, 2)),
@@ -378,6 +380,7 @@ void main() {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     await list.open('alice');
     repository.chats.add(Success(<PrivateChatSummary>[
       _privateChatSummary('5:alice3:bob', DateTime(2026, 2, 2)),
@@ -414,6 +417,7 @@ void main() {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     addTearDown(repository.chats.close);
     await list.open('alice');
     repository.chats.add(
