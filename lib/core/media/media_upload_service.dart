@@ -246,6 +246,7 @@ final class MediaUploadService {
       contentType: contentType,
       extension: extension,
       onProgress: onProgress,
+      isCancelled: isCancelled,
     );
   }
 
