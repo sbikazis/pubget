@@ -54,6 +54,45 @@ function extensionMatches(kind: Session["kind"], extension: string, contentType:
   return allowed[kind]?.[extension] === contentType;
 }
 
+
+function safeMediaKey(key: string): boolean {
+  const segments = key.split("/");
+  if (segments.length === 3) {
+    const [folder, uid, file] = segments;
+    return ["images", "reels", "audio", "documents"].includes(folder) &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
+      /^[A-Za-z0-9_-]{36}\\.[a-z0-9]{2,5}$/.test(file);
+  }
+  if (segments.length !== 4) return false;
+  const [scope, scopeId, uid, file] = segments;
+  return ["groups", "privateChats"].includes(scope) &&
+    /^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) &&
+    /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
+    /^[A-Za-z0-9_-]{36}\\.[a-z0-9]{2,5}$/.test(file);
+}
+
+function validSignature(kind: string, contentType: string, bytes: Uint8Array): boolean {
+  const ascii = (start: number, length: number) =>
+    String.fromCharCode(...bytes.slice(start, start + length));
+  if (kind === "image") {
+    if (contentType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    if (contentType === "image/png") return bytes.length >= 8 && ascii(0, 8) === "\\x89PNG\\r\\n\\x1a\\n";
+    if (contentType === "image/gif") return bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(ascii(0, 6));
+    if (contentType === "image/webp") return bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP";
+    return false;
+  }
+  if (kind === "documents") return contentType === "application/pdf" && bytes.length >= 5 && ascii(0, 5) === "%PDF-";
+  if (kind === "reels") {
+    if (contentType === "video/webm") return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+    return bytes.length >= 12 && ascii(4, 4) === "ftyp";
+  }
+  if (contentType === "audio/mpeg") return bytes.length >= 2 && ((ascii(0, 3) === "ID3") || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0));
+  if (contentType === "audio/aac") return bytes.length >= 2 && bytes[0] === 255 && (bytes[1] & 0xf6) === 0xf0;
+  if (contentType === "audio/ogg") return bytes.length >= 4 && ascii(0, 4) === "OggS";
+  if (contentType === "audio/mp4") return bytes.length >= 12 && ascii(4, 4) === "ftyp";
+  return false;
+}
+
 async function readSession(env: Env, uid: string, operationId: string): Promise<Session | null> {
   const object = await env.MEDIA_BUCKET.get(sessionKey(uid, operationId));
   if (!object) return null;
@@ -150,7 +189,7 @@ export async function handleMediaMultipart(
     const key = scopeType
       ? `${scopeType}/${scopeId}/${uid}/${operationId}.${extension}`
       : `${folder}/${uid}/${operationId}.${extension}`;
-    if (!isSafeMediaKey(key)) return json({ error: "Invalid media object key." }, 400);
+    if (!safeMediaKey(key)) return json({ error: "Invalid media object key." }, 400);
     const upload = await env.MEDIA_BUCKET.createMultipartUpload(key, {
       httpMetadata: { contentType, cacheControl: "private, no-store" },
       customMetadata: {
@@ -220,7 +259,7 @@ export async function handleMediaMultipart(
         prefix.set(chunk.subarray(0, take), offset);
         offset += take;
       }
-      if (!validFileSignature(session.kind as keyof typeof LIMITS, session.contentType, prefix)) {
+      if (!validSignature(session.kind, session.contentType, prefix)) {
         await reader.cancel();
         return json({ error: "The uploaded file signature does not match its media type." }, 415);
       }
