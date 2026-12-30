@@ -552,6 +552,13 @@ function constantTimeEqual(left: string, right: string): boolean {
 
 export default {
   async scheduled(_controller: unknown, env: Env): Promise<void> {
+    try {
+      const mediaUploads = await cleanupExpiredMediaUploadSessions(env);
+      console.log("Expired media upload sessions cleaned", mediaUploads);
+    } catch (error) {
+      console.error("Media upload session cleanup failed", error);
+    }
+
     const store = createFirestoreAchievementOutboxStore(env);
     const deliverCoins = createAchievementCoinRewardEffectHandler(env);
     const deliverNotification = createAchievementNotificationDelivery(env);
@@ -574,13 +581,6 @@ export default {
       },
     });
     console.log("Achievement outbox batch completed", result);
-
-    try {
-      const mediaUploads = await cleanupExpiredMediaUploadSessions(env);
-      console.log("Expired media upload sessions cleaned", mediaUploads);
-    } catch (error) {
-      console.error("Media upload session cleanup failed", error);
-    }
 
     // Chat attachment deletion is durable: message tombstoning writes a
     // Firestore cleanup job, and this minute-level pass retries R2 + metadata
