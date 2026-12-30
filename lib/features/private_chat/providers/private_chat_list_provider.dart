@@ -25,6 +25,9 @@ final class PrivateChatListProvider extends ChangeNotifier {
   final List<PrivateChatSummary> _chats = <PrivateChatSummary>[];
   final Map<String, int> _chatIndex = <String, int>{};
   StreamSubscription<Result<List<PrivateChatSummary>>>? _subscription;
+  StreamSubscription<Result<int>>? _unreadSubscription;
+  int _streamUnreadCount = 0;
+  bool _hasStreamUnreadCount = false;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   String? _currentUserId;
@@ -70,6 +73,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
   int get unreadCount {
     final uid = _currentUserId;
     if (uid == null) return 0;
+    if (_hasStreamUnreadCount) return _streamUnreadCount;
     return _chats
         .where((chat) => !chat.isHiddenFor(uid) && chat.isUnreadFor(uid))
         .length;
@@ -80,10 +84,13 @@ final class PrivateChatListProvider extends ChangeNotifier {
     final generation = ++_sessionGeneration;
     final oldChats = _subscription;
     final oldMutes = _muteSubscription;
+    final oldUnread = _unreadSubscription;
     _subscription = null;
     _muteSubscription = null;
+    _unreadSubscription = null;
     await oldChats?.cancel();
     await oldMutes?.cancel();
+    await oldUnread?.cancel();
     if (_disposed || generation != _sessionGeneration) return;
 
     _currentUserId = currentUserId;
@@ -95,6 +102,29 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _state = LoadingState.loading;
     notifyListeners();
     _mutedChatIds = <String>{};
+    _streamUnreadCount = 0;
+    _hasStreamUnreadCount = false;
+    final unreadRepository = _repository;
+    if (unreadRepository is PrivateChatUnreadCountRepository) {
+      _unreadSubscription = unreadRepository.watchUnreadCount(currentUserId).listen(
+        (result) {
+          if (!_isCurrentSession(generation, currentUserId)) return;
+          result.fold(
+            onSuccess: (count) {
+              _streamUnreadCount = count;
+              _hasStreamUnreadCount = true;
+            },
+            onFailure: (_) => _hasStreamUnreadCount = false,
+          );
+          _safeNotify();
+        },
+        onError: (_) {
+          if (!_isCurrentSession(generation, currentUserId)) return;
+          _hasStreamUnreadCount = false;
+          _safeNotify();
+        },
+      );
+    }
     final realtime = _realtimeState;
     if (realtime != null) {
       _muteSubscription = realtime
@@ -130,12 +160,17 @@ final class PrivateChatListProvider extends ChangeNotifier {
     final generation = ++_sessionGeneration;
     final chats = _subscription;
     final mutes = _muteSubscription;
+    final unread = _unreadSubscription;
     _subscription = null;
     _muteSubscription = null;
+    _unreadSubscription = null;
     await chats?.cancel();
     await mutes?.cancel();
+    await unread?.cancel();
     if (_disposed || generation != _sessionGeneration) return;
     _mutedChatIds = <String>{};
+    _streamUnreadCount = 0;
+    _hasStreamUnreadCount = false;
     _currentUserId = null;
     _chats.clear();
     _chatIndex.clear();
@@ -280,6 +315,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _sessionGeneration++;
     unawaited(_subscription?.cancel());
     unawaited(_muteSubscription?.cancel());
+    unawaited(_unreadSubscription?.cancel());
     super.dispose();
   }
 }
