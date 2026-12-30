@@ -267,6 +267,7 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
       scopeId: groupId,
       onProgress: onProgress,
       retainForMetadataCommit: true,
+      idempotencyKey: mediaId,
     );
     onBytesUploaded?.call();
 
