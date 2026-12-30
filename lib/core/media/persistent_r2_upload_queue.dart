@@ -231,7 +231,7 @@ final class PersistentR2UploadQueue {
         continue;
       }
       final startOffset = (partNumber - 1) * chunkBytes;
-      final endOffset = (startOffset + chunkBytes).clamp(0, total);
+      final endOffset = (startOffset + chunkBytes).clamp(0, total).toInt();
       var succeeded = false;
       Object? lastError;
       for (var attempt = 0; attempt <= maxRetries && !succeeded; attempt++) {
