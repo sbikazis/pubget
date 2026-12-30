@@ -115,17 +115,35 @@ class _PrivateChatsListScreenState extends State<PrivateChatsListScreen> {
                 controller: _scroll,
                 padding: const EdgeInsets.all(AppSpacing.md),
                 itemCount: list.visibleChats.length +
-                    (list.hasMore && list.searchQuery.isEmpty ? 1 : 0),
+                    (list.searchQuery.isNotEmpty && list.visibleChats.isEmpty
+                        ? 1
+                        : 0) +
+                    (list.hasMore ? 1 : 0),
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: AppSpacing.sm),
                 itemBuilder: (context, index) {
-                  if (index >= list.visibleChats.length) {
-                    return TextButton(
-                      onPressed: list.loadMore,
-                      child: const Text('Load older chats'),
+                  final hasSearchEmptyState = list.searchQuery.isNotEmpty &&
+                      list.visibleChats.isEmpty;
+                  if (hasSearchEmptyState && index == 0) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                      child: Center(
+                        child: Text('No matching conversations in loaded chats.'),
+                      ),
                     );
                   }
-                  final chat = list.visibleChats[index];
+                  final chatIndex = index - (hasSearchEmptyState ? 1 : 0);
+                  if (chatIndex >= list.visibleChats.length) {
+                    return TextButton(
+                      onPressed: list.loadMore,
+                      child: Text(
+                        list.searchQuery.isEmpty
+                            ? 'Load older chats'
+                            : 'Load more conversations',
+                      ),
+                    );
+                  }
+                  final chat = list.visibleChats[chatIndex];
                   return _ChatTile(
                     chat: chat,
                     currentUserId: uid,

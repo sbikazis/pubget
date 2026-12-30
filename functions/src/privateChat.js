@@ -315,6 +315,19 @@ function createPrivateChat({ db, FieldValue, HttpsError }) {
     const ref = messageRef(db, chatId, messageId);
     let response;
     await db.runTransaction(async (transaction) => {
+      // A retry after a committed send must be acknowledged even if the
+      // relationship or recipient policy changed after the response was lost.
+      // The authenticated sender check prevents cross-user message disclosure;
+      // this branch performs no write and cannot bypass policy for new sends.
+      const existing = await transaction.get(ref);
+      if (existing.exists) {
+        if (existing.data().senderId !== uid) {
+          throw new HttpsError("already-exists", "messageId is already in use.");
+        }
+        response = existing.data();
+        return;
+      }
+
       const { data: chat } = await requireParticipantChat(
         transaction, db, chatId, uid, HttpsError,
       );
@@ -327,15 +340,6 @@ function createPrivateChat({ db, FieldValue, HttpsError }) {
         transaction, db, [uid, otherUserId], HttpsError,
       );
       assertCanSend(state, users[1].data() || {}, HttpsError);
-
-      const existing = await transaction.get(ref);
-      if (existing.exists) {
-        if (existing.data().senderId !== uid) {
-          throw new HttpsError("already-exists", "messageId is already in use.");
-        }
-        response = existing.data();
-        return;
-      }
       let replyPreview = null;
       if (data.replyToMessageId !== undefined && data.replyToMessageId !== null) {
         if (!validString(data.replyToMessageId, 128)) {
@@ -416,10 +420,16 @@ function createPrivateChat({ db, FieldValue, HttpsError }) {
       transaction.update(chatRef(db, chatId), chatUpdate);
       response = message;
     });
+    const createdAt = timestampDate(response && response.createdAt);
     return {
       ok: true,
       messageId,
-      message: { ...response, createdAt: new Date().toISOString() },
+      message: {
+        ...response,
+        // Preserve the persisted server timestamp on retries. A newly-created
+        // serverTimestamp sentinel may not resolve until the transaction commits.
+        createdAt: createdAt ? createdAt.toISOString() : new Date().toISOString(),
+      },
     };
   }
 

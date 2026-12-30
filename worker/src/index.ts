@@ -474,6 +474,24 @@ async function authorizeConversation(
   if (!token) return false;
   const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
   try {
+    // Match the Firestore rules and callable boundary: a valid Firebase ID
+    // token does not make a currently restricted account eligible to upload
+    // or resolve private conversation media.
+    const accountResponse = await fetch(
+      `${base}/users/${encodeURIComponent(uid)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!accountResponse.ok) return false;
+    const account = await accountResponse.json() as {
+      fields?: Record<string, { stringValue?: string; timestampValue?: string }>;
+    };
+    const accountFields = account.fields ?? {};
+    if (accountFields.moderationState?.stringValue === "restricted") {
+      const expiry = accountFields.restrictedUntil?.timestampValue;
+      const expiryMs = expiry ? Date.parse(expiry) : Number.NaN;
+      if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) return false;
+    }
+
     if (scopeType === "groups") {
       const groupPath = `${base}/groups/${encodeURIComponent(scopeId)}`;
       const [group, member, ban] = await Promise.all([

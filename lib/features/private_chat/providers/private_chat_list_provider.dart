@@ -25,12 +25,16 @@ final class PrivateChatListProvider extends ChangeNotifier {
   final List<PrivateChatSummary> _chats = <PrivateChatSummary>[];
   final Map<String, int> _chatIndex = <String, int>{};
   StreamSubscription<Result<List<PrivateChatSummary>>>? _subscription;
+  StreamSubscription<Result<int>>? _unreadSubscription;
+  int _streamUnreadCount = 0;
+  bool _hasStreamUnreadCount = false;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   String? _currentUserId;
   bool _hasMore = true;
   bool _loadingMore = false;
   bool _disposed = false;
+  int _sessionGeneration = 0;
 
   List<PrivateChatSummary> get chats => List.unmodifiable(_chats);
   List<PrivateChatSummary> get visibleChats => _chats.where((chat) {
@@ -69,21 +73,58 @@ final class PrivateChatListProvider extends ChangeNotifier {
   int get unreadCount {
     final uid = _currentUserId;
     if (uid == null) return 0;
-    return _chats.where((chat) => chat.isUnreadFor(uid)).length;
+    if (_hasStreamUnreadCount) return _streamUnreadCount;
+    return _chats
+        .where((chat) => !chat.isHiddenFor(uid) && chat.isUnreadFor(uid))
+        .length;
   }
 
   Future<void> open(String currentUserId) async {
     if (_currentUserId == currentUserId && _subscription != null) return;
-    await _subscription?.cancel();
+    final generation = ++_sessionGeneration;
+    final oldChats = _subscription;
+    final oldMutes = _muteSubscription;
+    final oldUnread = _unreadSubscription;
+    _subscription = null;
+    _muteSubscription = null;
+    _unreadSubscription = null;
+    await oldChats?.cancel();
+    await oldMutes?.cancel();
+    await oldUnread?.cancel();
+    if (_disposed || generation != _sessionGeneration) return;
+
     _currentUserId = currentUserId;
     _chats.clear();
     _chatIndex.clear();
     _hasMore = true;
+    _loadingMore = false;
     _failure = null;
     _state = LoadingState.loading;
     notifyListeners();
-    await _muteSubscription?.cancel();
     _mutedChatIds = <String>{};
+    _streamUnreadCount = 0;
+    _hasStreamUnreadCount = false;
+    if (_repository is PrivateChatUnreadCountRepository) {
+      final unreadRepository = _repository as PrivateChatUnreadCountRepository;
+      _unreadSubscription = unreadRepository.watchUnreadCount(currentUserId).listen(
+        (result) {
+          if (!_isCurrentSession(generation, currentUserId)) return;
+          result.fold(
+            onSuccess: (count) {
+              _streamUnreadCount = count;
+              _hasStreamUnreadCount = true;
+            },
+            onFailure: (_) => _hasStreamUnreadCount = false,
+          );
+          _safeNotify();
+        },
+        onError: (_) {
+          if (!_isCurrentSession(generation, currentUserId)) return;
+          _hasStreamUnreadCount = false;
+          _safeNotify();
+        },
+      );
+    }
     final realtime = _realtimeState;
     if (realtime != null) {
       _muteSubscription = realtime
@@ -91,30 +132,50 @@ final class PrivateChatListProvider extends ChangeNotifier {
             userId: currentUserId, scopeType: 'privateChats',
           )
           .listen((ids) {
+            if (!_isCurrentSession(generation, currentUserId)) return;
             _mutedChatIds = ids;
+            _safeNotify();
+          }, onError: (Object error) {
+            if (!_isCurrentSession(generation, currentUserId)) return;
+            _failure = mapFirebaseFailure(error);
             _safeNotify();
           });
     }
     _subscription = _repository.watchChats().listen(
-      _receive,
+      (result) => _receive(result, generation: generation),
       onError: (Object error) {
+        if (!_isCurrentSession(generation, currentUserId)) return;
         _failure = mapFirebaseFailure(error);
-        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
+        _state = _chats.isEmpty
+            ? (_failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error)
+            : LoadingState.loaded;
         _safeNotify();
       },
     );
   }
 
   Future<void> close() async {
-    await _subscription?.cancel();
-    await _muteSubscription?.cancel();
+    final generation = ++_sessionGeneration;
+    final chats = _subscription;
+    final mutes = _muteSubscription;
+    final unread = _unreadSubscription;
     _subscription = null;
     _muteSubscription = null;
+    _unreadSubscription = null;
+    await chats?.cancel();
+    await mutes?.cancel();
+    await unread?.cancel();
+    if (_disposed || generation != _sessionGeneration) return;
     _mutedChatIds = <String>{};
+    _streamUnreadCount = 0;
+    _hasStreamUnreadCount = false;
     _currentUserId = null;
     _chats.clear();
     _chatIndex.clear();
     _hasMore = true;
+    _loadingMore = false;
     _failure = null;
     _state = LoadingState.initial;
     _safeNotify();
@@ -127,11 +188,14 @@ final class PrivateChatListProvider extends ChangeNotifier {
         _state == LoadingState.loading) {
       return;
     }
+    final generation = _sessionGeneration;
+    final userId = _currentUserId;
+    if (userId == null) return;
     _loadingMore = true;
     _state = LoadingState.loadingMore;
     notifyListeners();
     final result = await _repository.getOlderChats(before: _chats.last);
-    if (_disposed) return;
+    if (!_isCurrentSession(generation, userId)) return;
     result.fold(
       onSuccess: (older) {
         _merge(older);
@@ -155,8 +219,10 @@ final class PrivateChatListProvider extends ChangeNotifier {
   }
 
   Future<Result<void>> hideChat(String chatId) async {
+    final generation = _sessionGeneration;
+    final userId = _currentUserId;
     final result = await _repository.deleteChat(chatId);
-    if (result.isSuccess) {
+    if (result.isSuccess && _isCurrentSession(generation, userId ?? '')) {
       final index = _chatIndex[chatId];
       if (index != null) {
         _chats.removeAt(index);
@@ -169,8 +235,11 @@ final class PrivateChatListProvider extends ChangeNotifier {
     return result;
   }
 
-  void _receive(Result<List<PrivateChatSummary>> result) {
-    if (_disposed) return;
+  void _receive(
+    Result<List<PrivateChatSummary>> result, {
+    required int generation,
+  }) {
+    if (_disposed || generation != _sessionGeneration) return;
     result.fold(
       onSuccess: (incoming) {
         _merge(incoming);
@@ -179,7 +248,11 @@ final class PrivateChatListProvider extends ChangeNotifier {
       },
       onFailure: (failure) {
         _failure = failure;
-        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
+        _state = _chats.isEmpty
+            ? (failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error)
+            : LoadingState.loaded;
       },
     );
     notifyListeners();
@@ -227,6 +300,9 @@ final class PrivateChatListProvider extends ChangeNotifier {
     }
   }
 
+  bool _isCurrentSession(int generation, String userId) =>
+      !_disposed && generation == _sessionGeneration && _currentUserId == userId;
+
   void _safeNotify() {
     if (!_disposed) notifyListeners();
   }
@@ -234,8 +310,10 @@ final class PrivateChatListProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sessionGeneration++;
     unawaited(_subscription?.cancel());
     unawaited(_muteSubscription?.cancel());
+    unawaited(_unreadSubscription?.cancel());
     super.dispose();
   }
 }

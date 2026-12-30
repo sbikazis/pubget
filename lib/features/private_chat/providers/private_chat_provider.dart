@@ -459,8 +459,8 @@ final class PrivateChatProvider extends ChangeNotifier {
     if (_disposed || !_isCurrent(chatId, generation)) return;
     result.fold(
       onSuccess: (incoming) {
-        // A live snapshot arrived: conclusive proof the device is connected.
-        _network?.noteSuccessfulRequest();
+        // Firestore can emit cached data while offline; the OS link and
+        // actual request results remain the connectivity authorities.
         _merge(incoming);
         unawaited(_markDeliveredForSession(
           incoming,
@@ -501,12 +501,8 @@ final class PrivateChatProvider extends ChangeNotifier {
             unawaited(_outbox.remove(chatId, message.id));
           }
         }
-        final reconciled = local.createdAt != null
-            ? message.copyWith(
-                createdAt: local.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
+        // Firestore's committed timestamp is authoritative across devices.
+        final reconciled = message.copyWith(sendState: ChatSendState.sent);
         _replaceOrdered(index, reconciled);
         continue;
       }
@@ -577,17 +573,15 @@ final class PrivateChatProvider extends ChangeNotifier {
       onSuccess: (message) {
         _cancelAutoRetry(id);
         unawaited(_outbox.remove(chatId, id));
-        final index = _messageIndex[id];
-        final localCreatedAt =
-            index == null ? null : _messages[index].createdAt;
-        _upsert(
-          localCreatedAt == null
-              ? message
-              : message.copyWith(
-                  createdAt: localCreatedAt,
-                  sendState: ChatSendState.sent,
-                ),
-        );
+        final existingIndex = _messageIndex[id];
+        if (existingIndex != null &&
+            !_messages[existingIndex].isOptimistic &&
+            _messages[existingIndex].sendState == ChatSendState.sent) {
+          // The Firestore snapshot carries the committed timestamp; the
+          // callable response must not replace it with a fallback clock value.
+          return;
+        }
+        _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
         final index = _messageIndex[id];
@@ -644,9 +638,14 @@ final class PrivateChatProvider extends ChangeNotifier {
   }
 
   void _onNetworkChanged() {
-    if (_network?.canAttemptRequest == true) {
-      _kickPendingRetries(forceImmediate: true);
-    }
+    if (_network?.canAttemptRequest != true) return;
+    _kickPendingRetries(forceImmediate: true);
+    // Receipt batches are kept pending after transient failures. Resume them
+    // when connectivity returns instead of waiting for another message snapshot.
+    _receiptRetryTimer?.cancel();
+    _receiptRetryTimer = null;
+    _receiptRetryAttempt = 0;
+    _drainReceipts();
   }
 
   void _kickPendingRetries({bool forceImmediate = false}) {
@@ -853,18 +852,23 @@ final class PrivateChatProvider extends ChangeNotifier {
       if (!_isCurrent(receiptChatId, activeGeneration)) {
         return;
       }
-      if (!read.isSuccess || !delivered.isSuccess) {
+      final batchSucceeded = read.isSuccess && delivered.isSuccess;
+      if (!batchSucceeded) {
         _failure = (!read.isSuccess
             ? read.failureOrNull
             : delivered.failureOrNull);
-        if (_receiptRetryAttempt++ < 3 && _pageActive) {
+        if (_receiptRetryAttempt < 3 && _pageActive) {
+          _receiptRetryAttempt++;
           _receiptRetryTimer?.cancel();
           _receiptRetryTimer = Timer(
             chatSendBackoffDelay(_receiptRetryAttempt),
-            () => _drainReceipts(
-              chatId: receiptChatId,
-              generation: activeGeneration,
-            ),
+            () {
+              _receiptRetryTimer = null;
+              _drainReceipts(
+                chatId: receiptChatId,
+                generation: activeGeneration,
+              );
+            },
           );
         }
         _safeNotify();
@@ -872,7 +876,11 @@ final class PrivateChatProvider extends ChangeNotifier {
         _receiptRetryAttempt = 0;
       }
       _receiptInFlight = false;
-      if (_isCurrent(receiptChatId, activeGeneration)) {
+      // Do not immediately recurse after a failed batch: that bypasses the
+      // backoff and can spin forever once the retry budget is exhausted.
+      // Successful batches may drain the next page; failed batches resume on
+      // the scheduled backoff or the next authoritative reconnect/snapshot.
+      if (batchSucceeded && _isCurrent(receiptChatId, activeGeneration)) {
         _drainReceipts(
           chatId: receiptChatId,
           generation: activeGeneration,

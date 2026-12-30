@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -15,7 +16,7 @@ import '../../groups/services/chat_send_reliability.dart';
 import '../models/private_chat_models.dart';
 import 'private_chat_repository.dart';
 
-final class FirebasePrivateChatRepository implements PrivateChatRepository, PrivateChatMediaDiscardRepository {
+final class FirebasePrivateChatRepository implements PrivateChatRepository, PrivateChatUnreadCountRepository, PrivateChatMediaDiscardRepository {
   FirebasePrivateChatRepository({
     FirebaseFirestore? firestore,
     // Retained for wiring compatibility; writes now use the free Worker path.
@@ -49,11 +50,12 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
 
   List<PrivateChatSummary> _summaries(
     QuerySnapshot<Map<String, dynamic>> snapshot,
-    String uid,
   ) {
+    // Keep hidden documents in the stream model so a hide performed on
+    // another device can clear a previously visible row in the provider.
+    // Presentation and unread aggregation apply the per-user hidden flag.
     return snapshot.docs
         .map((doc) => PrivateChatSummary.fromMap(doc.data(), id: doc.id))
-        .where((chat) => !chat.isHiddenFor(uid))
         .toList(growable: false);
   }
 
@@ -76,17 +78,26 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         ),
       );
     }
-    return _listQuery(uid)
-        .limit(limit)
-        .snapshots()
-        .map(
-          (snapshot) =>
-              Success<List<PrivateChatSummary>>(_summaries(snapshot, uid)),
-        )
-        .handleError(
-          (Object error) =>
-              FailureResult<List<PrivateChatSummary>>(_chatFailure(error)),
-        );
+    return _resultStream(
+      _listQuery(uid)
+          .limit(limit)
+          .snapshots()
+          .map((snapshot) => _summaries(snapshot)),
+    );
+  }
+
+  @override
+  Stream<Result<int>> watchUnreadCount(String userId) {
+    return _resultStream(
+      _chats
+          .where('participantIds', arrayContains: userId)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
+              .map((doc) => PrivateChatSummary.fromMap(doc.data(), id: doc.id))
+              .where((chat) =>
+                  !chat.isHiddenFor(userId) && chat.isUnreadFor(userId))
+              .length),
+    );
   }
 
   @override
@@ -102,7 +113,7 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
         .startAfter(<Object>[Timestamp.fromDate(timestamp), before.id])
         .limit(limit)
         .get();
-    return _summaries(snapshot, uid);
+    return _summaries(snapshot);
   });
 
   @override
@@ -110,22 +121,16 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
     String chatId, {
     int limit = 40,
   }) {
-    return _messages(chatId)
-        .orderBy('createdAt', descending: true)
-        .orderBy(FieldPath.documentId, descending: true)
-        .limit(limit)
-        .snapshots()
-        .map(
-          (snapshot) => Success<List<ChatMessage>>(
-            snapshot.docs
-                .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
-                .toList(growable: false),
-          ),
-        )
-        .handleError(
-          (Object error) =>
-              FailureResult<List<ChatMessage>>(_chatFailure(error)),
-        );
+    return _resultStream(
+      _messages(chatId)
+          .orderBy('createdAt', descending: true)
+          .orderBy(FieldPath.documentId, descending: true)
+          .limit(limit)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
+              .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
+              .toList(growable: false)),
+    );
   }
 
   @override
@@ -218,6 +223,38 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       throw const PermissionError('Sign in before sending media.');
     }
     final type = chatMediaTypeFor(contentType: contentType, fileName: fileName);
+
+    // A previous attempt may have completed the R2 PUT and committed the
+    // server-owned media document even if the client lost the registration
+    // response. Reuse that ready object for the stable mediaId instead of
+    // uploading a second object and colliding with the existing registration.
+    final existingSnapshot = await _firestore
+        .collection('privateChats')
+        .doc(chatId)
+        .collection('media')
+        .doc(mediaId)
+        .get();
+    final existing = existingSnapshot.data();
+    final expectedStoredMediaType =
+        type == ChatMessageType.gif ? 'image' : type.name;
+    if (existing != null &&
+        existing['status'] == 'ready' &&
+        existing['uploaderId'] == uid &&
+        existing['mediaType'] == expectedStoredMediaType) {
+      final originalPath = existing['originalPath'] as String?;
+      final mediaPath = existing['mediumPath'] as String? ?? originalPath;
+      if (originalPath != null && mediaPath != null) {
+        return ChatMediaUpload(
+          mediaUrl: mediaPath,
+          thumbnailUrl: existing['thumbnailPath'] as String?,
+          mediaId: mediaId,
+          type: type,
+          width: (existing['width'] as num?)?.toInt(),
+          height: (existing['height'] as num?)?.toInt(),
+        );
+      }
+    }
+
     final kind = switch (type) {
       ChatMessageType.video => MediaKind.reels,
       ChatMessageType.audio => MediaKind.audio,
@@ -303,6 +340,21 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       _guard(() async {
         await _workerClient.post('/callables/$name', data);
       });
+
+  Stream<Result<T>> _resultStream<T>(Stream<T> source) =>
+      source.transform(
+        StreamTransformer<T, Result<T>>.fromHandlers(
+          handleData: (T value, EventSink<Result<T>> sink) =>
+              sink.add(Success<T>(value)),
+          handleError: (
+            Object error,
+            StackTrace stackTrace,
+            EventSink<Result<T>> sink,
+          ) {
+            sink.add(FailureResult<T>(_chatFailure(error)));
+          },
+        ),
+      );
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {

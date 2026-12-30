@@ -919,9 +919,8 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
     if (_disposed || !_isSession(groupId, generation)) return;
     result.fold(
       onSuccess: (incoming) {
-        // A live Firestore snapshot arrived: this is conclusive evidence that
-        // the device is online, whatever the DNS probe last reported.
-        _network?.noteSuccessfulRequest();
+        // Firestore may emit a cached snapshot while the device is offline.
+        // Keep it readable, but do not treat cache data as proof of connectivity.
         _merge(incoming);
         _contentRevision++;
         unawaited(_markDelivered(incoming));
@@ -960,14 +959,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
             unawaited(_outbox.remove(groupId, message.id));
           }
         }
-        // Keep local createdAt so serverTimestamp reconcile does not reshuffle
-        // the bubble and yank the scroll position.
-        var reconciled = local.createdAt != null
-            ? message.copyWith(
-                createdAt: local.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
+        // The Firestore document timestamp is authoritative across
+        // devices; local optimistic clocks must never determine message order.
+        var reconciled = message.copyWith(sendState: ChatSendState.sent);
         // A reaction or a delete this device has already shown stays on top
         // until the server's own copy catches up, so a snapshot that predates
         // the commit cannot make the emoji or the deleted bubble blink back.
@@ -1057,15 +1051,15 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
         if (groupId != null) {
           unawaited(_outbox.remove(groupId, id));
         }
-        final index = _messageIndex[id];
-        final local = index != null ? _messages[index] : null;
-        final reconciled = local?.createdAt != null
-            ? message.copyWith(
-                createdAt: local!.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
-        _upsert(reconciled);
+        final existingIndex = _messageIndex[id];
+        if (existingIndex != null &&
+            !_messages[existingIndex].isOptimistic &&
+            _messages[existingIndex].sendState == ChatSendState.sent) {
+          // A Firestore snapshot is more authoritative than the callable's
+          // fallback timestamp; never let the later HTTP response overwrite it.
+          return;
+        }
+        _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
         final index = _messageIndex[id];

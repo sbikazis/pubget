@@ -284,7 +284,9 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
     const ref = messageRef(db, groupId, messageId);
     let response;
     await db.runTransaction(async (transaction) => {
-      const context = await actorContext(transaction, db, groupId, uid, HttpsError);
+      // Resolve a committed idempotent send before current membership checks.
+      // This only acknowledges a message whose immutable senderId matches the
+      // authenticated caller; it never authorizes a new write after access loss.
       const existing = await transaction.get(ref);
       if (existing.exists) {
         if (existing.data().senderId !== uid) {
@@ -293,6 +295,7 @@ function createGroupChat({ db, FieldValue, HttpsError, bucket, randomUUID, achie
         response = existing.data();
         return;
       }
+      const context = await actorContext(transaction, db, groupId, uid, HttpsError);
       let replyPreview = null;
       if (data.replyToMessageId !== undefined && data.replyToMessageId !== null) {
         if (!validString(data.replyToMessageId, 128)) {

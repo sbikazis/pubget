@@ -81,6 +81,7 @@ test("expected media types map gif/sticker to image and audio to audio", () => {
 });
 
 function clone(value) {
+  if (value instanceof Date) return new Date(value.getTime());
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map(clone);
   const next = {};
@@ -607,5 +608,44 @@ test("a banned member with a stale membership record cannot report group message
       data: { groupId: "g1", messageId: "m1", reason: "spam" },
     }),
     (error) => error.code === "permission-denied",
+  );
+});
+
+test("committed group send retry is acknowledged after sender membership is revoked", async () => {
+  const db = createFakeDb(seedChat());
+  const chat = chatHandlers(db);
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      groupId: "g1",
+      messageId: "retry-after-revoke",
+      type: "text",
+      text: "already committed",
+    },
+  };
+  await chat.sendMessage(request);
+  const persistedAt = new Date("2026-12-01T10:20:30.000Z");
+  db.store.get("groups/g1/messages/retry-after-revoke").createdAt = persistedAt;
+  db.store.delete("groups/g1/members/alice");
+
+  const retry = await chat.sendMessage(request);
+  assert.equal(retry.message.text, "already committed");
+  assert.equal(retry.message.createdAt, persistedAt.toISOString());
+  assert.equal(db.store.get("groups/g1/messages/retry-after-revoke").text, "already committed");
+});
+
+test("group message id collision never returns another sender's message", async () => {
+  const db = createFakeDb(seedChat());
+  const chat = chatHandlers(db);
+  await chat.sendMessage({
+    auth: { uid: "alice" },
+    data: { groupId: "g1", messageId: "owned-id", type: "text", text: "private to alice" },
+  });
+  await assert.rejects(
+    chat.sendMessage({
+      auth: { uid: "bob" },
+      data: { groupId: "g1", messageId: "owned-id", type: "text", text: "collision" },
+    }),
+    (error) => error.code === "already-exists",
   );
 });

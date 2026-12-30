@@ -162,8 +162,19 @@ function createNotificationTriggers({ db, builder }) {
       (uid) => uid && uid !== message.senderId,
     );
     if (!recipientIds.length) return;
+    // A message may have been committed just before a block was applied.
+    // Re-check the current relationship before notifying either participant;
+    // lookup failures propagate so the event is retried instead of leaking a
+    // notification across a newly blocked relationship.
+    const unblockedRecipients = [];
+    for (const recipientId of recipientIds) {
+      if (!(await isBlockedPair(message.senderId, recipientId))) {
+        unblockedRecipients.push(recipientId);
+      }
+    }
+    if (!unblockedRecipients.length) return;
     const allowedRecipients = await filterConversationMuted(
-      recipientIds, "privateChats", chatId,
+      unblockedRecipients, "privateChats", chatId,
     );
     if (!allowedRecipients.length) return;
     const sender = await db.collection("users").doc(message.senderId).get();

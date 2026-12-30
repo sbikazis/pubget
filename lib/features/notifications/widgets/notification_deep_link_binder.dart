@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../app/app_route.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_deep_link.dart';
 import '../../edits/providers/edit_upload_manager.dart';
@@ -29,6 +31,7 @@ class _NotificationDeepLinkBinderState
   StreamSubscription<RemoteMessage>? _opened;
   StreamSubscription<RemoteMessage>? _foreground;
   var _handledInitial = false;
+  final Set<String> _shownForegroundIds = <String>{};
 
   @override
   void initState() {
@@ -61,9 +64,20 @@ class _NotificationDeepLinkBinderState
 
   void _showForegroundMessage(RemoteMessage message) {
     if (!mounted) return;
+    final notificationId = message.data['notificationId'];
+    if (notificationId is String && notificationId.isNotEmpty) {
+      if (!_shownForegroundIds.add(notificationId)) return;
+      if (_shownForegroundIds.length > 100) {
+        _shownForegroundIds.remove(_shownForegroundIds.first);
+      }
+    }
+    final target = _target(message);
+    // A foreground push for the conversation already on screen is redundant:
+    // its realtime message stream is the in-chat notification. Avoid covering
+    // the active conversation with a second snackbar.
+    if (target != null && _isCurrentDestination(target.path)) return;
     final title = message.notification?.title ?? 'Pubget';
     final body = message.notification?.body ?? 'You have a new notification.';
-    final target = _target(message);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text('$title — $body'),
@@ -76,6 +90,18 @@ class _NotificationDeepLinkBinderState
               ),
       ),
     );
+  }
+
+  bool _isCurrentDestination(String path) {
+    final delegate = Router.maybeOf(context)?.routerDelegate;
+    if (delegate is! AppRouterDelegate) return false;
+    final target = AppRouter.routeFromString(path);
+    final current = delegate.currentConfiguration;
+    if (target is! ParameterizedRoute || current is! ParameterizedRoute) {
+      return false;
+    }
+    return target.path == current.path &&
+        mapEquals(target.parameters, current.parameters);
   }
 
   void _handleMessage(RemoteMessage message) {

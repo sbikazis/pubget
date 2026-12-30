@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
+import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/features/groups/models/chat_models.dart';
 import 'package:pubget/features/private_chat/models/private_chat_models.dart';
 import 'package:pubget/features/private_chat/providers/private_chat_list_provider.dart';
@@ -90,7 +91,34 @@ void main() {
     expect(provider.messages, isEmpty);
   });
 
-  test('direct callable success preserves optimistic createdAt', () async {
+  test('late private callable response cannot replace stream timestamp', () async {
+    final repository = _FakePrivateChatRepository();
+    final provider = PrivateChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(chatId: 'c1', currentUserId: 'alice');
+
+    final send = provider.sendText(
+      chatId: 'c1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      text: 'stream first',
+    );
+    final id = provider.messages.single.id;
+    final streamTime = DateTime(2026, 1, 2);
+    repository.stream.add(Success(<ChatMessage>[
+      _serverMessageAt(id, streamTime),
+    ]));
+    await pumpEventQueue();
+    repository.completeNext(Success(
+      _serverMessageAt(id, DateTime(2026, 1, 1)),
+    ));
+    await send;
+
+    expect(provider.messages.single.createdAt, streamTime);
+  });
+
+  test('direct callable success uses the committed server timestamp', () async {
     final repository = _FakePrivateChatRepository();
     final provider = PrivateChatProvider(repository: repository);
     addTearDown(provider.dispose);
@@ -102,11 +130,11 @@ void main() {
       senderAvatar: '',
       text: 'keep timestamp',
     );
-    final optimisticCreatedAt = provider.messages.single.createdAt;
     final id = provider.messages.single.id;
-    repository.completeNext(Success(_serverMessage(id)));
+    final committedAt = DateTime(2026, 1, 1);
+    repository.completeNext(Success(_serverMessageAt(id, committedAt)));
     await send;
-    expect(provider.messages.single.createdAt, optimisticCreatedAt);
+    expect(provider.messages.single.createdAt, committedAt);
   });
 
   test('stale receipt completion cannot drain receipts into a new chat',
@@ -161,6 +189,33 @@ void main() {
     repository.stream.add(Success(<ChatMessage>[_serverMessage('same')]));
     await pumpEventQueue();
     expect(repository.receiptChatIds, orderedEquals(<String>['a', 'b', 'b']));
+  });
+
+  test('private receipt retry waits for backoff and resumes on reconnect', () async {
+    final repository = _FakePrivateChatRepository()..holdReceipts = true;
+    final network = _PrivateTestNetworkService();
+    final provider = PrivateChatProvider(
+      repository: repository,
+      network: network,
+    );
+    addTearDown(provider.dispose);
+    addTearDown(network.dispose);
+    await provider.open(chatId: 'c1', currentUserId: 'alice');
+
+    repository.stream.add(Success(<ChatMessage>[_serverMessage('incoming')]));
+    await pumpEventQueue();
+    expect(repository.receiptChatIds, <String>['c1']);
+
+    repository.completeNextReceipt(const FailureResult(NetworkError()));
+    await pumpEventQueue();
+    // A failed batch must not recursively retry without waiting.
+    expect(repository.receiptChatIds, <String>['c1']);
+
+    network.pulse();
+    await pumpEventQueue();
+    expect(repository.receiptChatIds, <String>['c1', 'c1']);
+    repository.completeNextReceipt();
+    await pumpEventQueue();
   });
 
   test('a failed media upload remains manually retryable', () async {
@@ -315,6 +370,7 @@ void main() {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     await list.open('alice');
     repository.chats.addError(Exception('backend unavailable'));
     await pumpEventQueue();
@@ -323,34 +379,109 @@ void main() {
     expect(list.state, LoadingState.error);
   });
 
+  test('stale pagination result cannot populate a newly opened user session', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
+    await list.open('alice');
+    repository.chats.add(Success(<PrivateChatSummary>[
+      _privateChatSummary('alice-bob', DateTime(2026, 2, 2)),
+    ]));
+    await pumpEventQueue();
+
+    final older = Completer<Result<List<PrivateChatSummary>>>();
+    repository.olderChatsCompleter = older;
+    final loading = list.loadMore();
+    await list.open('bob');
+    older.complete(Success(<PrivateChatSummary>[
+      _privateChatSummary('alice-charlie', DateTime(2026, 1, 1)),
+    ]));
+    await loading;
+
+    expect(list.currentUserId, 'bob');
+    expect(list.chats, isEmpty);
+  });
+
+  test('private chat hidden state updates from another device snapshot', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
+    await list.open('alice');
+    repository.chats.add(Success(<PrivateChatSummary>[
+      _privateChatSummary('5:alice3:bob', DateTime(2026, 2, 2)),
+    ]));
+    await pumpEventQueue();
+    expect(list.visibleChats, hasLength(1));
+
+    repository.chats.add(Success(<PrivateChatSummary>[
+      _privateChatSummary(
+        '5:alice3:bob',
+        DateTime(2026, 2, 2),
+        hiddenFor: const <String, bool>{'alice': true},
+      ),
+    ]));
+    await pumpEventQueue();
+
+    expect(list.visibleChats, isEmpty);
+    expect(list.unreadCount, 0);
+  });
+
+  test('private unread badge streams the aggregate beyond loaded pages', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
+    await list.open('alice');
+    repository.unreadCounts.add(const Success<int>(27));
+    await pumpEventQueue();
+
+    expect(list.unreadCount, 27);
+  });
+
   test('list unreadCount matches conversations unread for the current user', () async {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
     addTearDown(list.dispose);
+    addTearDown(repository.unreadCounts.close);
     addTearDown(repository.chats.close);
     await list.open('alice');
     repository.chats.add(
       Success(<PrivateChatSummary>[
-        PrivateChatSummary(
-          id: '5:alice3:bob',
-          participantIds: const <String>['alice', 'bob'],
-          userA: 'alice',
-          userB: 'bob',
-          lastMessageAt: DateTime(2026, 2, 2),
-          lastMessageText: 'Are you there?',
-          lastMessageSenderId: 'bob',
-          createdAt: DateTime(2026, 1, 1),
-          participants: const <String, PrivateChatParticipant>{
-            'alice': PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
-            'bob': PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
-          },
+        _privateChatSummary('5:alice3:bob', DateTime(2026, 2, 2)),
+        _privateChatSummary(
+          'hidden-chat',
+          DateTime(2026, 2, 3),
+          hiddenFor: const <String, bool>{'alice': true},
         ),
       ]),
     );
     await pumpEventQueue();
+    expect(list.visibleChats.map((chat) => chat.id), <String>['5:alice3:bob']);
     expect(list.unreadCount, 1);
   });
 }
+
+PrivateChatSummary _privateChatSummary(
+  String id,
+  DateTime lastMessageAt, {
+  Map<String, bool> hiddenFor = const <String, bool>{},
+}) => PrivateChatSummary(
+  id: id,
+  participantIds: const <String>['alice', 'bob'],
+  userA: 'alice',
+  userB: 'bob',
+  lastMessageAt: lastMessageAt,
+  lastMessageText: 'Message',
+  lastMessageSenderId: 'bob',
+  createdAt: DateTime(2026, 1, 1),
+  participants: const <String, PrivateChatParticipant>{
+    'alice': PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
+    'bob': PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
+  },
+  hiddenFor: hiddenFor,
+);
 
 ChatMessage _serverMessage(String id) => ChatMessage.fromMap(<String, dynamic>{
   'senderId': 'bob',
@@ -381,17 +512,28 @@ ChatMessage _serverMessageAt(String id, DateTime createdAt) =>
       'reactions': <String, int>{},
     }, id: id);
 
-final class _FakePrivateChatRepository implements PrivateChatRepository {
+final class _PrivateTestNetworkService extends NetworkService {
+  _PrivateTestNetworkService() : super(probe: () async => true);
+
+  @override
+  bool get isOnline => true;
+
+  void pulse() => notifyListeners();
+}
+
+final class _FakePrivateChatRepository implements PrivateChatRepository, PrivateChatUnreadCountRepository {
   final cancelGate = Completer<void>();
   late final StreamController<Result<List<ChatMessage>>> stream =
       StreamController<Result<List<ChatMessage>>>.broadcast(
         onCancel: () => delayCancel ? cancelGate.future : null,
       );
   final chats = StreamController<Result<List<PrivateChatSummary>>>.broadcast();
+  final unreadCounts = StreamController<Result<int>>.broadcast();
   final pendingCompleters = <Completer<Result<ChatMessage>>>[];
   final pendingReceiptCompleters = <Completer<Result<void>>>[];
   final uploadResults = <Result<ChatMediaUpload>>[];
   final receiptChatIds = <String>[];
+  Completer<Result<List<PrivateChatSummary>>>? olderChatsCompleter;
   bool holdReceipts = false;
   bool delayCancel = false;
 
@@ -414,10 +556,14 @@ final class _FakePrivateChatRepository implements PrivateChatRepository {
       chats.stream;
 
   @override
+  Stream<Result<int>> watchUnreadCount(String userId) => unreadCounts.stream;
+
+  @override
   Future<Result<List<PrivateChatSummary>>> getOlderChats({
     required PrivateChatSummary before,
     int limit = 20,
-  }) async => const Success(<PrivateChatSummary>[]);
+  }) => olderChatsCompleter?.future ??
+      Future.value(const Success(<PrivateChatSummary>[]));
 
   @override
   Stream<Result<List<ChatMessage>>> watchMessages(

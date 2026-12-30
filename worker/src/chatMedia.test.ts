@@ -140,6 +140,62 @@ describe("server-owned chat media registration", () => {
   });
 
 
+  test("treats a repeated registration for the same ready media object as idempotent", async () => {
+    const key = "privateChats/chat-1/alice/photo.png";
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1/media/media-1": {
+        uploaderId: "alice",
+        mediaType: "image",
+        originalPath: key,
+        status: "ready",
+      },
+    });
+    const bucket = { head: vi.fn(async () => imageObject) };
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: bucket as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).resolves.toMatchObject({
+      ok: true,
+      mediaId: "media-1",
+      mediaUrl: key,
+    });
+    expect(db.store.get("privateChats/chat-1/media/media-1")).toMatchObject({
+      originalPath: key,
+      status: "ready",
+    });
+  });
+
+  test("rejects reuse of a media ID for a different uploaded object", async () => {
+    const db = fakeDb({
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+      "users/alice": { username: "Alice" },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1/media/media-1": {
+        uploaderId: "alice",
+        mediaType: "image",
+        originalPath: "privateChats/chat-1/alice/old-photo.png",
+        status: "ready",
+      },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "already-exists",
+    });
+  });
+
   test("rejects private-chat media after either participant blocks the relationship", async () => {
     const db = fakeDb({
       "privateChats/chat-1": { participantIds: ["alice", "bob"] },
@@ -233,6 +289,7 @@ describe("server-owned chat media registration", () => {
 
   test("registers group media only for an active member", async () => {
     const db = fakeDb({
+      "users/alice": { moderationState: "clear" },
       "groups/group-1": { deletionPending: false },
       "groups/group-1/members/alice": { role: "ronin" },
     });
@@ -259,6 +316,59 @@ describe("server-owned chat media registration", () => {
       mediaType: "image",
     });
     expect(db.store.has("groups/group-1/media/media-1")).toBe(true);
+  });
+
+  test("rejects media registration from an actively restricted group member", async () => {
+    const db = fakeDb({
+      "users/alice": {
+        moderationState: "restricted",
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+      "groups/group-1": { deletionPending: false },
+      "groups/group-1/members/alice": { role: "ronin" },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => ({
+        ...imageObject,
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "groups",
+          scopeId: "group-1",
+          mediaKind: "image",
+        },
+      })) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request("groups", "group-1"))).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("groups/group-1/media/media-1")).toBe(false);
+  });
+
+  test("rejects media registration from an actively restricted private-chat participant", async () => {
+    const db = fakeDb({
+      "users/alice": {
+        username: "Alice",
+        moderationState: "restricted",
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
   });
 
   test("stores GIF attachments as image media while preserving the message type", async () => {
@@ -302,6 +412,7 @@ describe("server-owned chat media registration", () => {
 
   test("rejects a non-participant and does not write metadata", async () => {
     const db = fakeDb({
+      "users/alice": { username: "Alice", moderationState: "clear" },
       "privateChats/chat-1": { participantIds: ["bob", "carol"] },
     });
     const register = createChatMediaRegistrar({
