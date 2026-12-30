@@ -960,14 +960,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
             unawaited(_outbox.remove(groupId, message.id));
           }
         }
-        // Keep local createdAt so serverTimestamp reconcile does not reshuffle
-        // the bubble and yank the scroll position.
-        var reconciled = local.createdAt != null
-            ? message.copyWith(
-                createdAt: local.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
+        // The Firestore document timestamp is authoritative across
+        // devices; local optimistic clocks must never determine message order.
+        var reconciled = message.copyWith(sendState: ChatSendState.sent);
         // A reaction or a delete this device has already shown stays on top
         // until the server's own copy catches up, so a snapshot that predates
         // the commit cannot make the emoji or the deleted bubble blink back.
@@ -1057,15 +1052,9 @@ final class ChatProvider extends ChangeNotifier implements ChatMediaUploadHost {
         if (groupId != null) {
           unawaited(_outbox.remove(groupId, id));
         }
-        final index = _messageIndex[id];
-        final local = index != null ? _messages[index] : null;
-        final reconciled = local?.createdAt != null
-            ? message.copyWith(
-                createdAt: local!.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
-        _upsert(reconciled);
+        // Use the committed server timestamp so concurrent messages have
+        // the same deterministic order on every device.
+        _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
         final index = _messageIndex[id];
