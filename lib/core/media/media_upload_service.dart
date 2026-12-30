@@ -14,6 +14,7 @@ import 'media_kind.dart';
 import 'media_keys.dart';
 import 'media_limits.dart';
 import 'media_storage_provider.dart';
+import 'r2_media_storage_provider.dart';
 import 'media_validation.dart';
 
 /// Coarse upload phases for progress UIs.
@@ -196,6 +197,9 @@ final class MediaUploadService {
         } on Object {
           // Best effort — the repository's delete path owns consistency.
         }
+        if (_provider is R2MediaStorageProvider) {
+          await _provider.discardUpload(storageKey);
+        }
         return const FailureResult(CancelledError('Upload canceled.'));
       }
 
@@ -224,11 +228,9 @@ final class MediaUploadService {
     }
   }
 
-  /// Performs exactly one storage write. The provider currently mints a new
-  /// object key/session per call, so replaying after a timeout can create an
-  /// orphan duplicate if the server committed but the response was lost.
-  /// Until a stable operation ID is part of the provider contract, callers
-  /// must reconcile the upload before starting a fresh attempt.
+  /// Delegates one logical operation to the storage provider. The R2 provider
+  /// persists its operation ID, staged bytes and confirmed multipart parts so
+  /// ambiguous transport failures can be reconciled before replay.
   Future<String> _uploadOnce({
     required String ownerUid,
     required MediaKind kind,
