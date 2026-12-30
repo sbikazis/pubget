@@ -103,8 +103,8 @@ final class PersistentR2UploadQueue {
     String? scopeId,
     void Function(double progress)? onProgress,
   }) async {
-    if (chunkBytes < 5 * 1024 * 1024 || chunkBytes > 16 * 1024 * 1024) {
-      throw StateError('R2 multipart chunk size must be between 5 and 16 MiB.');
+    if (chunkBytes != 8 * 1024 * 1024) {
+      throw StateError('The Worker multipart protocol currently requires 8 MiB chunks.');
     }
     final fingerprint = _fingerprint(
       ownerUid: ownerUid, kind: kind, contentType: contentType,
@@ -181,7 +181,8 @@ final class PersistentR2UploadQueue {
     final count = (total / chunkBytes).ceil();
     var confirmed = (state['parts'] as List).cast<Map<String, dynamic>>();
     for (var partNumber = 1; partNumber <= count; partNumber++) {
-      final existing = confirmed.where((p) => p['partNumber'] == partNumber).firstOrNull;
+      final matchingParts = confirmed.where((p) => p['partNumber'] == partNumber).toList();
+      final existing = matchingParts.isEmpty ? null : matchingParts.first;
       if (existing != null) {
         onProgress?.call(((partNumber * chunkBytes).clamp(0, total) / total).toDouble());
         continue;
@@ -224,7 +225,7 @@ final class PersistentR2UploadQueue {
               await _save(fingerprint, state);
               succeeded = true;
             } else if (attempt < maxRetries) {
-              await Future<void>.delayed(Duration(milliseconds: (250 * (1 << attempt)).clamp(250, 4000)));
+              await Future<void>.delayed(Duration(milliseconds: (250 * (1 << attempt)).clamp(250, 4000).toInt()));
             }
           } else {
             throw _httpFailure(response.statusCode, 'Upload part failed.');
