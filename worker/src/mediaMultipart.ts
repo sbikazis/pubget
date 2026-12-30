@@ -76,7 +76,7 @@ function validSignature(kind: string, contentType: string, bytes: Uint8Array): b
     String.fromCharCode(...bytes.slice(start, start + length));
   if (kind === "image") {
     if (contentType === "image/jpeg") return bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-    if (contentType === "image/png") return bytes.length >= 8 && ascii(0, 8) === "\\x89PNG\\r\\n\\x1a\\n";
+    if (contentType === "image/png") return bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((value, index) => bytes[index] === value);
     if (contentType === "image/gif") return bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(ascii(0, 6));
     if (contentType === "image/webp") return bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP";
     return false;
