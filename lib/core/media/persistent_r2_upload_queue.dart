@@ -175,7 +175,20 @@ final class PersistentR2UploadQueue {
       onProgress?.call(1);
       return key;
     }
-    if (state['status'] != 'uploading') throw StateError('Upload session is not resumable.');
+    if (state['status'] == 'aborted') {
+      state['operationId'] = _uuid.v4();
+      state['uploadId'] = null;
+      state['key'] = null;
+      state['parts'] = <Map<String, dynamic>>[];
+      state['status'] = 'queued';
+      await _save(fingerprint, state);
+      return upload(
+        ownerUid: ownerUid, kind: kind, bytes: bytes, contentType: contentType,
+        extension: extension, scopeType: scopeType, scopeId: scopeId,
+        onProgress: onProgress,
+      );
+    }
+    if (state['status'] != 'uploading') throw HttpException('Upload session is not resumable.');
 
     final total = await staged.length();
     final count = (total / chunkBytes).ceil();
@@ -324,7 +337,7 @@ final class PersistentR2UploadQueue {
   }
 
   Exception _httpFailure(int status, String message) {
-    if (status == 401 || status == 403) return StateError('Upload permission denied.');
+    if (status == 401 || status == 403) return HttpException('Upload permission denied.');
     if (status == 413 || status == 400 || status == 415) return FormatException(message);
     if (status == 429) return HttpException('Upload rate limited (HTTP $status).');
     if (status >= 500) return HttpException('Upload service unavailable (HTTP $status).');
