@@ -44,6 +44,19 @@ function fail(HttpsError: ChatMediaDependencies["HttpsError"], code: string, mes
   throw new HttpsError(code, message);
 }
 
+function assertAccountActive(snapshot: any, HttpsError: ChatMediaDependencies["HttpsError"]): void {
+  const data = snapshot?.exists ? snapshot.data() ?? {} : {};
+  if (data.moderationState !== "restricted") return;
+  const expiry = data.restrictedUntil;
+  const expiryMs = expiry && typeof expiry.toMillis === "function"
+    ? expiry.toMillis()
+    : expiry instanceof Date ? expiry.getTime()
+      : typeof expiry === "number" ? expiry : Number.NaN;
+  if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+    fail(HttpsError, "permission-denied", "This account is currently restricted.");
+  }
+}
+
 function privateChatPairId(uid: string, otherUid: string): string {
   const [userA, userB] = [uid, otherUid].sort();
   return `${userA.length}:${userA}${userB.length}:${userB}`;
@@ -130,6 +143,11 @@ export function createChatMediaRegistrar({
       if (!conversation.exists) {
         fail(HttpsError, "not-found", "Conversation not found.");
       }
+      const account = await transaction.get(db.collection("users").doc(uid));
+      if (!account.exists) {
+        fail(HttpsError, "not-found", "Sender profile no longer exists.");
+      }
+      assertAccountActive(account, HttpsError);
 
       if (scopeType === "groups") {
         const [member, ban] = await Promise.all([
