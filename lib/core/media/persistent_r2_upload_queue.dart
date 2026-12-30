@@ -33,6 +33,7 @@ final class PersistentR2UploadQueue {
 
   static const _uuid = Uuid();
   static const _statePrefix = 'pubget.media.upload.v1.';
+  static final Map<String, Future<String>> _inFlight = <String, Future<String>>{};
   final String _baseUrl;
   final Future<String?> Function() _idTokenProvider;
   final http.Client _client;
@@ -125,14 +126,53 @@ final class PersistentR2UploadQueue {
     String? scopeId,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
+  }) {
+    final fingerprint = _fingerprint(
+      ownerUid: ownerUid,
+      kind: kind,
+      contentType: contentType,
+      extension: extension,
+      bytes: bytes,
+      scopeType: scopeType,
+      scopeId: scopeId,
+    );
+    final pending = _inFlight[fingerprint];
+    if (pending != null) return pending;
+    final operation = _uploadInternal(
+      fingerprint: fingerprint,
+      ownerUid: ownerUid,
+      kind: kind,
+      bytes: bytes,
+      contentType: contentType,
+      extension: extension,
+      scopeType: scopeType,
+      scopeId: scopeId,
+      onProgress: onProgress,
+      isCancelled: isCancelled,
+    );
+    _inFlight[fingerprint] = operation;
+    return operation.whenComplete(() {
+      if (identical(_inFlight[fingerprint], operation)) {
+        _inFlight.remove(fingerprint);
+      }
+    });
+  }
+
+  Future<String> _uploadInternal({
+    required String fingerprint,
+    required String ownerUid,
+    required MediaKind kind,
+    required List<int> bytes,
+    required String contentType,
+    required String extension,
+    String? scopeType,
+    String? scopeId,
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     if (chunkBytes != 8 * 1024 * 1024) {
       throw StateError('The Worker multipart protocol currently requires 8 MiB chunks.');
     }
-    final fingerprint = _fingerprint(
-      ownerUid: ownerUid, kind: kind, contentType: contentType,
-      extension: extension, bytes: bytes, scopeType: scopeType, scopeId: scopeId,
-    );
     await _cleanupStaleEntries();
     var state = await _load(fingerprint);
     String stagedKey;
@@ -215,7 +255,8 @@ final class PersistentR2UploadQueue {
       state['parts'] = <Map<String, dynamic>>[];
       state['status'] = 'queued';
       await _save(fingerprint, state);
-      return upload(
+      return _uploadInternal(
+        fingerprint: fingerprint,
         ownerUid: ownerUid, kind: kind, bytes: bytes, contentType: contentType,
         extension: extension, scopeType: scopeType, scopeId: scopeId,
         onProgress: onProgress, isCancelled: isCancelled,
