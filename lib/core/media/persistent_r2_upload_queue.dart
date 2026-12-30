@@ -302,7 +302,8 @@ final class PersistentR2UploadQueue {
           final pending = _client.send(request);
           await request.sink.addStream(_stagingStore.read(stagedKey, startOffset, endOffset));
           await request.sink.close();
-          final response = await http.Response.fromStream(pending).timeout(const Duration(minutes: 3));
+          final streamedResponse = await pending.timeout(const Duration(minutes: 3));
+          final response = await http.Response.fromStream(streamedResponse).timeout(const Duration(minutes: 3));
           if (response.statusCode == 201) {
             final payload = jsonDecode(response.body) as Map<String, dynamic>;
             confirmed = [
