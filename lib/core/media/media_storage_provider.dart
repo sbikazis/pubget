@@ -77,6 +77,7 @@ abstract interface class MediaStorageProvider {
     String? scopeId,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
+    bool retainForMetadataCommit = false,
   });
 
   /// Removes the object at [storageKey]. Deleting a missing object succeeds.
