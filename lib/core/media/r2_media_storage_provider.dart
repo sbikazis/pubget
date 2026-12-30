@@ -66,6 +66,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
     bool retainForMetadataCommit = false,
+    String? idempotencyKey,
   }) async {
     final key = await _uploadQueue.upload(
       ownerUid: ownerUid,
@@ -77,6 +78,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       scopeId: scopeId,
       onProgress: onProgress,
       isCancelled: isCancelled,
+      idempotencyKey: idempotencyKey,
     );
     if (!retainForMetadataCommit) await _uploadQueue.acknowledge(key);
     return key;
