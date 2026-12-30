@@ -55,6 +55,59 @@ void main() {
     );
   });
 
+  testWidgets('conversation search exposes older pages when no loaded match exists', (tester) async {
+    final authRepository = FakeAuthRepository(
+      user: const AuthUser(id: 'alice', email: 'alice@example.com'),
+    );
+    final auth = AuthProvider(repository: authRepository);
+    await auth.initialize();
+    addTearDown(authRepository.close);
+    addTearDown(auth.dispose);
+    final repository = _FakeListRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    addTearDown(repository.chats.close);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<PrivateChatListProvider>.value(value: list),
+          ChangeNotifierProvider<UnreadEngine>(
+            create: (_) => UnreadEngine()..sync(privateChats: 0),
+          ),
+        ],
+        child: const MaterialApp(home: PrivateChatsListScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.chats.add(
+      Success(<PrivateChatSummary>[
+        PrivateChatSummary(
+          id: '5:alice3:bob',
+          participantIds: const <String>['alice', 'bob'],
+          userA: 'alice',
+          userB: 'bob',
+          lastMessageAt: DateTime(2026, 2, 2),
+          lastMessageText: 'Are you there?',
+          lastMessageSenderId: 'bob',
+          createdAt: DateTime(2026, 1, 1),
+          participants: <String, PrivateChatParticipant>{
+            'alice': const PrivateChatParticipant(displayName: 'Alice', avatarUrl: ''),
+            'bob': const PrivateChatParticipant(displayName: 'Bob', avatarUrl: ''),
+          },
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'missing-person');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No matching conversations in loaded chats.'), findsOneWidget);
+    expect(find.text('Load more conversations'), findsOneWidget);
+  });
+
   testWidgets('private chat list shows unread from lastReadAt', (tester) async {
     final authRepository = FakeAuthRepository(
       user: const AuthUser(id: 'alice', email: 'alice@example.com'),
