@@ -275,6 +275,12 @@ final class PersistentR2UploadQueue {
           }
         } on Object catch (error) {
           lastError = error;
+          if (error is PermissionError || error is ValidationError || error is NotFoundError) {
+            state['status'] = 'failed';
+            state['lastError'] = error.toString();
+            await _save(fingerprint, state);
+            rethrow;
+          }
           if (attempt < maxRetries) {
             try {
               session = await _reconcile(operationId);
