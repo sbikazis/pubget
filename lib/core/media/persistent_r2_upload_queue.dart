@@ -265,6 +265,7 @@ final class PersistentR2UploadQueue {
         ownerUid: ownerUid, kind: kind, bytes: bytes, contentType: contentType,
         extension: extension, scopeType: scopeType, scopeId: scopeId,
         onProgress: onProgress, isCancelled: isCancelled,
+        idempotencyKey: idempotencyKey,
       );
     }
     if (state['status'] != 'uploading') throw Exception('Upload session is not resumable.');
