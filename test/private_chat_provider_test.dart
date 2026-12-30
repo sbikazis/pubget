@@ -91,6 +91,33 @@ void main() {
     expect(provider.messages, isEmpty);
   });
 
+  test('late private callable response cannot replace stream timestamp', () async {
+    final repository = _FakePrivateChatRepository();
+    final provider = PrivateChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(chatId: 'c1', currentUserId: 'alice');
+
+    final send = provider.sendText(
+      chatId: 'c1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      text: 'stream first',
+    );
+    final id = provider.messages.single.id;
+    final streamTime = DateTime(2026, 1, 2);
+    repository.stream.add(Success(<ChatMessage>[
+      _serverMessageAt(id, streamTime),
+    ]));
+    await pumpEventQueue();
+    repository.completeNext(Success(
+      _serverMessageAt(id, DateTime(2026, 1, 1)),
+    ));
+    await send;
+
+    expect(provider.messages.single.createdAt, streamTime);
+  });
+
   test('direct callable success uses the committed server timestamp', () async {
     final repository = _FakePrivateChatRepository();
     final provider = PrivateChatProvider(repository: repository);
