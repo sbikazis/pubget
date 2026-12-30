@@ -184,6 +184,9 @@ describe("shared R2 media route lifecycle", () => {
       if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
         return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
       }
+      if (url.endsWith("/documents/users/test-user")) {
+        return new Response(JSON.stringify({ fields: { moderationState: { stringValue: "clear" } } }), { status: 200 });
+      }
       if (url.includes("/documents/privateChats/chat-1")) {
         return new Response(JSON.stringify({ fields: {
           participantIds: { arrayValue: { values: [
@@ -222,12 +225,49 @@ describe("shared R2 media route lifecycle", () => {
     expect(bucket.puts).toEqual([signed.key]);
   });
 
+  it("denies scoped media presigning to an actively restricted account", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
+        return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.endsWith("/documents/users/test-user")) {
+        return new Response(JSON.stringify({ fields: {
+          moderationState: { stringValue: "restricted" },
+          restrictedUntil: { timestampValue: new Date(Date.now() + 60_000).toISOString() },
+        } }), { status: 200 });
+      }
+      if (url.endsWith("/documents/privateChats/chat-1")) {
+        return new Response(JSON.stringify({ fields: {
+          participantIds: { arrayValue: { values: [
+            { stringValue: "test-user" }, { stringValue: "other-user" },
+          ] } },
+        } }), { status: 200 });
+      }
+      throw new Error(`Unexpected restricted account request: ${url}`);
+    });
+
+    const response = await worker.fetch(
+      request(
+        "/presign?kind=image&contentType=image/png&ext=png&sizeBytes=8&scopeType=privateChats&scopeId=chat-1",
+        {},
+        token,
+      ),
+      env,
+    );
+    expect(response.status).toBe(403);
+    expect(bucket.puts).toEqual([]);
+  });
+
   it("removes a group upload if deletion begins while the bytes are streaming", async () => {
     let groupReads = 0;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("https://www.googleapis.com/service_accounts/")) {
         return new Response(JSON.stringify({ keys: [jwk] }), { status: 200 });
+      }
+      if (url.endsWith("/documents/users/test-user")) {
+        return new Response(JSON.stringify({ fields: { moderationState: { stringValue: "clear" } } }), { status: 200 });
       }
       if (url.endsWith("/documents/groups/group-1")) {
         groupReads += 1;
@@ -294,6 +334,9 @@ describe("shared R2 media route lifecycle", () => {
           expires_in: 3600,
           token_type: "Bearer",
         }), { status: 200 });
+      }
+      if (url.endsWith("/documents/users/test-user")) {
+        return new Response(JSON.stringify({ fields: { moderationState: { stringValue: "clear" } } }), { status: 200 });
       }
       if (url.endsWith("/documents/privateChats/chat-1")) {
         return new Response(JSON.stringify({ fields: {
