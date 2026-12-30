@@ -71,6 +71,7 @@ void main() {
         bytes: Uint8List.fromList(bytes),
         contentType: 'image/png',
         extension: 'png',
+        retainForMetadataCommit: true,
       );
       expect(key, 'images/alice/$operationId.png');
       expect(partRequests, 1);
@@ -92,6 +93,7 @@ void main() {
         bytes: Uint8List.fromList(bytes),
         contentType: 'image/png',
         extension: 'png',
+        retainForMetadataCommit: true,
       );
       expect(replay, key);
       expect(partRequests, 1);
