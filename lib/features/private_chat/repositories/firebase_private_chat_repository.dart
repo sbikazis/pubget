@@ -223,6 +223,36 @@ final class FirebasePrivateChatRepository implements PrivateChatRepository, Priv
       throw const PermissionError('Sign in before sending media.');
     }
     final type = chatMediaTypeFor(contentType: contentType, fileName: fileName);
+
+    // A previous attempt may have completed the R2 PUT and committed the
+    // server-owned media document even if the client lost the registration
+    // response. Reuse that ready object for the stable mediaId instead of
+    // uploading a second object and colliding with the existing registration.
+    final existingSnapshot = await _firestore
+        .collection('privateChats')
+        .doc(chatId)
+        .collection('media')
+        .doc(mediaId)
+        .get();
+    final existing = existingSnapshot.data();
+    if (existing != null &&
+        existing['status'] == 'ready' &&
+        existing['uploaderId'] == uid &&
+        existing['mediaType'] == type.name) {
+      final originalPath = existing['originalPath'] as String?;
+      final mediaPath = existing['mediumPath'] as String? ?? originalPath;
+      if (originalPath != null && mediaPath != null) {
+        return ChatMediaUpload(
+          mediaUrl: mediaPath,
+          thumbnailUrl: existing['thumbnailPath'] as String?,
+          mediaId: mediaId,
+          type: type,
+          width: (existing['width'] as num?)?.toInt(),
+          height: (existing['height'] as num?)?.toInt(),
+        );
+      }
+    }
+
     final kind = switch (type) {
       ChatMessageType.video => MediaKind.reels,
       ChatMessageType.audio => MediaKind.audio,
