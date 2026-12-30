@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
+import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/features/groups/models/chat_models.dart';
 import 'package:pubget/features/private_chat/models/private_chat_models.dart';
 import 'package:pubget/features/private_chat/providers/private_chat_list_provider.dart';
@@ -161,6 +162,33 @@ void main() {
     repository.stream.add(Success(<ChatMessage>[_serverMessage('same')]));
     await pumpEventQueue();
     expect(repository.receiptChatIds, orderedEquals(<String>['a', 'b', 'b']));
+  });
+
+  test('private receipt retry waits for backoff and resumes on reconnect', () async {
+    final repository = _FakePrivateChatRepository()..holdReceipts = true;
+    final network = _PrivateTestNetworkService();
+    final provider = PrivateChatProvider(
+      repository: repository,
+      network: network,
+    );
+    addTearDown(provider.dispose);
+    addTearDown(network.dispose);
+    await provider.open(chatId: 'c1', currentUserId: 'alice');
+
+    repository.stream.add(Success(<ChatMessage>[_serverMessage('incoming')]));
+    await pumpEventQueue();
+    expect(repository.receiptChatIds, <String>['c1']);
+
+    repository.completeNextReceipt(const FailureResult(NetworkError()));
+    await pumpEventQueue();
+    // A failed batch must not recursively retry without waiting.
+    expect(repository.receiptChatIds, <String>['c1']);
+
+    network.pulse();
+    await pumpEventQueue();
+    expect(repository.receiptChatIds, <String>['c1', 'c1']);
+    repository.completeNextReceipt();
+    await pumpEventQueue();
   });
 
   test('a failed media upload remains manually retryable', () async {
@@ -419,6 +447,15 @@ ChatMessage _serverMessageAt(String id, DateTime createdAt) =>
       'readCount': 0,
       'reactions': <String, int>{},
     }, id: id);
+
+final class _PrivateTestNetworkService extends NetworkService {
+  _PrivateTestNetworkService() : super(probe: () async => true);
+
+  @override
+  bool get isOnline => true;
+
+  void pulse() => notifyListeners();
+}
 
 final class _FakePrivateChatRepository implements PrivateChatRepository {
   final cancelGate = Completer<void>();
