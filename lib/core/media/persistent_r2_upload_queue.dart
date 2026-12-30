@@ -91,7 +91,7 @@ final class PersistentR2UploadQueue {
 
   Future<Map<String, String>> _headers() async {
     final token = await _idTokenProvider();
-    if (token == null || token.isEmpty) throw StateError('Sign in to upload media.');
+    if (token == null || token.isEmpty) throw const PermissionError('Sign in to upload media.');
     return {'authorization': 'Bearer $token'};
   }
 
@@ -375,11 +375,12 @@ final class PersistentR2UploadQueue {
     }
   }
 
-  Exception _httpFailure(int status, String message) {
-    if (status == 401 || status == 403) return Exception('Upload permission denied.');
-    if (status == 413 || status == 400 || status == 415) return FormatException(message);
-    if (status == 429) return Exception('Upload rate limited (HTTP $status).');
-    if (status >= 500) return Exception('Upload service unavailable (HTTP $status).');
-    return Exception('$message (HTTP $status).');
+  Failure _httpFailure(int status, String message) {
+    if (status == 401 || status == 403) return const PermissionError('Upload permission denied.');
+    if (status == 413 || status == 400 || status == 415) return ValidationError(message);
+    if (status == 404 || status == 410) return NotFoundError(message);
+    if (status == 429) return const RateLimitedError('Upload rate limited. Please wait and retry.');
+    if (status >= 500) return const UnavailableError('Upload service unavailable. Please retry.');
+    return UnknownError('$message (HTTP $status).');
   }
 }
