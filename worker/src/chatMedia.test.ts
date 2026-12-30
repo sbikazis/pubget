@@ -289,6 +289,7 @@ describe("server-owned chat media registration", () => {
 
   test("registers group media only for an active member", async () => {
     const db = fakeDb({
+      "users/alice": { moderationState: "clear" },
       "groups/group-1": { deletionPending: false },
       "groups/group-1/members/alice": { role: "ronin" },
     });
@@ -315,6 +316,59 @@ describe("server-owned chat media registration", () => {
       mediaType: "image",
     });
     expect(db.store.has("groups/group-1/media/media-1")).toBe(true);
+  });
+
+  test("rejects media registration from an actively restricted group member", async () => {
+    const db = fakeDb({
+      "users/alice": {
+        moderationState: "restricted",
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+      "groups/group-1": { deletionPending: false },
+      "groups/group-1/members/alice": { role: "ronin" },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => ({
+        ...imageObject,
+        customMetadata: {
+          uploadedBy: "alice",
+          scopeType: "groups",
+          scopeId: "group-1",
+          mediaKind: "image",
+        },
+      })) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request("groups", "group-1"))).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("groups/group-1/media/media-1")).toBe(false);
+  });
+
+  test("rejects media registration from an actively restricted private-chat participant", async () => {
+    const db = fakeDb({
+      "users/alice": {
+        username: "Alice",
+        moderationState: "restricted",
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+      "users/bob": { username: "Bob" },
+      "privateChats/chat-1": { participantIds: ["alice", "bob"] },
+    });
+    const register = createChatMediaRegistrar({
+      db,
+      bucket: { head: vi.fn(async () => imageObject) } as any,
+      FieldValue: { serverTimestamp: () => "server-time" },
+      HttpsError: TestCallableError,
+    });
+
+    await expect(register(request())).rejects.toMatchObject({
+      code: "permission-denied",
+    });
+    expect(db.store.has("privateChats/chat-1/media/media-1")).toBe(false);
   });
 
   test("stores GIF attachments as image media while preserving the message type", async () => {
