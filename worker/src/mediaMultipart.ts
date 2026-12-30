@@ -61,14 +61,14 @@ function safeMediaKey(key: string): boolean {
     const [folder, uid, file] = segments;
     return ["images", "reels", "audio", "documents"].includes(folder) &&
       /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
-      /^[A-Za-z0-9_-]{36}\\.[a-z0-9]{2,5}$/.test(file);
+      /^[A-Za-z0-9_-]{36}\.[a-z0-9]{2,5}$/.test(file);
   }
   if (segments.length !== 4) return false;
   const [scope, scopeId, uid, file] = segments;
   return ["groups", "privateChats"].includes(scope) &&
     /^[A-Za-z0-9_:-]{1,320}$/.test(scopeId) &&
     /^[A-Za-z0-9_-]{1,128}$/.test(uid) &&
-    /^[A-Za-z0-9_-]{36}\\.[a-z0-9]{2,5}$/.test(file);
+    /^[A-Za-z0-9_-]{36}\.[a-z0-9]{2,5}$/.test(file);
 }
 
 function validSignature(kind: string, contentType: string, bytes: Uint8Array): boolean {
