@@ -67,7 +67,9 @@ class _NotificationDeepLinkBinderState
     final notificationId = message.data['notificationId'];
     if (notificationId is String && notificationId.isNotEmpty) {
       if (!_shownForegroundIds.add(notificationId)) return;
-      if (_shownForegroundIds.length > 100) _shownForegroundIds.clear();
+      if (_shownForegroundIds.length > 100) {
+        _shownForegroundIds.remove(_shownForegroundIds.first);
+      }
     }
     final target = _target(message);
     // A foreground push for the conversation already on screen is redundant:
@@ -91,7 +93,7 @@ class _NotificationDeepLinkBinderState
   }
 
   bool _isCurrentDestination(String path) {
-    final delegate = Router.of(context).routerDelegate;
+    final delegate = Router.maybeOf(context)?.routerDelegate;
     if (delegate is! AppRouterDelegate) return false;
     final target = AppRouter.routeFromString(path);
     final current = delegate.currentConfiguration;
