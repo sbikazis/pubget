@@ -24,6 +24,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
   String _searchQuery = '';
   final List<PrivateChatSummary> _chats = <PrivateChatSummary>[];
   final Map<String, int> _chatIndex = <String, int>{};
+  final Set<String> _liveChatIds = <String>{};
+  final Set<String> _olderChatIds = <String>{};
   StreamSubscription<Result<List<PrivateChatSummary>>>? _subscription;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
@@ -89,6 +91,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _currentUserId = currentUserId;
     _chats.clear();
     _chatIndex.clear();
+    _liveChatIds.clear();
+    _olderChatIds.clear();
     _hasMore = true;
     _loadingMore = false;
     _failure = null;
@@ -139,6 +143,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
     _currentUserId = null;
     _chats.clear();
     _chatIndex.clear();
+    _liveChatIds.clear();
+    _olderChatIds.clear();
     _hasMore = true;
     _loadingMore = false;
     _failure = null;
@@ -163,6 +169,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
     if (!_isCurrentSession(generation, userId)) return;
     result.fold(
       onSuccess: (older) {
+        _olderChatIds.addAll(older.map((chat) => chat.id));
         _merge(older);
         _hasMore = older.isNotEmpty;
         _state = _chats.isEmpty ? LoadingState.empty : LoadingState.loaded;
@@ -192,6 +199,8 @@ final class PrivateChatListProvider extends ChangeNotifier {
       if (index != null) {
         _chats.removeAt(index);
         _chatIndex.remove(chatId);
+        _liveChatIds.remove(chatId);
+        _olderChatIds.remove(chatId);
         _reindexFrom(index);
         _state = _chats.isEmpty ? LoadingState.empty : LoadingState.loaded;
         notifyListeners();
@@ -207,7 +216,7 @@ final class PrivateChatListProvider extends ChangeNotifier {
     if (_disposed || generation != _sessionGeneration) return;
     result.fold(
       onSuccess: (incoming) {
-        _merge(incoming);
+        _mergeLiveSnapshot(incoming);
         _state = _chats.isEmpty ? LoadingState.empty : LoadingState.loaded;
         _failure = null;
       },
@@ -221,6 +230,18 @@ final class PrivateChatListProvider extends ChangeNotifier {
       },
     );
     notifyListeners();
+  }
+
+  void _mergeLiveSnapshot(List<PrivateChatSummary> incoming) {
+    final nextLiveIds = incoming.map((chat) => chat.id).toSet();
+    // A chat pushed out of Firestore's live top page remains available as an
+    // already-loaded older row; newly hidden chats stay in the snapshot and
+    // are filtered per user by visibleChats.
+    _olderChatIds.addAll(_liveChatIds.difference(nextLiveIds));
+    _liveChatIds
+      ..clear()
+      ..addAll(nextLiveIds);
+    _merge(incoming);
   }
 
   void _merge(Iterable<PrivateChatSummary> incoming) {
