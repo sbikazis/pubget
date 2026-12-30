@@ -48,7 +48,48 @@ final class PersistentR2UploadQueue {
     final directory = _stagingDirectory ??=
         Directory('${(await getApplicationSupportDirectory()).path}/media_upload_queue');
     if (!await directory.exists()) await directory.create(recursive: true);
+    await _cleanupStaleEntries(directory);
     return directory;
+  }
+
+  Future<void> _cleanupStaleEntries(Directory directory) async {
+    const retention = Duration(days: 7);
+    final prefs = await _prefs();
+    final referenced = <String>{};
+    final now = DateTime.now();
+    final stateKeys = prefs.getKeys().where((key) => key.startsWith(_statePrefix)).toList();
+    for (final key in stateKeys) {
+      final raw = prefs.getString(key);
+      if (raw == null) {
+        await prefs.remove(key);
+        continue;
+      }
+      try {
+        final state = jsonDecode(raw) as Map<String, dynamic>;
+        final path = state['stagedPath'] as String?;
+        final updatedAt = DateTime.tryParse(state['updatedAt'] as String? ?? '');
+        if (updatedAt != null && now.difference(updatedAt) > retention) {
+          if (path != null) {
+            final file = File(path);
+            if (await file.exists()) await file.delete();
+          }
+          await prefs.remove(key);
+        } else if (path != null) {
+          referenced.add(path);
+        }
+      } on Object {
+        await prefs.remove(key);
+      }
+    }
+    // Remove crash leftovers created before their queue record was committed.
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is File && !referenced.contains(entity.path)) {
+        final modified = await entity.lastModified();
+        if (now.difference(modified) > const Duration(hours: 24)) {
+          await entity.delete();
+        }
+      }
+    }
   }
 
   String _fingerprint({
