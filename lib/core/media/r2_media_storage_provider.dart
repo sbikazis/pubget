@@ -65,6 +65,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     String? scopeType,
     String? scopeId,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     return _uploadQueue.upload(
       ownerUid: ownerUid,
@@ -75,6 +76,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       scopeType: scopeType,
       scopeId: scopeId,
       onProgress: onProgress,
+      isCancelled: isCancelled,
     );
   }
 
@@ -139,6 +141,19 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
         ? DateTime.fromMillisecondsSinceEpoch(rawExpiry.toInt() * 1000)
         : DateTime.fromMillisecondsSinceEpoch(0);
     return (url: url, expiresAt: expiresAt);
+  }
+
+  @override
+  Failure _mapWorkerError(http.Response response) {
+    var message = 'The media service could not resolve this file.';
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final serverMessage = body['error'] as String?;
+      if (serverMessage != null && serverMessage.isNotEmpty) message = serverMessage;
+    } on Object {
+      // Keep a safe generic message for non-JSON responses.
+    }
+    return _mapStatusError(response.statusCode, message);
   }
 
   @override
