@@ -161,6 +161,31 @@ describe("generic R2 multipart media upload", () => {
     expect(objects.has(session.key)).toBe(true);
   });
 
+  it("aborts an unfinished multipart session and rejects later part writes", async () => {
+    const { env } = fakeEnv();
+    const create = await handleMediaMultipart(request("/media/multipart", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: OP, kind: "image", contentType: "image/png",
+        extension: "png", sizeBytes: 8,
+      }),
+    }), env, "owner-1", async () => true);
+    expect(create?.status).toBe(201);
+
+    const aborted = await handleMediaMultipart(request(`/media/multipart/${OP}/abort`, {
+      method: "DELETE",
+    }), env, "owner-1", async () => true);
+    expect(aborted?.status).toBe(204);
+
+    const latePart = await handleMediaMultipart(request(`/media/multipart/${OP}/1`, {
+      method: "PUT",
+      headers: { "content-type": "image/png", "content-length": "8" },
+      body: PNG,
+    }), env, "owner-1", async () => true);
+    expect(latePart?.status).toBe(410);
+  });
+
   it("rejects an invalid file signature and unauthorized conversation scope", async () => {
     const { env } = fakeEnv();
     const invalid = await handleMediaMultipart(request("/media/multipart", {
