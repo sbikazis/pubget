@@ -39,8 +39,9 @@ final class FileUploadStagingStore implements UploadStagingStore {
   Future<int> length(String key) async => (await _file(key)).length();
 
   @override
-  Stream<List<int>> read(String key, int start, int end) async =>
-      (await _file(key)).openRead(start, end);
+  Stream<List<int>> read(String key, int start, int end) async* {
+    yield* (await _file(key)).openRead(start, end);
+  }
 
   @override
   Future<void> delete(String key) async {
