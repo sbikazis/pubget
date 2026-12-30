@@ -81,6 +81,29 @@ jobs:
           path: /tmp/flutter-tests.log
           if-no-files-found: ignore
 
+  # Run the complete Flutter suite on macOS as well as the Linux fast gate.
+  # The Linux job excludes golden tests because their raster output differs
+  # from the committed macOS reference images.
+  flutter-full-suite-macos:
+    name: Full Flutter suite (including goldens)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Run all Flutter tests, including golden tests
+        run: flutter test --reporter expanded
+
   # Axis Zero: a green analyzer is not a green app. `analyze` cannot catch a
   # missing plugin registrant, a Gradle/plugin incompatibility, or a native
   # build failure — only a real APK compile can. Debug keeps this gate free of
