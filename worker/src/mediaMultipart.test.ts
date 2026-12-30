@@ -190,9 +190,22 @@ describe("generic R2 multipart media upload", () => {
     expect(bad?.status).toBe(415);
   });
 
-  it("removes abandoned session records after the retention window", async () => {
-    const { env } = fakeEnv();
-    const result = await cleanupExpiredMediaUploadSessions(env, Date.now() + 8 * 24 * 60 * 60 * 1000);
-    expect(result).toEqual({ inspected: 0, removed: 0, aborted: 0 });
+  it("removes completed session records after the retention window", async () => {
+    const { env, objects } = fakeEnv();
+    const key = "_media-upload-sessions/owner-1/123e4567-e89b-42d3-a456-426614174000.json";
+    const now = Date.now();
+    objects.set(key, {
+      body: JSON.stringify({
+        version: 1, uid: "owner-1", operationId: OP,
+        key: "images/owner-1/123e4567-e89b-42d3-a456-426614174000.png",
+        kind: "image", contentType: "image/png", extension: "png",
+        sizeBytes: 8, uploadId: "upload-completed", parts: [],
+        status: "completed", createdAt: now - 8 * 24 * 60 * 60 * 1000,
+        updatedAt: now - 8 * 24 * 60 * 60 * 1000,
+      }),
+    });
+    const result = await cleanupExpiredMediaUploadSessions(env, now);
+    expect(result).toEqual({ inspected: 1, removed: 1, aborted: 0 });
+    expect(objects.has(key)).toBe(false);
   });
 });
