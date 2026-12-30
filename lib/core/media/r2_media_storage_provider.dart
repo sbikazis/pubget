@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'persistent_r2_upload_queue.dart';
+import 'upload_staging_store.dart';
 
 import '../errors/failure.dart';
 import 'media_kind.dart';
@@ -28,7 +28,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     http.Client? client,
     this.directUploadMaxBytes = 2 * 1024 * 1024,
     SharedPreferences? preferences,
-    Directory? stagingDirectory,
+    UploadStagingStore? stagingStore,
     int chunkBytes = 8 * 1024 * 1024,
   }) : _baseUrl = workerUrl.replaceAll(RegExp(r'/+
 
@@ -180,7 +180,7 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
       idTokenProvider: idTokenProvider,
       client: _client,
       preferences: preferences,
-      stagingDirectory: stagingDirectory,
+      stagingStore: stagingStore,
       chunkBytes: chunkBytes,
     );
   }
