@@ -86,7 +86,9 @@ jobs:
   # from the committed macOS reference images.
   flutter-full-suite-macos:
     name: Full Flutter suite (including goldens)
-    runs-on: macos-latest
+    # Pin the runner image instead of macos-latest: golden PNGs are rasterized
+    # with platform fonts, and latest silently advances OS/architecture.
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
