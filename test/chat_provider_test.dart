@@ -66,6 +66,34 @@ void main() {
     },
   );
 
+  test('late group callable response cannot replace stream timestamp', () async {
+    final repository = _FakeChatRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final send = provider.sendText(
+      groupId: 'g1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      senderRole: 'member',
+      text: 'stream first',
+    );
+    final id = provider.messages.single.id;
+    final streamTime = DateTime(2026, 1, 2);
+    repository.stream.add(Success(<ChatMessage>[
+      _serverMessageAt(id, streamTime),
+    ]));
+    await pumpEventQueue();
+    repository.completeNext(Success(
+      _serverMessageAt(id, DateTime(2026, 1, 1)),
+    ));
+    await send;
+
+    expect(provider.messages.single.createdAt, streamTime);
+  });
+
   test('group message ordering uses committed server timestamp', () async {
     final repository = _FakeChatRepository();
     final provider = ChatProvider(repository: repository);
