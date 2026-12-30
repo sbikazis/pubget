@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,18 +7,16 @@ import 'package:http/testing.dart';
 import 'package:pubget/core/media/media_kind.dart';
 import 'package:pubget/core/media/r2_media_storage_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pubget/core/media/upload_staging_store_memory.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('R2MediaStorageProvider persistent multipart queue', () {
-    late Directory staging;
+    late MemoryUploadStagingStore staging;
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
-      staging = await Directory.systemTemp.createTemp('pubget-media-queue-');
-    });
-    tearDown(() async {
-      if (await staging.exists()) await staging.delete(recursive: true);
+      staging = MemoryUploadStagingStore();
     });
 
     test('stages bytes, uploads a multipart session, and reuses completed operation after restart', () async {
@@ -65,7 +62,7 @@ void main() {
         idTokenProvider: () async => 'test-token',
         client: client,
         preferences: prefs,
-        stagingDirectory: staging,
+        stagingStore: staging,
       );
       final key = await provider.upload(
         ownerUid: 'alice',
@@ -77,7 +74,7 @@ void main() {
       expect(key, 'images/alice/$operationId.png');
       expect(partRequests, 1);
       expect(completed, isTrue);
-      expect(await staging.list().length, 1);
+      expect(await staging.length('$operationId.upload'), bytes.length);
 
       // Re-instantiating the provider simulates a process restart. The same
       // source fingerprint reuses the completed server operation and key.
@@ -99,7 +96,7 @@ void main() {
       expect(partRequests, 1);
 
       await restarted.acknowledgeUpload(key);
-      expect(await staging.list().length, 0);
+      expect(await staging.exists('$operationId.upload'), isFalse);
     });
 
     test('sends conversation scope and resolves URLs with the current token', () async {
