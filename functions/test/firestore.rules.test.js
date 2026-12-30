@@ -516,6 +516,32 @@ test("group messages are readable by members but writable only by callables", as
     mediaType: "image",
   }));
 });
+test("chat media metadata is readable only by current group members and private participants", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("privateChats/c1").set({
+      participantIds: ["alice", "bob"], userA: "alice", userB: "bob",
+    });
+    await admin.doc("privateChats/c1/media/p1").set({
+      uploaderId: "alice", mediaType: "image", status: "ready",
+    });
+    await admin.doc("groups/g1/media/g1-media").set({
+      uploaderId: "alice", mediaType: "image", status: "ready",
+    });
+  });
+
+  await assertSucceeds(db("bob").doc("privateChats/c1/media/p1").get());
+  await assertFails(db("charlie").doc("privateChats/c1/media/p1").get());
+  await assertSucceeds(db("bob").doc("groups/g1/media/g1-media").get());
+  await assertFails(db("charlie").doc("groups/g1/media/g1-media").get());
+  await assertFails(db("bob").doc("privateChats/c1/media/forged").set({
+    uploaderId: "bob", mediaType: "image", status: "ready",
+  }));
+  await assertFails(db("bob").doc("groups/g1/media/forged").set({
+    uploaderId: "bob", mediaType: "image", status: "ready",
+  }));
+});
+
 test("a stale public projection is denied immediately after privacy changes", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc("users/alice").update({
