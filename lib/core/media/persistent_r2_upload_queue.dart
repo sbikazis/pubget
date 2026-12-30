@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'media_kind.dart';
+import 'upload_staging_store.dart';
 
 /// Persistent client-side staging and resumable R2 multipart transfer.
 ///
@@ -22,14 +21,14 @@ final class PersistentR2UploadQueue {
     required Future<String?> Function() idTokenProvider,
     required http.Client client,
     SharedPreferences? preferences,
-    Directory? stagingDirectory,
+    UploadStagingStore? stagingStore,
     this.chunkBytes = 8 * 1024 * 1024,
     this.maxRetries = 5,
   }) : _baseUrl = workerUrl.replaceAll(RegExp(r'/+$'), ''),
        _idTokenProvider = idTokenProvider,
        _client = client,
        _preferences = preferences,
-       _stagingDirectory = stagingDirectory;
+       _stagingStore = stagingStore ?? createUploadStagingStore();
 
   static const _uuid = Uuid();
   static const _statePrefix = 'pubget.media.upload.v1.';
@@ -37,22 +36,14 @@ final class PersistentR2UploadQueue {
   final Future<String?> Function() _idTokenProvider;
   final http.Client _client;
   SharedPreferences? _preferences;
-  Directory? _stagingDirectory;
+  final UploadStagingStore _stagingStore;
   final int chunkBytes;
   final int maxRetries;
 
   Future<SharedPreferences> _prefs() async =>
       _preferences ??= await SharedPreferences.getInstance();
 
-  Future<Directory> _directory() async {
-    final directory = _stagingDirectory ??=
-        Directory('${(await getApplicationSupportDirectory()).path}/media_upload_queue');
-    if (!await directory.exists()) await directory.create(recursive: true);
-    await _cleanupStaleEntries(directory);
-    return directory;
-  }
-
-  Future<void> _cleanupStaleEntries(Directory directory) async {
+  Future<void> _cleanupStaleEntries() async {
     const retention = Duration(days: 7);
     final prefs = await _prefs();
     final referenced = <String>{};
@@ -66,30 +57,19 @@ final class PersistentR2UploadQueue {
       }
       try {
         final state = jsonDecode(raw) as Map<String, dynamic>;
-        final path = state['stagedPath'] as String?;
+        final stagedKey = state['stagedKey'] as String?;
         final updatedAt = DateTime.tryParse(state['updatedAt'] as String? ?? '');
         if (updatedAt != null && now.difference(updatedAt) > retention) {
-          if (path != null) {
-            final file = File(path);
-            if (await file.exists()) await file.delete();
-          }
+          if (stagedKey != null) await _stagingStore.delete(stagedKey);
           await prefs.remove(key);
-        } else if (path != null) {
-          referenced.add(path);
+        } else if (stagedKey != null) {
+          referenced.add(stagedKey);
         }
       } on Object {
         await prefs.remove(key);
       }
     }
-    // Remove crash leftovers created before their queue record was committed.
-    await for (final entity in directory.list(followLinks: false)) {
-      if (entity is File && !referenced.contains(entity.path)) {
-        final modified = await entity.lastModified();
-        if (now.difference(modified) > const Duration(hours: 24)) {
-          await entity.delete();
-        }
-      }
-    }
+    await _stagingStore.cleanup(referenced);
   }
 
   String _fingerprint({
@@ -120,7 +100,7 @@ final class PersistentR2UploadQueue {
       final value = jsonDecode(raw) as Map<String, dynamic>;
       if (value['fingerprint'] != fingerprint ||
           value['operationId'] is! String ||
-          value['stagedPath'] is! String ||
+          value['stagedKey'] is! String ||
           value['parts'] is! List) return null;
       return value;
     } on Object {
@@ -151,18 +131,16 @@ final class PersistentR2UploadQueue {
       ownerUid: ownerUid, kind: kind, contentType: contentType,
       extension: extension, bytes: bytes, scopeType: scopeType, scopeId: scopeId,
     );
-    final directory = await _directory();
+    await _cleanupStaleEntries();
     var state = await _load(fingerprint);
-    File staged;
-    if (state == null || !await File(state['stagedPath'] as String).exists()) {
+    String stagedKey;
+    if (state == null || !await _stagingStore.exists(state['stagedKey'] as String? ?? '')) {
       final operationId = _uuid.v4();
-      staged = File('${directory.path}/$operationId.upload');
-      final temporary = File('${staged.path}.tmp');
-      await temporary.writeAsBytes(bytes, flush: true);
-      await temporary.rename(staged.path);
+      stagedKey = '$operationId.upload';
+      await _stagingStore.write(stagedKey, bytes);
       state = <String, dynamic>{
         'operationId': operationId,
-        'stagedPath': staged.path,
+        'stagedKey': stagedKey,
         'sizeBytes': bytes.length,
         'uploadId': null,
         'key': null,
@@ -171,14 +149,14 @@ final class PersistentR2UploadQueue {
       };
       await _save(fingerprint, state);
     } else {
-      staged = File(state['stagedPath'] as String);
-      if (await staged.length() != bytes.length) {
-        await staged.delete();
+      stagedKey = state['stagedKey'] as String;
+      if (await _stagingStore.length(stagedKey) != bytes.length) {
+        await _stagingStore.delete(stagedKey);
         final operationId = _uuid.v4();
-        staged = File('${directory.path}/$operationId.upload');
-        await staged.writeAsBytes(bytes, flush: true);
+        stagedKey = '$operationId.upload';
+        await _stagingStore.write(stagedKey, bytes);
         state = <String, dynamic>{
-          'operationId': operationId, 'stagedPath': staged.path,
+          'operationId': operationId, 'stagedKey': stagedKey,
           'sizeBytes': bytes.length, 'uploadId': null, 'key': null,
           'status': 'queued', 'parts': <Map<String, dynamic>>[],
         };
@@ -231,7 +209,7 @@ final class PersistentR2UploadQueue {
     }
     if (state['status'] != 'uploading') throw HttpException('Upload session is not resumable.');
 
-    final total = await staged.length();
+    final total = await _stagingStore.length(stagedKey);
     final count = (total / chunkBytes).ceil();
     var confirmed = (state['parts'] as List).cast<Map<String, dynamic>>();
     for (var partNumber = 1; partNumber <= count; partNumber++) {
@@ -257,7 +235,7 @@ final class PersistentR2UploadQueue {
               'content-length': (endOffset - startOffset).toString(),
             });
           final pending = _client.send(request);
-          await request.sink.addStream(staged.openRead(startOffset, endOffset));
+          await request.sink.addStream(_stagingStore.read(stagedKey, startOffset, endOffset));
           await request.sink.close();
           final response = await http.Response.fromStream(pending).timeout(const Duration(minutes: 3));
           if (response.statusCode == 201) {
@@ -343,11 +321,8 @@ final class PersistentR2UploadQueue {
       try {
         final state = jsonDecode(raw) as Map<String, dynamic>;
         if (state['key'] != storageKey) continue;
-        final path = state['stagedPath'] as String?;
-        if (path != null) {
-          final file = File(path);
-          if (await file.exists()) await file.delete();
-        }
+        final stagedKey = state['stagedKey'] as String?;
+        if (stagedKey != null) await _stagingStore.delete(stagedKey);
         await prefs.remove(prefKey);
       } on Object {
         await prefs.remove(prefKey);
@@ -368,8 +343,8 @@ final class PersistentR2UploadQueue {
           _uri('/media/multipart/$operationId/abort'),
           headers: await _headers(),
         );
-        final path = state['stagedPath'] as String?;
-        if (path != null && await File(path).exists()) await File(path).delete();
+        final stagedKey = state['stagedKey'] as String?;
+        if (stagedKey != null) await _stagingStore.delete(stagedKey);
         await prefs.remove(prefKey);
       } on Object {
         // Keep state if remote cancellation cannot be confirmed.
