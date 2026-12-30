@@ -99,6 +99,63 @@ void main() {
       expect(await staging.exists('$operationId.upload'), isFalse);
     });
 
+    test('reconciles a part accepted by R2 when its response is lost', () async {
+      final prefs = await SharedPreferences.getInstance();
+      const bytes = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+      String? operationId;
+      var partRequests = 0;
+      var partAccepted = false;
+      var completed = false;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/media/multipart') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          operationId = body['operationId'] as String;
+          return http.Response(jsonEncode({
+            'key': 'images/alice/$operationId.png',
+            'uploadId': 'upload-2',
+            'status': 'uploading',
+            'parts': partAccepted ? [{'partNumber': 1, 'etag': 'etag-1'}] : [],
+          }), 201);
+        }
+        if (request.method == 'PUT' && request.url.path.endsWith('/1')) {
+          partRequests++;
+          partAccepted = true;
+          // Simulate R2 accepting the part while the response is lost upstream.
+          return http.Response('upstream timeout', 503);
+        }
+        if (request.method == 'GET' && request.url.path == '/media/multipart/$operationId') {
+          return http.Response(jsonEncode({
+            'status': 'uploading',
+            'parts': [{'partNumber': 1, 'etag': 'etag-1'}],
+          }), 200);
+        }
+        if (request.method == 'POST' && request.url.path.endsWith('/complete')) {
+          completed = true;
+          return http.Response(jsonEncode({'status': 'completed'}), 201);
+        }
+        return http.Response('unexpected request', 500);
+      });
+      final provider = R2MediaStorageProvider(
+        workerUrl: 'https://media.example.workers.dev',
+        idTokenProvider: () async => 'test-token',
+        client: client,
+        preferences: prefs,
+        stagingStore: staging,
+      );
+
+      final key = await provider.upload(
+        ownerUid: 'alice',
+        kind: MediaKind.image,
+        bytes: Uint8List.fromList(bytes),
+        contentType: 'image/png',
+        extension: 'png',
+      );
+
+      expect(key, 'images/alice/$operationId.png');
+      expect(partRequests, 1);
+      expect(completed, isTrue);
+    });
+
     test('sends conversation scope and resolves URLs with the current token', () async {
       late Map<String, dynamic> uploadBody;
       late Uri resolveUri;
