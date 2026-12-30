@@ -26,11 +26,21 @@ final class R2MediaStorageProvider implements MediaStorageProvider {
     required String workerUrl,
     required Future<String?> Function() idTokenProvider,
     http.Client? client,
-    this.directUploadMaxBytes = 2 * 1024 * 1024,
     SharedPreferences? preferences,
     UploadStagingStore? stagingStore,
     int chunkBytes = 8 * 1024 * 1024,
-  }) : _baseUrl = workerUrl.replaceAll(RegExp(r'/+
+  }) : _baseUrl = workerUrl.replaceAll(RegExp(r'/+$'), ''),
+       _idTokenProvider = idTokenProvider,
+       _client = client ?? http.Client() {
+    _uploadQueue = PersistentR2UploadQueue(
+      workerUrl: workerUrl,
+      idTokenProvider: idTokenProvider,
+      client: _client,
+      preferences: preferences,
+      stagingStore: stagingStore,
+      chunkBytes: chunkBytes,
+    );
+  }
 
   final String _baseUrl;
   final Future<String?> Function() _idTokenProvider;
