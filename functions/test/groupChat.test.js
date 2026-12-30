@@ -81,6 +81,7 @@ test("expected media types map gif/sticker to image and audio to audio", () => {
 });
 
 function clone(value) {
+  if (value instanceof Date) return new Date(value.getTime());
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map(clone);
   const next = {};
