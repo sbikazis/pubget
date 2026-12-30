@@ -66,6 +66,28 @@ void main() {
     },
   );
 
+  test('group message ordering uses committed server timestamp', () async {
+    final repository = _FakeChatRepository();
+    final provider = ChatProvider(repository: repository);
+    addTearDown(provider.dispose);
+    await provider.open(groupId: 'g1', currentUserId: 'alice');
+
+    final send = provider.sendText(
+      groupId: 'g1',
+      senderId: 'alice',
+      senderName: 'Alice',
+      senderAvatar: '',
+      senderRole: 'member',
+      text: 'authoritative time',
+    );
+    final id = provider.messages.single.id;
+    final committedAt = DateTime(2026, 1, 1);
+    repository.completeNext(Success(_serverMessageAt(id, committedAt)));
+    await send;
+
+    expect(provider.messages.single.createdAt, committedAt);
+  });
+
   test(
     'send completion from group A cannot mutate newly opened group B',
     () async {
