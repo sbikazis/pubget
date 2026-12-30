@@ -427,3 +427,62 @@ test("media messages require a processed pipeline document owned by the sender",
     (error) => error.code === "failed-precondition",
   );
 });
+
+test("committed private send retry is acknowledged after relationship policy changes", async () => {
+  const db = createFakeDb(seedRelatedUsers({ friendshipStatus: "accepted" }));
+  const chat = handlers(db);
+  const started = await chat.startPrivateChat({
+    auth: { uid: "alice" },
+    data: { otherUserId: "bob" },
+  });
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      chatId: started.chatId,
+      messageId: "retry-after-policy-change",
+      type: "text",
+      text: "already committed",
+    },
+  };
+  await chat.sendPrivateMessage(request);
+  const messagePath = `privateChats/${started.chatId}/messages/retry-after-policy-change`;
+  const persistedAt = new Date("2026-12-02T11:22:33.000Z");
+  db.store.get(messagePath).createdAt = persistedAt;
+  db.store.get(`friendships/${started.chatId}`).status = "blocked";
+  db.store.get(`friendships/${started.chatId}`).blockedBy = "bob";
+
+  const retry = await chat.sendPrivateMessage(request);
+  assert.equal(retry.message.text, "already committed");
+  assert.equal(retry.message.createdAt, persistedAt.toISOString());
+  assert.equal(db.store.get(messagePath).text, "already committed");
+});
+
+test("private message id collision never returns another sender's message", async () => {
+  const db = createFakeDb(seedRelatedUsers({ friendshipStatus: "accepted" }));
+  const chat = handlers(db);
+  const started = await chat.startPrivateChat({
+    auth: { uid: "alice" },
+    data: { otherUserId: "bob" },
+  });
+  await chat.sendPrivateMessage({
+    auth: { uid: "alice" },
+    data: {
+      chatId: started.chatId,
+      messageId: "owned-private-id",
+      type: "text",
+      text: "private to alice",
+    },
+  });
+  await assert.rejects(
+    chat.sendPrivateMessage({
+      auth: { uid: "bob" },
+      data: {
+        chatId: started.chatId,
+        messageId: "owned-private-id",
+        type: "text",
+        text: "collision",
+      },
+    }),
+    (error) => error.code === "already-exists",
+  );
+});
