@@ -34,6 +34,7 @@ final class MemoryMediaStorageProvider implements MediaStorageProvider {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
     bool retainForMetadataCommit = false,
+    String? idempotencyKey,
   }) async {
     if (isCancelled?.call() ?? false) {
       throw const CancelledError('Upload canceled.');
