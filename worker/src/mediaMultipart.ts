@@ -248,7 +248,12 @@ export async function handleMediaMultipart(
       sizeBytes, uploadId: upload.uploadId, parts: [], status: "uploading",
       createdAt: Date.now(), updatedAt: Date.now(),
     };
-    await saveSession(env, session);
+    try {
+      await saveSession(env, session);
+    } catch (error) {
+      try { await upload.abort(); } catch { /* R2 will expire the orphaned handle. */ }
+      throw error;
+    }
     return responseSession(session, 201);
   }
 
