@@ -46,6 +46,7 @@ final class _TimeoutStorageProvider implements MediaStorageProvider {
     String? scopeType,
     String? scopeId,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     uploadCalls++;
     throw const TimeoutError('ambiguous upload response timeout');
