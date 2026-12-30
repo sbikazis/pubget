@@ -573,8 +573,14 @@ final class PrivateChatProvider extends ChangeNotifier {
       onSuccess: (message) {
         _cancelAutoRetry(id);
         unawaited(_outbox.remove(chatId, id));
-        // Keep the server's committed creation time for deterministic
-        // ordering between devices with different local clocks.
+        final existingIndex = _messageIndex[id];
+        if (existingIndex != null &&
+            !_messages[existingIndex].isOptimistic &&
+            _messages[existingIndex].sendState == ChatSendState.sent) {
+          // The Firestore snapshot carries the committed timestamp; the
+          // callable response must not replace it with a fallback clock value.
+          return;
+        }
         _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
