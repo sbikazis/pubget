@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'upload_staging_store.dart';
+import 'upload_staging_store_contract.dart';
 
 /// In-memory staging adapter used by Flutter Web and deterministic tests.
 final class MemoryUploadStagingStore implements UploadStagingStore {
