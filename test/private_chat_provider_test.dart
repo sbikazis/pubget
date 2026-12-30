@@ -374,6 +374,30 @@ void main() {
     expect(list.chats, isEmpty);
   });
 
+  test('private chat hidden state updates from another device snapshot', () async {
+    final repository = _FakePrivateChatRepository();
+    final list = PrivateChatListProvider(repository: repository);
+    addTearDown(list.dispose);
+    await list.open('alice');
+    repository.chats.add(Success(<PrivateChatSummary>[
+      _privateChatSummary('5:alice3:bob', DateTime(2026, 2, 2)),
+    ]));
+    await pumpEventQueue();
+    expect(list.visibleChats, hasLength(1));
+
+    repository.chats.add(Success(<PrivateChatSummary>[
+      _privateChatSummary(
+        '5:alice3:bob',
+        DateTime(2026, 2, 2),
+        hiddenFor: const <String, bool>{'alice': true},
+      ),
+    ]));
+    await pumpEventQueue();
+
+    expect(list.visibleChats, isEmpty);
+    expect(list.unreadCount, 0);
+  });
+
   test('list unreadCount matches conversations unread for the current user', () async {
     final repository = _FakePrivateChatRepository();
     final list = PrivateChatListProvider(repository: repository);
