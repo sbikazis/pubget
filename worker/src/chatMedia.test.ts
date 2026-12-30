@@ -412,6 +412,7 @@ describe("server-owned chat media registration", () => {
 
   test("rejects a non-participant and does not write metadata", async () => {
     const db = fakeDb({
+      "users/alice": { username: "Alice", moderationState: "clear" },
       "privateChats/chat-1": { participantIds: ["bob", "carol"] },
     });
     const register = createChatMediaRegistrar({
