@@ -48,10 +48,9 @@ dependencies:
   # server every 15 seconds. A one-shot HTTPS-204 probe remains as verification
   # that the internet behind that link is actually reachable.
   connectivity_plus: ^7.3.2
-  # Used only for chat wallpapers and avatar decoration providers, whose URLs
-  # are stable. The shared AppImageLoader deliberately does NOT disk-cache
-  # signed R2 URLs: they are short-lived bearer credentials (see
-  # docs/MEDIA_PIPELINE_FAILURE_DIAGNOSIS.md §2.2).
+  # Shared AppImageLoader uses this for memory + persistent image-byte
+  # caching. Its cache key is the stable media reference, never the expiring
+  # signed R2 URL; see docs/MEDIA_IMAGE_DELIVERY_OPTIMIZATION.md.
   cached_network_image: ^3.4.1
   # Restored by the merge: lib/features/economy/ads/admob_service.dart is still
   # wired through ads.dart, so the SDK must remain declared.
