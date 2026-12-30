@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+
+import '../errors/failure.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -123,6 +125,7 @@ final class PersistentR2UploadQueue {
     String? scopeType,
     String? scopeId,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     if (chunkBytes != 8 * 1024 * 1024) {
       throw StateError('The Worker multipart protocol currently requires 8 MiB chunks.');
@@ -165,6 +168,10 @@ final class PersistentR2UploadQueue {
     }
 
     final operationId = state['operationId'] as String;
+    if (isCancelled?.call() ?? false) {
+      await cancel(operationId);
+      throw const CancelledError('Upload canceled.');
+    }
     final start = await _client.post(
       _uri('/media/multipart'),
       headers: {...await _headers(), 'content-type': 'application/json'},
@@ -204,7 +211,7 @@ final class PersistentR2UploadQueue {
       return upload(
         ownerUid: ownerUid, kind: kind, bytes: bytes, contentType: contentType,
         extension: extension, scopeType: scopeType, scopeId: scopeId,
-        onProgress: onProgress,
+        onProgress: onProgress, isCancelled: isCancelled,
       );
     }
     if (state['status'] != 'uploading') throw Exception('Upload session is not resumable.');
@@ -213,6 +220,10 @@ final class PersistentR2UploadQueue {
     final count = (total / chunkBytes).ceil();
     var confirmed = (state['parts'] as List).cast<Map<String, dynamic>>();
     for (var partNumber = 1; partNumber <= count; partNumber++) {
+      if (isCancelled?.call() ?? false) {
+        await cancel(operationId);
+        throw const CancelledError('Upload canceled.');
+      }
       final matchingParts = confirmed.where((p) => p['partNumber'] == partNumber).toList();
       final existing = matchingParts.isEmpty ? null : matchingParts.first;
       if (existing != null) {
@@ -286,6 +297,10 @@ final class PersistentR2UploadQueue {
       onProgress?.call((endOffset / total).clamp(0, 1).toDouble());
     }
 
+    if (isCancelled?.call() ?? false) {
+      await cancel(operationId);
+      throw const CancelledError('Upload canceled.');
+    }
     final complete = await _client.post(
       _uri('/media/multipart/$operationId/complete'),
       headers: {...await _headers(), 'content-type': 'application/json'},
@@ -347,7 +362,8 @@ final class PersistentR2UploadQueue {
         if (stagedKey != null) await _stagingStore.delete(stagedKey);
         await prefs.remove(prefKey);
       } on Object {
-        // Keep state if remote cancellation cannot be confirmed.
+        // Best-effort abort. Local state is retained only when the operation
+        // could not be identified; otherwise the next retry reconciles it.
       }
     }
   }
