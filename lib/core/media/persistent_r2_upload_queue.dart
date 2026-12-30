@@ -207,7 +207,7 @@ final class PersistentR2UploadQueue {
         onProgress: onProgress,
       );
     }
-    if (state['status'] != 'uploading') throw HttpException('Upload session is not resumable.');
+    if (state['status'] != 'uploading') throw Exception('Upload session is not resumable.');
 
     final total = await _stagingStore.length(stagedKey);
     final count = (total / chunkBytes).ceil();
@@ -353,10 +353,10 @@ final class PersistentR2UploadQueue {
   }
 
   Exception _httpFailure(int status, String message) {
-    if (status == 401 || status == 403) return HttpException('Upload permission denied.');
+    if (status == 401 || status == 403) return Exception('Upload permission denied.');
     if (status == 413 || status == 400 || status == 415) return FormatException(message);
-    if (status == 429) return HttpException('Upload rate limited (HTTP $status).');
-    if (status >= 500) return HttpException('Upload service unavailable (HTTP $status).');
-    return HttpException('$message (HTTP $status).');
+    if (status == 429) return Exception('Upload rate limited (HTTP $status).');
+    if (status >= 500) return Exception('Upload service unavailable (HTTP $status).');
+    return Exception('$message (HTTP $status).');
   }
 }
