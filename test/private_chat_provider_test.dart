@@ -91,7 +91,7 @@ void main() {
     expect(provider.messages, isEmpty);
   });
 
-  test('direct callable success preserves optimistic createdAt', () async {
+  test('direct callable success uses the committed server timestamp', () async {
     final repository = _FakePrivateChatRepository();
     final provider = PrivateChatProvider(repository: repository);
     addTearDown(provider.dispose);
@@ -103,11 +103,11 @@ void main() {
       senderAvatar: '',
       text: 'keep timestamp',
     );
-    final optimisticCreatedAt = provider.messages.single.createdAt;
     final id = provider.messages.single.id;
-    repository.completeNext(Success(_serverMessage(id)));
+    final committedAt = DateTime(2026, 1, 1);
+    repository.completeNext(Success(_serverMessageAt(id, committedAt)));
     await send;
-    expect(provider.messages.single.createdAt, optimisticCreatedAt);
+    expect(provider.messages.single.createdAt, committedAt);
   });
 
   test('stale receipt completion cannot drain receipts into a new chat',
