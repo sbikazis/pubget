@@ -501,12 +501,8 @@ final class PrivateChatProvider extends ChangeNotifier {
             unawaited(_outbox.remove(chatId, message.id));
           }
         }
-        final reconciled = local.createdAt != null
-            ? message.copyWith(
-                createdAt: local.createdAt,
-                sendState: ChatSendState.sent,
-              )
-            : message.copyWith(sendState: ChatSendState.sent);
+        // Firestore's committed timestamp is authoritative across devices.
+        final reconciled = message.copyWith(sendState: ChatSendState.sent);
         _replaceOrdered(index, reconciled);
         continue;
       }
@@ -577,17 +573,9 @@ final class PrivateChatProvider extends ChangeNotifier {
       onSuccess: (message) {
         _cancelAutoRetry(id);
         unawaited(_outbox.remove(chatId, id));
-        final index = _messageIndex[id];
-        final localCreatedAt =
-            index == null ? null : _messages[index].createdAt;
-        _upsert(
-          localCreatedAt == null
-              ? message
-              : message.copyWith(
-                  createdAt: localCreatedAt,
-                  sendState: ChatSendState.sent,
-                ),
-        );
+        // Keep the server's committed creation time for deterministic
+        // ordering between devices with different local clocks.
+        _upsert(message.copyWith(sendState: ChatSendState.sent));
       },
       onFailure: (failure) {
         final index = _messageIndex[id];
