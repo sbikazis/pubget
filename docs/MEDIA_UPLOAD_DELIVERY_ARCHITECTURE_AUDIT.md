@@ -190,3 +190,41 @@ Use representative low-end Android hardware, normal Wi-Fi, constrained bandwidth
 - [ ] Production/device performance baseline captured — unavailable in this source-only audit; must be measured in implementation/acceptance sessions.
 
 **Session 1 status:** Source-level architecture audit complete. Production latency and device memory measurements are explicitly not claimed. The next session can implement the persistent queue and resumable upload protocol against this documented design.
+
+
+## 10. Session 2 implementation — Persistent Upload Queue & Resumable Engine
+
+### Implemented in this PR
+
+- Added `PersistentR2UploadQueue` with a content fingerprint and stable UUID operation ID per logical file/scope.
+- Added platform-conditional staging: app-private atomic file staging on native platforms and an explicit in-memory fallback on Flutter Web (browser persistent large-file staging is not claimed).
+- Persisted the operation UUID, staged-file key, R2 multipart upload ID, confirmed part numbers/ETags, state and last update in SharedPreferences.
+- Added authenticated Worker endpoints for create/reuse, status reconciliation, 8 MiB part upload, completion and abort.
+- Stored Worker session state as private R2 control objects under the authenticated user's namespace.
+- Enforced owner scoping, group/private-chat authorization on every multipart operation, MIME/extension/size checks, first-part signature validation and completed-object size verification.
+- Added exponential-backoff retry, reconciliation after ambiguous part responses, idempotent completion and a stable media metadata document ID derived from the operation UUID.
+- Changed metadata-commit failure handling: keep the completed object and local checkpoint so retry can commit the same object/document instead of deleting a potentially successful upload.
+- Added explicit cancellation and stale local/remote session cleanup (seven-day retention).
+
+### Recovery contract and limitations
+
+- Native Android/iOS: staged bytes and checkpoints survive process restart. A retry of the same logical file resumes from server-confirmed parts; this is foreground recovery when the user/app resumes the operation, not an OS-managed background transfer while the app is terminated.
+- Flutter Web: the staging adapter is memory-backed because the current dependency set has no safe large-file IndexedDB staging implementation. Web builds remain supported, but reload-surviving local payload staging is not claimed there.
+- A new operation is generated if the original source fingerprint changes or the prior multipart session has expired/been aborted.
+- Completed queue state is acknowledged and cleaned only after the Firestore metadata write succeeds.
+- Worker cleanup is scheduled and bounded to the first 1,000 listed session records per scheduled pass; high-volume deployments should add cursor pagination/metrics before assuming unlimited cleanup throughput.
+
+### Session 2 acceptance
+
+- [x] Durable native staging and persisted upload session/checkpoint state.
+- [x] R2 multipart protocol with part ETags and server-side session state.
+- [x] Retry with exponential backoff and server reconciliation after ambiguous part response.
+- [x] Stable operation ID/object key and stable media metadata ID for idempotent retry.
+- [x] Metadata failure retains completed upload for safe retry.
+- [x] Explicit cancellation at multipart boundaries.
+- [x] Expired/abandoned session cleanup path and local stale-file cleanup.
+- [x] Worker and Flutter tests added for session lifecycle, restart replay, lost part response reconciliation and authorization.
+- [ ] Full CI and test execution verified — pending GitHub Actions.
+- [ ] Real-device interruption/restart test verified — requires Android/iOS device execution.
+
+**Session 2 status:** Implementation is present in the shared PR. Source-level acceptance items are implemented; the session remains open until CI passes and runtime restart/reconnect behavior is verified. Do not treat this as final release acceptance yet.
