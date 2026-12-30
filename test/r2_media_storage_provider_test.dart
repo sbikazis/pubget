@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/media/media_kind.dart';
 import 'package:pubget/core/media/r2_media_storage_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,7 +181,7 @@ void main() {
           extension: 'png',
           isCancelled: () => true,
         ),
-        throwsA(isA<Exception>()),
+        throwsA(isA<CancelledError>()),
       );
       expect(requests, 0);
     });
