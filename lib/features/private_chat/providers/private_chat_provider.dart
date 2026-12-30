@@ -459,8 +459,8 @@ final class PrivateChatProvider extends ChangeNotifier {
     if (_disposed || !_isCurrent(chatId, generation)) return;
     result.fold(
       onSuccess: (incoming) {
-        // A live snapshot arrived: conclusive proof the device is connected.
-        _network?.noteSuccessfulRequest();
+        // Firestore can emit cached data while offline; the OS link and
+        // actual request results remain the connectivity authorities.
         _merge(incoming);
         unawaited(_markDeliveredForSession(
           incoming,
