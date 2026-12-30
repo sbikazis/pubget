@@ -33,7 +33,7 @@ final class PersistentR2UploadQueue {
 
   static const _uuid = Uuid();
   static const _statePrefix = 'pubget.media.upload.v1.';
-  static final Map<String, Future<String>> _inFlight = <String, Future<String>>{};
+  final Map<String, Future<String>> _inFlight = <String, Future<String>>{};
   final String _baseUrl;
   final Future<String?> Function() _idTokenProvider;
   final http.Client _client;
