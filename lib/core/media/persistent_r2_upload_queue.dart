@@ -82,8 +82,9 @@ final class PersistentR2UploadQueue {
     required List<int> bytes,
     String? scopeType,
     String? scopeId,
+    String? idempotencyKey,
   }) => sha256.convert(utf8.encode([
-    ownerUid, kind.name, contentType, extension, scopeType ?? '', scopeId ?? '',
+    ownerUid, kind.name, contentType, extension, scopeType ?? '', scopeId ?? '', idempotencyKey ?? '',
     sha256.convert(bytes).toString(),
   ].join('|'))).toString();
 
@@ -126,6 +127,7 @@ final class PersistentR2UploadQueue {
     String? scopeId,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
+    String? idempotencyKey,
   }) {
     final fingerprint = _fingerprint(
       ownerUid: ownerUid,
@@ -135,6 +137,7 @@ final class PersistentR2UploadQueue {
       bytes: bytes,
       scopeType: scopeType,
       scopeId: scopeId,
+      idempotencyKey: idempotencyKey,
     );
     final pending = _inFlight[fingerprint];
     if (pending != null) return pending;
@@ -149,6 +152,7 @@ final class PersistentR2UploadQueue {
       scopeId: scopeId,
       onProgress: onProgress,
       isCancelled: isCancelled,
+      idempotencyKey: idempotencyKey,
     );
     _inFlight[fingerprint] = operation;
     return operation.whenComplete(() {
@@ -169,6 +173,7 @@ final class PersistentR2UploadQueue {
     String? scopeId,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
+    String? idempotencyKey,
   }) async {
     if (chunkBytes != 8 * 1024 * 1024) {
       throw StateError('The Worker multipart protocol currently requires 8 MiB chunks.');
