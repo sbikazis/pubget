@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/media/legacy_media_resolver.dart';
 import 'package:pubget/core/media/media_reference.dart';
@@ -43,6 +45,39 @@ void main() {
     expect(url, 'https://signed.example/legacy.jpg');
     expect(url, isNot(contains('token=')));
     expect(calls, <String>['users/alice/avatar.jpg']);
+  });
+
+  test('concurrent requests for one media reference share one resolution', () async {
+    final gate = Completer<Map<dynamic, dynamic>?>();
+    var calls = 0;
+    final cache = MediaUrlCache();
+    final resolver = LegacyMediaResolver(
+      cache: MediaUrlCache(),
+      call: (data) {
+        calls++;
+        return gate.future;
+      },
+    );
+
+    final first = resolveMediaDownloadUrl(
+      'users/alice/avatar.jpg',
+      cache: cache,
+      legacyResolver: resolver,
+    );
+    final second = resolveMediaDownloadUrl(
+      'users/alice/avatar.jpg',
+      cache: cache,
+      legacyResolver: resolver,
+    );
+
+    expect(calls, 1);
+    gate.complete(<dynamic, dynamic>{
+      'url': 'https://signed.example/avatar.jpg',
+      'expiresAt': DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch ~/ 1000,
+    });
+    expect(await first, 'https://signed.example/avatar.jpg');
+    expect(await second, 'https://signed.example/avatar.jpg');
+    expect(calls, 1);
   });
 
   test('an unauthorized legacy object fails closed', () async {
