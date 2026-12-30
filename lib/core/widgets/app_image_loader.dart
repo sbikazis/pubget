@@ -22,7 +22,6 @@ class AppImageLoader extends StatefulWidget {
     this.placeholder,
     this.errorWidget,
     this.urlResolver,
-    this.prefetch = false,
     super.key,
   });
 
@@ -39,7 +38,6 @@ class AppImageLoader extends StatefulWidget {
   final BorderRadius? borderRadius;
   final Widget? placeholder;
   final Widget? errorWidget;
-  final bool prefetch;
 
   /// Overridable in tests. Production uses the shared, cache-aware resolver.
   final Future<String?> Function(String reference)? urlResolver;
@@ -113,7 +111,7 @@ class _AppImageLoaderState extends State<AppImageLoader> {
     return ClipRRect(
       borderRadius: widget.borderRadius ?? BorderRadius.zero,
       child: Stack(
-        fit: StackFit.passthrough,
+        fit: StackFit.expand,
         children: [
           if (hasThumbnail)
             _ResolvedThumbnail(
@@ -131,7 +129,7 @@ class _AppImageLoaderState extends State<AppImageLoader> {
             builder: (context, snapshot) {
               final url = snapshot.data;
               if (snapshot.connectionState != ConnectionState.done) {
-                return SizedBox(width: widget.width, height: widget.height);
+                return const SizedBox.expand();
               }
               if (url == null) {
                 _refreshUrl();
