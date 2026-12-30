@@ -70,8 +70,9 @@ final class PrivateChatListProvider extends ChangeNotifier {
   int get unreadCount {
     final uid = _currentUserId;
     if (uid == null) return 0;
-    return _chats.where((chat) =>
-        !chat.isHiddenFor(uid) && chat.isUnreadFor(uid)).length;
+    return _chats
+        .where((chat) => !chat.isHiddenFor(uid) && chat.isUnreadFor(uid))
+        .length;
   }
 
   Future<void> open(String currentUserId) async {
@@ -183,8 +184,10 @@ final class PrivateChatListProvider extends ChangeNotifier {
   }
 
   Future<Result<void>> hideChat(String chatId) async {
+    final generation = _sessionGeneration;
+    final userId = _currentUserId;
     final result = await _repository.deleteChat(chatId);
-    if (result.isSuccess) {
+    if (result.isSuccess && _isCurrentSession(generation, userId ?? '')) {
       final index = _chatIndex[chatId];
       if (index != null) {
         _chats.removeAt(index);
@@ -210,7 +213,11 @@ final class PrivateChatListProvider extends ChangeNotifier {
       },
       onFailure: (failure) {
         _failure = failure;
-        _state = _chats.isEmpty ? LoadingState.error : LoadingState.loaded;
+        _state = _chats.isEmpty
+            ? (failure is NetworkError
+                  ? LoadingState.offline
+                  : LoadingState.error)
+            : LoadingState.loaded;
       },
     );
     notifyListeners();
