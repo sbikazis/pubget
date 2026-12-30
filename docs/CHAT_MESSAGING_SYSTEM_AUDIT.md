@@ -257,3 +257,29 @@ Final acceptance must include:
 8. No known in-scope high/critical issue left unresolved.
 
 A source audit cannot certify deployed production behavior without live service/device evidence. Such evidence must be collected during the appropriate implementation and final acceptance checks rather than assumed.
+
+
+## Session 6 — Notifications & Deep Links Integration
+
+### Verified existing integration
+
+- The group and private message Firestore create triggers are wired to the canonical notification builder.
+- Group recipients are derived from current group membership and exclude the sender. Private recipients are derived from chat participants and exclude the sender.
+- The canonical builder applies category, in-app and push preferences independently, persists deterministic notification/event receipts, and uses idempotent event IDs for grouped inbox records.
+- FCM lock-screen payloads for private and group messages use generic title/body rather than message text. Message text remains in authenticated Firestore chat data, not OS preview payloads.
+- PubgetDeepLink validates known notification type/route families and rejects malformed, external or mismatched destinations. Existing tests cover group and private chat destinations.
+- NotificationDeepLinkBinder handles foreground, background-open and terminated-launch FCM paths; the app router auth guard retains protected destinations through login.
+
+### Session 6 changes
+
+1. Private-message notification trigger now re-checks the current friendship/block relationship for each recipient before notification creation. A newly blocked relationship suppresses the notification; a failed lookup propagates so the trigger retries rather than silently bypassing privacy.
+2. Foreground notification binder suppresses a redundant snackbar when the validated destination is the exact conversation currently displayed.
+3. Foreground push notifications are deduplicated in-memory by notification ID, with a bounded recent-ID set.
+4. Added a Functions regression test proving blocked private-chat recipients receive no notification.
+
+### Remaining runtime validation
+
+- Verify the deployed FCM delivery path on Android for foreground, background and terminated states.
+- Verify the chat screen membership/deleted-conversation handling after a notification tap against live Firestore data.
+- Verify actual per-user settings and token lifecycle with real device accounts. Source tests establish builder policy but cannot prove device delivery.
+- The current client has no verified server-side active-conversation presence contract. Foreground duplicate alerts are suppressed client-side; server-side suppression while an app is backgrounded is not claimed.
