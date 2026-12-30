@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -43,22 +44,16 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
     String groupId, {
     int limit = 40,
   }) {
-    return _messages(groupId)
-        .orderBy('createdAt', descending: true)
-        .orderBy(FieldPath.documentId, descending: true)
-        .limit(limit)
-        .snapshots()
-        .map(
-          (snapshot) => Success<List<ChatMessage>>(
-            snapshot.docs
-                .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
-                .toList(growable: false),
-          ),
-        )
-        .handleError(
-          (Object error) =>
-              FailureResult<List<ChatMessage>>(_chatFailure(error)),
-        );
+    return _resultStream(
+      _messages(groupId)
+          .orderBy('createdAt', descending: true)
+          .orderBy(FieldPath.documentId, descending: true)
+          .limit(limit)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
+              .map((doc) => ChatMessage.fromMap(doc.data(), id: doc.id))
+              .toList(growable: false)),
+    );
   }
 
   @override
@@ -369,6 +364,16 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
       _guard(() async {
         await _workerClient.post('/callables/$name', data);
       });
+
+  Stream<Result<T>> _resultStream<T>(Stream<T> source) =>
+      source.transform(
+        StreamTransformer<T, Result<T>>.fromHandlers(
+          handleData: (value, sink) => sink.add(Success<T>(value)),
+          handleError: (Object error, StackTrace stackTrace, sink) {
+            sink.add(FailureResult<T>(_chatFailure(error)));
+          },
+        ),
+      );
 
   Future<Result<T>> _guard<T>(Future<T> Function() action) async {
     try {
