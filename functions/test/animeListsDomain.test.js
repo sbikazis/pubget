@@ -153,6 +153,56 @@ test("anime list entries are upserted once per anime and reject forged ratings",
   );
 });
 
+test("status-only updates preserve the favorite flag and profile projection", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "completed", rating: 9 },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
+test("favorite changes and list removal update the profile projection atomically", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: false },
+  });
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  await lists.removeAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21" },
+  });
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+});
+
+test("legacy profile favorite is retained when its list entry is first created", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["21"] });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching" },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
 test("list writes are cooldown limited on the server clock", async () => {
   let time = 1000;
   const { lists } = domain({ now: () => time });
