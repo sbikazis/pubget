@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/features/anime/data/anime_http_client.dart';
+import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/repositories/anilist_anime_repository.dart';
 
 final class _QueueHttpClient implements AnimeHttpClient {
