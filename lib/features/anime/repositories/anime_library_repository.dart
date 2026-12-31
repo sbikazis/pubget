@@ -16,7 +16,7 @@ abstract interface class AnimeLibraryRepository {
     bool? favorite,
   });
 
-  Future<Result<AnimeListEntry>> setFavorite({
+  Future<Result<AnimeListEntry?>> setFavorite({
     required String animeId,
     required bool favorite,
     String title = '',
