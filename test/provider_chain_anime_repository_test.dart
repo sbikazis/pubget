@@ -67,7 +67,7 @@ void main() {
       final result = await chain.getAnimeDetails('404-anime');
       expect(result, isA<FailureResult<dynamic>>());
       expect((result as FailureResult).failure, isA<NotFoundError>());
-      expect(chain.status.value, AnimeProviderStatus.primary);
+      expect(chain.status.value, AnimeProviderStatus.unavailable);
       expect(secondary.detailsCalls, 0);
     },
   );
