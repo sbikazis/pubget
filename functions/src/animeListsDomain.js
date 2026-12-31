@@ -280,6 +280,16 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const statsById = new Map(
         favoriteAnimeIds.map((id, index) => [id, statsSnaps[index]]),
       );
+      for (const [id, existing] of entryById.entries()) {
+        if (existing && existing.exists &&
+            existing.data()?.userId &&
+            existing.data().userId !== userId) {
+          throw new HttpsError(
+            "permission-denied",
+            "This list entry belongs to another account.",
+          );
+        }
+      }
 
       for (const id of previousIds) {
         if (favoriteSet.has(id)) continue;
