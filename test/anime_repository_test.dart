@@ -196,6 +196,13 @@ void main() {
     expect(http.calls.single.queryParameters.containsKey('q'), isFalse);
   });
 
+  test('Jikan declines AniList-native summary IDs for provider failover', () async {
+    final result = await repository.getAnimeSummaries(<String>['anilist:987']);
+
+    expect(result.failureOrNull, isA<UnavailableError>());
+    expect(http.calls, isEmpty);
+  });
+
   test('malformed Jikan page data is returned as a failure', () async {
     http.responses['/top/anime'] = const AnimeHttpResponse(
       statusCode: 200,
