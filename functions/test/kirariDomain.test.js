@@ -274,6 +274,54 @@ test("Kirari upload rejects unknown canonical Anime and Character IDs before wri
   assert.equal(transactionStarted, false, "invalid catalog metadata must not reserve quota or create a reel");
 });
 
+test("Kirari upload requires group membership and event participation for context references", async () => {
+  async function runCase({ groupId = null, eventId = null, documents }) {
+    let writes = 0;
+    const makeRef = (path) => ({
+      path,
+      collection: (name) => ({ doc: (id) => makeRef(path + "/" + name + "/" + id) }),
+    });
+    const db = {
+      collection: (name) => ({ doc: (id) => makeRef(name + "/" + id) }),
+      runTransaction: async (work) => work({
+        get: async (ref) => {
+          const data = documents[ref.path];
+          return { exists: data != null, data: () => data || {} };
+        },
+        create: () => { writes += 1; },
+        set: () => { writes += 1; },
+        update: () => { writes += 1; },
+      }),
+    };
+    const domain = createKirariDomain({
+      db, FieldValue: { serverTimestamp: () => "now" },
+      HttpsError: TestHttpsError, bucket: {},
+    });
+    await assert.rejects(domain.startUpload({
+      auth: { uid: "creator" },
+      data: {
+        caption: "", hashtags: [], idempotencyKey: "context-check-key",
+        ...(groupId ? { groupId } : {}),
+        ...(eventId ? { eventId } : {}),
+      },
+    }), (error) => error.code === "permission-denied");
+    assert.equal(writes, 0, "unauthorized context references must not create a reel or reserve quota");
+  }
+
+  await runCase({
+    groupId: "group-1",
+    documents: {
+      "groups/group-1": { founderId: "someone-else", ownerId: "someone-else" },
+    },
+  });
+  await runCase({
+    eventId: "event-1",
+    documents: {
+      "events/event-1": { status: "ACTIVE", creatorId: "someone-else", scope: "global" },
+    },
+  });
+});
+
 test("Kirari upload rejects a Character unrelated to the selected Anime", async () => {
   const domain = createKirariDomain({
     db: { collection() { throw new Error("database must not be touched"); } },
