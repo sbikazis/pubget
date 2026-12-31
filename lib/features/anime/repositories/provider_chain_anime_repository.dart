@@ -45,7 +45,10 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<Anime>> getAnimeDetails(String id) =>
-      _run((provider) => provider.getAnimeDetails(id));
+      _run(
+        (provider) => provider.getAnimeDetails(id),
+        fallbackOnNotFound: true,
+      );
 
   @override
   Future<Result<AnimePage>> getTrending({int page = 1, int limit = 20}) =>
@@ -77,11 +80,17 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) =>
-      _run((provider) => provider.getCharacters(animeId));
+      _run(
+        (provider) => provider.getCharacters(animeId),
+        fallbackOnNotFound: true,
+      );
 
   @override
   Future<Result<List<AnimeStaff>>> getStaff(String animeId) =>
-      _run((provider) => provider.getStaff(animeId));
+      _run(
+        (provider) => provider.getStaff(animeId),
+        fallbackOnNotFound: true,
+      );
 
   @override
   Future<Result<List<Anime>>> getAnimeSummaries(
