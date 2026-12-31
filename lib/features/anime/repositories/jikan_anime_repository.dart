@@ -454,7 +454,7 @@ final class JikanAnimeRepository implements AnimeRepository {
           final value = map(raw);
           if (value == null) {
             if (raw == null) return FailureResult<T>(missing);
-            return const FailureResult<T>(
+            return FailureResult<T>(
               MalformedDataError('Jikan returned an invalid detail record.'),
             );
           }
@@ -478,13 +478,13 @@ final class JikanAnimeRepository implements AnimeRepository {
         try {
           final rawItems = body['data'];
           if (rawItems is! List) {
-            return const FailureResult<List<T>>(
+            return FailureResult<List<T>>(
               MalformedDataError('Jikan returned an invalid list payload.'),
             );
           }
           final items = map(rawItems);
           if (rawItems.isNotEmpty && items.isEmpty) {
-            return const FailureResult<List<T>>(
+            return FailureResult<List<T>>(
               MalformedDataError('Jikan returned no valid records.'),
             );
           }
