@@ -240,7 +240,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (entry) {
-        _entries[entry.animeId] = entry;
+        if (entry == null) {
+          _entries.remove(animeId);
+        } else {
+          _entries[entry.animeId] = entry;
+        }
         _state = LoadingState.loaded;
         _analytics?.logEvent(
           favorite ? 'anime_favorite' : 'anime_unfavorite',
