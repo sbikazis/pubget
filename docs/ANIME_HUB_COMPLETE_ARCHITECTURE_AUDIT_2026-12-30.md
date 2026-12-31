@@ -57,7 +57,7 @@ The repository exposes distinct catalog operations. Latest is not an empty-strin
 ### B. Details, characters and credits
 `Details/character/cast screen → feature provider → AnimeRepository → provider/cache chain → Jikan/AniList`.
 
-The upstream adapters normalize provider payloads into shared models. Canonical anime identity is MAL ID when AniList exposes `idMal`, with AniList native ID as fallback. Character identity is not fully cross-provider canonical because AniList does not expose a MAL character ID; this is a documented limitation, not a safe candidate for silent ID rewriting.
+The upstream adapters normalize provider payloads into shared models. Canonical anime identity is MAL ID when AniList exposes `idMal`; AniList-only records use the explicit `anilist:<id>` namespace so a native numeric ID cannot collide with an unrelated MAL ID. Older unprefixed numeric native IDs remain ambiguous because their provider provenance was not persisted; they are resolved MAL-first for backward compatibility and require a safe, evidence-backed migration before rewriting. Character identity is not fully cross-provider canonical because AniList does not expose a MAL character ID; this is a documented limitation, not a safe candidate for silent ID rewriting.
 
 ### C. Community ratings, reviews and discussions
 `Anime screen → AnimeHubSocialProvider → AnimeHubSocialRepository → authenticated Firebase callable → functions/src/animeHubDomain.js → Firestore`.
