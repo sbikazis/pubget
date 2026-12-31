@@ -154,6 +154,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     if (animeId == null) {
       return const FailureResult(ValidationError('Anime is required.'));
     }
+    final animeGeneration = _animeGeneration;
     _saving = true;
     _safeNotify();
     late final Result<AnimeReview> result;
@@ -166,13 +167,21 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
         comment: comment,
       );
     } on Object catch (error) {
-      if (_disposed) return FailureResult<void>(mapFirebaseFailure(error));
-      _animeFailure = mapFirebaseFailure(error);
-      _saving = false;
-      _safeNotify();
-      return FailureResult<void>(_animeFailure!);
+      final failure = mapFirebaseFailure(error);
+      if (!_disposed &&
+          animeGeneration == _animeGeneration &&
+          _animeId == animeId) {
+        _animeFailure = failure;
+        _saving = false;
+        _safeNotify();
+      }
+      return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        animeGeneration != _animeGeneration ||
+        _animeId != animeId) {
+      return _asVoid(result);
+    }
     result.fold(
       onSuccess: (review) {
         _myRating = review;
