@@ -191,6 +191,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   }
 
   Future<void> _chooseSavedDraft() async {
+    // Persist the active editor before switching to another local draft.
+    await _savePendingUpload();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_draftsKey);
     final decoded = raw == null ? null : jsonDecode(raw);
