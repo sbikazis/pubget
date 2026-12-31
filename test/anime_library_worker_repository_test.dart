@@ -59,6 +59,21 @@ void main() {
     expect(updated, isA<Success<AnimeListEntry>>());
     expect((updated as Success<AnimeListEntry>).value.status, AnimeListStatus.completed);
 
+    final favorite = await repository.setFavorite(
+      animeId: '21',
+      favorite: true,
+      title: 'One Piece',
+    );
+    expect(favorite, isA<Success<AnimeListEntry>>());
+    expect((favorite as Success<AnimeListEntry>).value.status, AnimeListStatus.completed);
+    expect(favorite.value.rating, 10);
+    expect(favorite.value.favorite, isTrue);
+    expect(worker.calls[2].$2, <String, dynamic>{
+      'animeId': '21',
+      'favorite': true,
+      'title': 'One Piece',
+    });
+
     final characters = await repository.getCharacterFavorites();
     expect(characters, isA<Success<List<CharacterFavorite>>>());
     expect((characters as Success<List<CharacterFavorite>>).value.single.characterId, 'luffy');
@@ -69,6 +84,7 @@ void main() {
 
     expect(worker.calls.map((call) => call.$1), [
       '/callables/getAnimeList',
+      '/callables/setAnimeListEntry',
       '/callables/setAnimeListEntry',
       '/callables/getCharacterFavorites',
       '/callables/getCustomAnimeLists',
