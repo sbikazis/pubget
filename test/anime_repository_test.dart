@@ -196,6 +196,28 @@ void main() {
     expect(http.calls.single.queryParameters.containsKey('q'), isFalse);
   });
 
+  test('malformed Jikan page data is returned as a failure', () async {
+    http.responses['/top/anime'] = const AnimeHttpResponse(
+      statusCode: 200,
+      body: '{"pagination":{},"data":"not-a-list"}',
+    );
+
+    final result = await repository.getPopular();
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
+  test('Jikan page with no valid records is not an empty success', () async {
+    http.responses['/top/anime'] = const AnimeHttpResponse(
+      statusCode: 200,
+      body: '{"pagination":{},"data":[{"mal_id":0},{"title":"missing id"}]}',
+    );
+
+    final result = await repository.getPopular();
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('character full profile maps about and kanji', () async {
     http.responses['characters/10/full'] = const AnimeHttpResponse(
       statusCode: 200,
