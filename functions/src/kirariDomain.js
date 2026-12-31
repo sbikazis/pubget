@@ -707,11 +707,11 @@ function createKirariDomain({
       const [lock, quota, key] = await Promise.all([
         tx.get(lockRef), tx.get(quotaRef), tx.get(keyRef),
       ]);
+      await assertContextOwnership(tx, uid, groupId, eventId);
       if (key.exists) {
         const existing = key.data();
         return { reelId: existing.reelId, storagePath: existing.storagePath, reused: true };
       }
-      await assertContextOwnership(tx, uid, groupId, eventId);
       const lockData = lock.data() || {};
       const lockUntil = lockData.expiresAt?.toMillis?.() || 0;
       if (lock.exists && lockUntil > now) {
