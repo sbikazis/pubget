@@ -1253,7 +1253,8 @@ function createKirariDomain({
         tx.get(ref), tx.get(viewerRef), tx.get(activeRef),
       ]);
       if (!current.exists || current.data().status !== "published" ||
-          current.data().moderationStatus !== "approved") {
+          current.data().moderationStatus !== "approved" ||
+          await isBlockedPairInTransaction(tx, uid, current.data()?.creatorId)) {
         fail("not-found", "Kirari video not found.");
       }
 
@@ -1340,7 +1341,11 @@ function createKirariDomain({
         tx.get(ref), tx.get(sessionRef), tx.get(eventRef), tx.get(viewerRef),
         tx.get(seenRef), tx.get(activeRef),
       ]);
-      if (!reel.exists || reel.data().status !== "published" || reel.data().moderationStatus !== "approved") fail("not-found", "Kirari video not found.");
+      if (!reel.exists || reel.data().status !== "published" ||
+          reel.data().moderationStatus !== "approved" ||
+          await isBlockedPairInTransaction(tx, uid, reel.data()?.creatorId)) {
+        fail("not-found", "Kirari video not found.");
+      }
       if (!session.exists || session.data().viewerId !== uid) fail("permission-denied", "Playback session is invalid.");
       if (event.exists) return;
       const activeData = active.data() || {};
