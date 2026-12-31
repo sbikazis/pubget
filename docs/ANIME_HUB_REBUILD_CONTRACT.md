@@ -260,9 +260,10 @@ title, and falls back to the external score otherwise. Per-card live
    `animeFailureState`; only genuine provider errors surface as `error`.
 4. **Character favorites** are persisted through the single
    `character_favorites` repository with an idempotent `setCharacterFavorite`.
-   The pre-existing dual source of truth for anime favorites (profile
-   `favoriteAnimeIds` vs. library `isFavorite`) is intentionally left unchanged
-   and remains a documented limitation.
+   Anime favorites use the authenticated Anime Library list entry as the only
+   write source. The server synchronizes the existing profile
+   `favoriteAnimeIds` projection in the same transaction; profile and discovery
+   consumers may read that projection but must not write it directly.
 5. **Reporting** reuses the shared `REPORT_REASONS` catalog
    (`["inappropriate","spam","copyright","harassment","other"]`) on both the
    client and the backend. `reportAnime` mirrors `reportEvent`: the client sends
