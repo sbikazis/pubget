@@ -155,7 +155,8 @@ final class AnimeSearchFilter {
       (season != null && year != null) ||
       airing != null ||
       ageRating != null ||
-      hasScoreRange;
+      hasScoreRange ||
+      sort != AnimeSearchSort.members;
 
   /// True when either score bound is set. Kept public so the filter sheet can
   /// show a score-specific active indicator without inspecting both fields.
