@@ -177,8 +177,8 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     final onboarding = context.watch<OnboardingProvider>();
     details.bindFavorites(
       userId: auth.currentUser?.id,
+      profileId: onboarding.profile?.id,
       favoriteIds: onboarding.profile?.favoriteAnimeIds ?? const <String>[],
-      onboarding: onboarding,
     );
     final anime = details.anime;
     final copy = AnimeCopy.of(context);
