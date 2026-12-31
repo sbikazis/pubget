@@ -404,6 +404,15 @@ function createKirariDomain({
   function optionalAuth(request) {
     return request?.auth?.uid || null;
   }
+  function isModerator(request) {
+    return request?.auth?.token?.admin === true ||
+      request?.auth?.token?.moderator === true;
+  }
+  function requireModerator(request) {
+    if (!request?.auth?.uid) fail("unauthenticated", "Sign in to continue.");
+    if (!isModerator(request)) fail("permission-denied", "Moderator access is required.");
+    return request.auth.uid;
+  }
   function velocityPatch(amount) {
     return {
       velocityScore: FieldValue.increment(amount),
@@ -1428,9 +1437,7 @@ function createKirariDomain({
   }
 
   async function reviewContent(request) {
-    if (!request.auth || request.auth.token?.admin !== true) {
-      fail("permission-denied", "Administrator access is required.");
-    }
+    requireModerator(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
     const decision = request.data?.decision;
     if (!["approved", "rejected"].includes(decision)) {
@@ -1489,9 +1496,7 @@ function createKirariDomain({
   }
 
   async function getModerationQueue(request) {
-    if (!request.auth || request.auth.token?.admin !== true) {
-      fail("permission-denied", "Administrator access is required.");
-    }
+    requireModerator(request);
     const limit = Math.round(clamp(request.data?.limit || 50, 1, 100));
     const snap = await db.collection("kirariModerationQueue")
       .where("status", "==", "pending")
@@ -2060,10 +2065,7 @@ async function getSavedReels(request) {
   }
 
   async function resolveKirariAppeal(request) {
-    auth(request);
-    if (request.auth.token?.admin !== true) {
-      fail("permission-denied", "Only moderators can resolve appeals.");
-    }
+    requireModerator(request);
     // Appeal IDs are `<reelId>_<uid>`; Firebase UIDs can contain dots and
     // other characters that the generic reel-ID validator rejects.
     const appealId = inputString(request.data?.appealId, 300, "appealId");
