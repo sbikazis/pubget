@@ -23,7 +23,17 @@ final class OnboardingProvider extends ChangeNotifier {
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   String? _boundUserId;
+  int _sessionGeneration = 0;
   bool _disposed = false;
+
+  void bindUser(String? userId) {
+    if (_boundUserId == userId) return;
+    _boundUserId = userId;
+    _sessionGeneration += 1;
+    _profile = null;
+    _failure = null;
+    _state = LoadingState.initial;
+  }
 
   PubgetUser? get profile => _profile;
   LoadingState get state => _state;
@@ -32,9 +42,14 @@ final class OnboardingProvider extends ChangeNotifier {
   bool get canEnterHome => _profile?.isProfileCompleted == true;
 
   Future<Result<PubgetUser?>> loadProfile(String userId) async {
+    final generation = _sessionGeneration;
     _failure = null;
     _setState(LoadingState.loading);
     final result = await _repository.getUserProfile(userId);
+    if (generation != _sessionGeneration ||
+        (_boundUserId != null && _boundUserId != userId)) {
+      return result;
+    }
     result.fold(
       onSuccess: (profile) {
         _profile = profile;
@@ -60,6 +75,13 @@ final class OnboardingProvider extends ChangeNotifier {
     List<String>? favoriteAnimeIds,
     required bool isProfileCompleted,
   }) async {
+    final generation = _sessionGeneration;
+    if (_boundUserId != null && _boundUserId != authUser.id) {
+      const failure = ValidationError('The account changed. Please try again.');
+      _setFailure(failure);
+      return const FailureResult<PubgetUser>(failure);
+    }
+    final previousFavoriteIds = _profile?.favoriteAnimeIds ?? const <String>[];
     _failure = null;
     _setState(LoadingState.loading);
     final cleanUsername = _clean(username) ?? _profile?.username;
@@ -109,6 +131,12 @@ final class OnboardingProvider extends ChangeNotifier {
     final result = _profile == null
         ? await _repository.createUserProfile(profile)
         : await _repository.updateUserProfile(profile);
+    if (generation != _sessionGeneration ||
+        (_boundUserId != null && _boundUserId != authUser.id)) {
+      return const FailureResult<PubgetUser>(
+        ValidationError('The account changed. Please try again.'),
+      );
+    }
     result.fold(
       onSuccess: (saved) {
         // Keep the last synchronized projection until the library transaction
@@ -121,6 +149,12 @@ final class OnboardingProvider extends ChangeNotifier {
       onFailure: _setFailure,
     );
     if (!result.isSuccess || favoriteAnimeIds == null) return result;
+    if (generation != _sessionGeneration ||
+        (_boundUserId != null && _boundUserId != authUser.id)) {
+      return const FailureResult<PubgetUser>(
+        ValidationError('The account changed. Please try again.'),
+      );
+    }
     _setState(LoadingState.loading);
 
     final requestedIds = List<String>.unmodifiable(
@@ -138,6 +172,12 @@ final class OnboardingProvider extends ChangeNotifier {
       favoriteIds: requestedIds,
       titles: titlesById,
     );
+    if (generation != _sessionGeneration ||
+        (_boundUserId != null && _boundUserId != authUser.id)) {
+      return const FailureResult<PubgetUser>(
+        ValidationError('The account changed. Please try again.'),
+      );
+    }
     if (favoriteFailure != null) {
       _setFailure(favoriteFailure);
       return FailureResult<PubgetUser>(favoriteFailure);
@@ -228,6 +268,8 @@ final class OnboardingProvider extends ChangeNotifier {
       _repository.updateLanguage(language);
 
   void clearSession() {
+    _sessionGeneration += 1;
+    _boundUserId = null;
     _profile = null;
     _failure = null;
     _state = LoadingState.initial;
