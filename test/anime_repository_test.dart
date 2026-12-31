@@ -181,9 +181,9 @@ void main() {
     final query = http.calls.single.queryParameters;
     expect(query['q'], 'frieren');
     expect(query['genres'], '1');
-    expect(query['type'], 'tv');
-    expect(query.containsKey('start_date'), isFalse);
-    expect(query.containsKey('end_date'), isFalse);
+    expect(query['type'], 'TV');
+    expect(query['start_date'], '2023-10-01');
+    expect(query['end_date'], '2023-12-31');
     expect(query['order_by'], 'title');
     expect(query['sort'], 'asc');
   });
@@ -217,7 +217,7 @@ void main() {
       filter: const AnimeSearchFilter(type: AnimeTypeFilter.movie),
     );
     expect(result.isSuccess, isTrue);
-    expect(http.calls.single.queryParameters['type'], 'movie');
+    expect(http.calls.single.queryParameters['type'], 'Movie');
     expect(http.calls.single.queryParameters.containsKey('q'), isFalse);
   });
 
