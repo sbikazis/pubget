@@ -77,7 +77,8 @@ List<Anime> mapAniListAnimeList(Object? raw) {
 AnimeCharacter? mapAniListCharacter(Object? raw) {
   if (raw is! Map) return null;
   final map = Map<String, dynamic>.from(raw);
-  final id = anilistIdOf(map['id']);
+  final nativeId = anilistIdOf(map['id']);
+  final id = nativeId == null ? null : 'anilist:' + nativeId;
   final name = anilistCharacterName(map['name']);
   if (id == null || name == null || name.isEmpty) return null;
   final voiceNodes = _nodes(_map(map['voiceActors']));
@@ -99,9 +100,14 @@ AnimeCharacter? mapAniListCharacter(Object? raw) {
 
 List<AnimeCharacter> mapAniListCharacters(Object? raw) {
   if (raw is! List) return const <AnimeCharacter>[];
-  return List<AnimeCharacter>.unmodifiable(
-    raw.map(mapAniListCharacter).whereType<AnimeCharacter>(),
-  );
+  final items = <AnimeCharacter>[];
+  final seen = <String>{};
+  for (final entry in raw) {
+    final character = mapAniListCharacter(entry);
+    if (character == null || !seen.add(character.id)) continue;
+    items.add(character);
+  }
+  return List<AnimeCharacter>.unmodifiable(items);
 }
 
 AnimeStaff? mapAniListStaffEntry(Object? raw) {
@@ -123,9 +129,24 @@ AnimeStaff? mapAniListStaffEntry(Object? raw) {
 
 List<AnimeStaff> mapAniListStaff(Object? raw) {
   if (raw is! List) return const <AnimeStaff>[];
-  return List<AnimeStaff>.unmodifiable(
-    raw.map(mapAniListStaffEntry).whereType<AnimeStaff>(),
-  );
+  final staff = <String, AnimeStaff>{};
+  for (final entry in raw) {
+    final item = mapAniListStaffEntry(entry);
+    if (item == null) continue;
+    final previous = staff[item.id];
+    if (previous == null) {
+      staff[item.id] = item;
+      continue;
+    }
+    final roles = <String>{...previous.roles, ...item.roles};
+    staff[item.id] = AnimeStaff(
+      id: previous.id,
+      name: previous.name,
+      imageUrl: previous.imageUrl ?? item.imageUrl,
+      roles: List<String>.unmodifiable(roles),
+    );
+  }
+  return List<AnimeStaff>.unmodifiable(staff.values);
 }
 
 String? _staffName(Object? raw) {
@@ -155,6 +176,7 @@ List<AnimeRelated> mapAniListRelations(Object? raw) {
   final edges = _map(raw)?['edges'];
   if (edges is! List) return const <AnimeRelated>[];
   final items = <AnimeRelated>[];
+  final seen = <String>{};
   for (final edge in edges) {
     if (edge is! Map) continue;
     final relation = _anilistRelationLabel(_string(edge['relationType']));
@@ -162,7 +184,8 @@ List<AnimeRelated> mapAniListRelations(Object? raw) {
     if (node == null) continue;
     final id = anilistCanonicalId(node);
     final title = anilistTitle(node['title']);
-    if (id == null || title == null || title.isEmpty) continue;
+    if (id == null || title == null || title.isEmpty ||
+        !seen.add(id + '|' + relation)) continue;
     items.add(
       AnimeRelated(
         id: id,
@@ -241,11 +264,14 @@ VoiceActor? _anilistVoiceActor(Map<String, dynamic> map) {
 List<CharacterAppearance> _anilistAppearances(Object? raw) {
   final nodes = _nodes(_map(raw));
   final items = <CharacterAppearance>[];
+  final seen = <String>{};
   for (final node in nodes) {
     if (node['type'] != anilistAnimeType) continue;
     final id = anilistCanonicalId(node);
     final title = anilistTitle(node['title']);
-    if (id == null || title == null || title.isEmpty) continue;
+    if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+      continue;
+    }
     items.add(
       CharacterAppearance(
         id: id,
