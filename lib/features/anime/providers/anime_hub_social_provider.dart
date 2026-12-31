@@ -104,6 +104,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     _animeGeneration += 1;
     _saving = false;
     _myRating = null;
+    _discussionFailure = null;
     _userRatings = const <AnimeReview>[];
     _userList = const <AnimeListEntry>[];
     _userCustomLists = const <AnimeCustomList>[];
