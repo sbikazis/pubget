@@ -235,7 +235,7 @@ void main() {
     await social.loadUser('alice');
 
     expect(social.userState, LoadingState.loaded);
-    expect(social.userListState, LoadingState.error);
+    expect(social.userListState, LoadingState.offline);
     expect(social.userListFailure, isNotNull);
     expect(social.userRatingsState, LoadingState.loaded);
     expect(social.userCharactersState, LoadingState.loaded);
