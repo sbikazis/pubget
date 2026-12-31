@@ -170,10 +170,20 @@ isAdult''';
       final id = raw.trim();
       if (id.startsWith('anilist:')) {
         final nativeId = int.tryParse(id.substring('anilist:'.length));
-        if (nativeId != null && nativeId > 0) nativeIds.add(nativeId);
+        if (nativeId == null || nativeId <= 0) {
+          return const FailureResult(
+            ValidationError('AniList summary IDs must contain a positive native ID.'),
+          );
+        }
+        nativeIds.add(nativeId);
       } else {
         final malId = int.tryParse(id);
-        if (malId != null && malId > 0) malIds.add(malId);
+        if (malId == null || malId <= 0) {
+          return const FailureResult(
+            ValidationError('Anime summary IDs must be positive numeric IDs.'),
+          );
+        }
+        malIds.add(malId);
       }
     }
     if (malIds.isEmpty && nativeIds.isEmpty) {
