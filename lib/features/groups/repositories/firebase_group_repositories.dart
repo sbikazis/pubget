@@ -13,6 +13,26 @@ import 'group_repository.dart';
 import 'group_worker_client.dart';
 import 'roleplay_repository.dart';
 
+
+/// Matches the Anime Hub canonical ID with the legacy provider-scoped ID
+/// stored by the group catalog. Only the known Jikan/MAL alias is reversible:
+/// AniList-native IDs stay namespaced so they cannot collide with MAL IDs.
+List<String> animeGroupLookupIds(String animeId) {
+  final id = animeId.trim();
+  if (id.isEmpty) return const <String>[];
+  final ids = <String>{id};
+  if (id.startsWith('jikan:')) {
+    final malId = id.substring('jikan:'.length);
+    if (int.tryParse(malId) case final parsed? when parsed > 0) {
+      ids.add(malId);
+    }
+  } else if (!id.startsWith('anilist:')) {
+    final malId = int.tryParse(id);
+    if (malId != null && malId > 0) ids.add('jikan:$id');
+  }
+  return List<String>.unmodifiable(ids);
+}
+
 final class FirebaseGroupRepository
     implements
         GroupRepository,
@@ -121,7 +141,7 @@ final class FirebaseGroupRepository
     if (id.isEmpty) return const <Group>[];
     final snapshot = await _firestore
         .collection('groups')
-        .where('animeId', isEqualTo: id)
+        .where('animeId', whereIn: animeGroupLookupIds(id))
         .limit(limit)
         .get();
     return snapshot.docs
