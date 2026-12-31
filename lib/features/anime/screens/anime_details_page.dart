@@ -64,8 +64,8 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     final onboarding = context.read<OnboardingProvider>();
     details.bindFavorites(
       userId: auth.currentUser?.id,
+      profileId: onboarding.profile?.id,
       favoriteIds: onboarding.profile?.favoriteAnimeIds ?? const <String>[],
-      onboarding: onboarding,
     );
     final library = maybeAnimeLibrary(context, listen: false);
     final social = maybeAnimeHubSocial(context, listen: false);
