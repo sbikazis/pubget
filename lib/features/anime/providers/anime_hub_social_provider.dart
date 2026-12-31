@@ -93,6 +93,33 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   LoadingState get popularCharactersState => _charactersState;
   Failure? get popularCharactersFailure => _charactersFailure;
 
+  /// Invalidates user-scoped work when authentication changes. This method
+  /// intentionally does not notify during ProxyProvider updates; AuthProvider
+  /// already drives the dependent widget rebuild.
+  void bindUser(String? userId) {
+    if (_boundUserId == userId) return;
+    _boundUserId = userId;
+    _userId = userId;
+    _userGeneration += 1;
+    _animeGeneration += 1;
+    _saving = false;
+    _myRating = null;
+    _userRatings = const <AnimeReview>[];
+    _userList = const <AnimeListEntry>[];
+    _userCustomLists = const <AnimeCustomList>[];
+    _userCharacters = const <CharacterFavorite>[];
+    _userState = LoadingState.initial;
+    _userRatingsState = LoadingState.initial;
+    _userListState = LoadingState.initial;
+    _userCustomListsState = LoadingState.initial;
+    _userCharactersState = LoadingState.initial;
+    _userFailure = null;
+    _userRatingsFailure = null;
+    _userListFailure = null;
+    _userCustomListsFailure = null;
+    _userCharactersFailure = null;
+  }
+
   List<AnimeReview> get userRatings => _userRatings;
   List<AnimeListEntry> get userList => _userList;
   List<AnimeCustomList> get userCustomLists => _userCustomLists;
@@ -172,6 +199,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       return const FailureResult(ValidationError('Anime is required.'));
     }
     final animeGeneration = _animeGeneration;
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     _saving = true;
     _safeNotify();
     late final Result<AnimeReview> result;
@@ -187,6 +216,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       final failure = mapFirebaseFailure(error);
       if (!_disposed &&
           animeGeneration == _animeGeneration &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId &&
           _animeId == animeId) {
         _animeFailure = failure;
         _saving = false;
@@ -196,6 +227,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     }
     if (_disposed ||
         animeGeneration != _animeGeneration ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId ||
         _animeId != animeId) {
       return _asVoid(result);
     }
