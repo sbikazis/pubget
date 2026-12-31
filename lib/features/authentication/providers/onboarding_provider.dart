@@ -62,6 +62,7 @@ final class OnboardingProvider extends ChangeNotifier {
   }) async {
     _failure = null;
     _setState(LoadingState.loading);
+    final previousFavoriteIds = _profile?.favoriteAnimeIds ?? const <String>[];
     final cleanUsername = _clean(username) ?? _profile?.username;
     final cleanDisplayName =
         _clean(displayName) ?? _clean(authUser.displayName) ?? _profile?.displayName;
@@ -123,6 +124,7 @@ final class OnboardingProvider extends ChangeNotifier {
     );
     final favoriteFailure = await _syncAnimeFavorites(
       userId: authUser.id,
+      previousFavoriteIds: previousFavoriteIds,
       favoriteIds: requestedIds,
     );
     if (favoriteFailure != null) {
@@ -136,13 +138,25 @@ final class OnboardingProvider extends ChangeNotifier {
 
   Future<Failure?> _syncAnimeFavorites({
     required String userId,
+    required List<String> previousFavoriteIds,
     required List<String> favoriteIds,
   }) async {
     final library = _animeLibraryRepository;
     if (library == null) return null;
-    // Reassert the requested set idempotently. This also repairs a partial
-    // previous sync without depending on the profile projection as a second
-    // writable source of truth.
+    final requested = favoriteIds.toSet();
+    // Remove old favorites first so replacing a full 50-title set never
+    // transiently exceeds the server-side limit.
+    for (final id in previousFavoriteIds) {
+      if (requested.contains(id)) continue;
+      final result = await library.setFavorite(
+        animeId: id,
+        favorite: false,
+      );
+      final failure = result.failureOrNull;
+      if (failure != null) return failure;
+    }
+    // Reassert every selected title idempotently. This repairs a partial
+    // previous sync without treating the profile projection as a writer.
     for (final id in favoriteIds) {
       final result = await library.setFavorite(
         animeId: id,
@@ -150,21 +164,6 @@ final class OnboardingProvider extends ChangeNotifier {
       );
       final failure = result.failureOrNull;
       if (failure != null) return failure;
-    }
-    final existing = await library.getList(limit: 50);
-    final readFailure = existing.failureOrNull;
-    if (readFailure != null) return readFailure;
-    final requested = favoriteIds.toSet();
-    for (final entry in existing.valueOrNull?.items ?? const <AnimeListEntry>[]) {
-      if (entry.favorite && !requested.contains(entry.animeId)) {
-        final result = await library.setFavorite(
-          animeId: entry.animeId,
-          favorite: false,
-          title: entry.title,
-        );
-        final failure = result.failureOrNull;
-        if (failure != null) return failure;
-      }
     }
     return null;
   }
