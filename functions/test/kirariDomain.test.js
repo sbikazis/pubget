@@ -422,6 +422,67 @@ test("admin moderation and audio catalog endpoints require the admin claim", asy
 });
 
 
+test("Kirari moderation workflows accept moderators while audio publishing stays admin-only", async () => {
+  const reel = { status: "published", moderationStatus: "review_pending", creatorId: "creator" };
+  const appeal = { status: "pending", reelId: "reel-1" };
+  const queueWrites = [];
+  const makeRef = (path) => ({
+    path,
+    async get() {
+      const value = path === "kirari/reel-1" ? reel
+        : path === "kirariAppeals/reel-1_creator" ? appeal : null;
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    async update(patch) {
+      const value = path === "kirari/reel-1" ? reel : appeal;
+      Object.assign(value, patch);
+    },
+    async set(data) { queueWrites.push({ path, data }); },
+  });
+  const db = {
+    collection(name) {
+      if (name === "kirariModerationQueue") return {
+        doc: (id) => makeRef(name + "/" + id),
+        where() { return this; },
+        orderBy() { return this; },
+        limit() { return this; },
+        get: async () => ({ docs: [] }),
+      };
+      return { doc: (id) => makeRef(name + "/" + id) };
+    },
+    runTransaction: async (work) => work({
+      get: async (target) => target.get(),
+      update: (target, patch) => Object.assign(
+        target.path === "kirari/reel-1" ? reel : appeal, patch,
+      ),
+      set: (target, data) => queueWrites.push({ path: target.path, data }),
+    }),
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: { serverTimestamp: () => "server-time", delete: () => "deleted" },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const moderator = { uid: "moderator", token: { moderator: true, admin: false } };
+  const queue = await domain.getModerationQueue({ auth: moderator, data: {} });
+  assert.deepEqual(queue.items, []);
+  await domain.reviewContent({
+    auth: moderator, data: { reelId: "reel-1", decision: "approved" },
+  });
+  assert.equal(reel.moderationStatus, "approved");
+  await domain.resolveKirariAppeal({
+    auth: moderator,
+    data: { appealId: "reel-1_creator", decision: "rejected", note: "reviewed" },
+  });
+  assert.equal(appeal.status, "rejected");
+  assert.ok(queueWrites.length >= 2);
+  await assert.rejects(
+    domain.publishAudioTrack({ auth: moderator, data: {} }),
+    (error) => error.code === "permission-denied",
+  );
+});
+
 test('feed cursor uses score descending and id ascending', () => {
   assert.equal(isFeedCursorAfter(9, 'b', 10, 'a'), true);
   assert.equal(isFeedCursorAfter(10, 'b', 10, 'a'), true);
