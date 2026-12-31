@@ -725,10 +725,18 @@ function createKirariDomain({
     const size = Number(meta.size || 0);
     const type = String(meta.contentType || "");
     if (size <= 0 || size > KIRARI.maxBytes || !type.startsWith("video/")) {
-      assertTransition(reel.status, "failed");
-      await ref.update({
-        status: "failed", failureReason: "invalid-source",
-        failedAt: FieldValue.serverTimestamp(),
+      await db.runTransaction(async (tx) => {
+        const current = await tx.get(ref);
+        if (!current.exists || current.data()?.creatorId !== uid) {
+          fail("not-found", "Kirari upload not found.");
+        }
+        const currentStatus = current.data()?.status;
+        if (!["uploading", "failed"].includes(currentStatus)) return;
+        assertTransition(currentStatus, "failed");
+        tx.update(ref, {
+          status: "failed", failureReason: "invalid-source",
+          failedAt: FieldValue.serverTimestamp(),
+        });
       });
       fail("invalid-argument", "Choose a supported video no larger than 500 MB.");
     }
