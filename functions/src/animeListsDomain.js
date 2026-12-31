@@ -230,6 +230,99 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     return response;
   }
 
+  async function syncAnimeFavorites(request) {
+    const userId = uid(request);
+    const rawIds = request.data && request.data.favoriteAnimeIds;
+    if (!Array.isArray(rawIds) || rawIds.length > 50 ||
+        rawIds.some((id) => !validString(id, 64))) {
+      throw new HttpsError("invalid-argument", "Favorite anime IDs are invalid.");
+    }
+    const favoriteAnimeIds = [...new Set(rawIds.map((id) => id.trim()))];
+    const rawTitles = request.data && request.data.titles;
+    const titles = rawTitles && typeof rawTitles === "object" && !Array.isArray(rawTitles)
+      ? rawTitles
+      : {};
+    for (const [animeId, title] of Object.entries(titles)) {
+      if (!favoriteAnimeIds.includes(animeId) || !validString(title, 200)) {
+        throw new HttpsError("invalid-argument", "Favorite anime titles are invalid.");
+      }
+    }
+    await assertListCooldown(userId, "favorites");
+    const profileRef = db.collection("users").doc(userId);
+    const favoriteSet = new Set(favoriteAnimeIds);
+    await db.runTransaction(async (tx) => {
+      const profileSnap = await tx.get(profileRef);
+      const profile = profileSnap.data() || {};
+      const previousIds = Array.isArray(profile.favoriteAnimeIds)
+        ? [...new Set(profile.favoriteAnimeIds.filter((id) => typeof id === "string"))]
+        : [];
+      const allIds = [...new Set([...previousIds, ...favoriteAnimeIds])];
+      const entryRefs = allIds.map((id) => entryRef(userId, id));
+      const statsRefs = favoriteAnimeIds.map((id) => statsRef(id));
+      const snapshots = await Promise.all([
+        ...entryRefs.map((ref) => tx.get(ref)),
+        ...statsRefs.map((ref) => tx.get(ref)),
+      ]);
+      const entrySnaps = snapshots.slice(0, entryRefs.length);
+      const statsSnaps = snapshots.slice(entryRefs.length);
+      const entryById = new Map(
+        allIds.map((id, index) => [id, entrySnaps[index]]),
+      );
+      const statsById = new Map(
+        favoriteAnimeIds.map((id, index) => [id, statsSnaps[index]]),
+      );
+
+      for (const id of previousIds) {
+        if (favoriteSet.has(id)) continue;
+        const existing = entryById.get(id);
+        if (existing && existing.exists && existing.data()?.favorite === true) {
+          tx.update(entryRef(userId, id), {
+            favorite: false,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+
+      for (const id of favoriteAnimeIds) {
+        const existing = entryById.get(id);
+        if (existing && existing.exists) {
+          if (existing.data()?.favorite !== true) {
+            tx.update(entryRef(userId, id), {
+              favorite: true,
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+          }
+          continue;
+        }
+        const title = typeof titles[id] === "string" ? titles[id].trim() : "";
+        tx.create(entryRef(userId, id), {
+          animeId: id,
+          userId,
+          status: "want_to_watch",
+          title,
+          rating: null,
+          favorite: true,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        const statsSnap = statsById.get(id);
+        const statsData = statsSnap?.data() || {};
+        const statusCounts = applyStatusDelta(readStatusCounts(statsData), "want_to_watch", 1);
+        const createPayload = {
+          animeId: id,
+          listedCount: (Number(statsData.listedCount) || 0) + 1,
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        if (hasStatusCounts(statsData) || !statsSnap?.exists) {
+          createPayload.statusCounts = statusCounts;
+        }
+        tx.set(statsRef(id), createPayload, { merge: true });
+      }
+      tx.set(profileRef, { favoriteAnimeIds }, { merge: true });
+    });
+    return { favoriteAnimeIds, count: favoriteAnimeIds.length };
+  }
+
   async function removeAnimeListEntry(request) {
     const userId = uid(request);
     const animeId = validString(request.data && request.data.animeId, 64)
@@ -648,6 +741,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
 
   return {
     setAnimeListEntry,
+    syncAnimeFavorites,
     removeAnimeListEntry,
     getAnimeList,
     setCharacterFavorite,
