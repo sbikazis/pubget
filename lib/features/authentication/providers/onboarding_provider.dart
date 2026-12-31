@@ -121,6 +121,7 @@ final class OnboardingProvider extends ChangeNotifier {
       onFailure: _setFailure,
     );
     if (!result.isSuccess || favoriteAnimeIds == null) return result;
+    _setState(LoadingState.loading);
 
     final requestedIds = List<String>.unmodifiable(
       favoriteAnimeIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet(),
