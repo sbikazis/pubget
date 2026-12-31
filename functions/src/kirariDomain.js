@@ -535,6 +535,17 @@ function createKirariDomain({
     return docs.some((doc) => doc.exists && doc.data()?.status === "blocked");
   }
 
+  async function isBlockedPairInTransaction(tx, uid, otherUid) {
+    if (!uid || !otherUid || uid === otherUid) return false;
+    const [userA, userB] = [uid, otherUid].sort();
+    const refs = [
+      db.collection("friendships").doc(userA.length + ":" + userA + userB.length + ":" + userB),
+      db.collection("friendships").doc(userA + "_" + userB),
+    ];
+    const docs = await Promise.all(refs.map((ref) => tx.get(ref)));
+    return docs.some((doc) => doc.exists && doc.data()?.status === "blocked");
+  }
+
   async function excludedCreatorIds(uid) {
     if (!uid) return new Set();
     // Privacy filters are security decisions, not optional personalization.
@@ -1015,6 +1026,10 @@ function createKirariDomain({
       if (kind !== "report" && reel.data().moderationStatus !== "approved") {
         fail("not-found", "Kirari video not found.");
       }
+      if (kind !== "report" &&
+          await isBlockedPairInTransaction(tx, uid, reel.data()?.creatorId)) {
+        fail("not-found", "Kirari video not found.");
+      }
       if (kind === "report") {
         if (!existing.exists) {
           tx.create(actionRef, {
@@ -1119,7 +1134,8 @@ function createKirariDomain({
     await db.runTransaction(async (tx) => {
       const [currentReel, rate] = await Promise.all([tx.get(ref), tx.get(rateRef)]);
       if (!currentReel.exists || currentReel.data()?.status !== "published" ||
-          currentReel.data()?.moderationStatus !== "approved") {
+          currentReel.data()?.moderationStatus !== "approved" ||
+          await isBlockedPairInTransaction(tx, uid, currentReel.data()?.creatorId)) {
         fail("not-found", "Kirari video not found.");
       }
       const lastCommentAt = rate.data()?.lastCommentAt?.toMillis?.() || 0;
@@ -1167,7 +1183,11 @@ function createKirariDomain({
       const [reel, comment, like] = await Promise.all([
         tx.get(ref), tx.get(commentRef), tx.get(actionRef),
       ]);
-      if (!reel.exists || reel.data()?.status !== "published" || reel.data()?.moderationStatus !== "approved" || !comment.exists) fail("not-found", "Comment not found.");
+      if (!reel.exists || reel.data()?.status !== "published" ||
+          reel.data()?.moderationStatus !== "approved" || !comment.exists ||
+          await isBlockedPairInTransaction(tx, uid, reel.data()?.creatorId)) {
+        fail("not-found", "Comment not found.");
+      }
       const data = comment.data();
       if (kind !== "delete" && data.status !== "published") {
         fail("not-found", "Comment not found.");
