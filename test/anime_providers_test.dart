@@ -154,6 +154,39 @@ void main() {
     expect(provider.failure, isNull);
   });
 
+  test('character provider rejects a fallback record with a different identity', () async {
+    final repository = FakeAnimeRepository()
+      ..characterDetailsReturnedId = 'anilist:10';
+    final provider = AnimeCharacterProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('10');
+
+    expect(provider.character, isNull);
+    expect(provider.state, LoadingState.empty);
+    expect(provider.failure, isA<NotFoundError>());
+  });
+
+  test('cast preview is not enriched with a different character profile', () async {
+    const preview = AnimeCharacter(
+      id: '10',
+      name: 'Jikan character',
+      role: 'Main',
+    );
+    final repository = FakeAnimeRepository(
+      characters: const <AnimeCharacter>[preview],
+    )..characterDetailsReturnedId = 'anilist:10';
+    final details = AnimeDetailsProvider(repository: repository);
+    addTearDown(details.dispose);
+
+    await details.load('52991');
+    final profile = await details.characterProfile(preview);
+
+    expect(profile.id, '10');
+    expect(profile.name, 'Jikan character');
+    expect(profile.hasFullProfile, isFalse);
+  });
+
   test('in-flight favorite write cannot leak across account switch', () async {
     final profiles = FakeProfileRepository();
     final onboarding = OnboardingProvider(repository: FakeUserRepository());
