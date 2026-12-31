@@ -390,9 +390,21 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
+          final rawItems = body['data'];
+          if (rawItems is! List) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned an invalid anime page.'),
+            );
+          }
+          final items = mapJikanAnimeList(rawItems);
+          if (rawItems.isNotEmpty && items.isEmpty) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned no valid anime records.'),
+            );
+          }
           final pagination = mapJikanPagination(body['pagination']);
           final pageResult = AnimePage(
-            items: mapJikanAnimeList(body['data']),
+            items: items,
             page: pagination.page == 0 ? page : pagination.page,
             hasNextPage: pagination.hasNextPage,
           );
@@ -437,7 +449,19 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
-          return Success<List<T>>(map(body['data']));
+          final rawItems = body['data'];
+          if (rawItems is! List) {
+            return const FailureResult<List<T>>(
+              MalformedDataError('Jikan returned an invalid list payload.'),
+            );
+          }
+          final items = map(rawItems);
+          if (rawItems.isNotEmpty && items.isEmpty) {
+            return const FailureResult<List<T>>(
+              MalformedDataError('Jikan returned no valid records.'),
+            );
+          }
+          return Success<List<T>>(items);
         } on Object catch (error) {
           return animeHttpFailure<List<T>>(error);
         }
