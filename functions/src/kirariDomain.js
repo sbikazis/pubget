@@ -156,11 +156,14 @@ function normalizeEditSettings(value) {
   const coverTimeSeconds = clamp(input.coverTimeSeconds ?? trimStartSeconds, trimStartSeconds, trimEndSeconds);
   const originalAudioVolume = clamp(input.originalAudioVolume ?? 1.0, 0, 1);
   const addedAudioVolume = clamp(input.addedAudioVolume ?? 0.85, 0, 1);
+  // Normalized crop focus: 0 = left/top, 0.5 = center, 1 = right/bottom.
+  const cropX = clamp(input.cropX ?? 0.5, 0, 1);
+  const cropY = clamp(input.cropY ?? 0.5, 0, 1);
   const overlayStartSeconds = clamp(input.overlayStartSeconds ?? trimStartSeconds, trimStartSeconds, trimEndSeconds);
   const overlayEndSeconds = clamp(input.overlayEndSeconds ?? trimEndSeconds, overlayStartSeconds, trimEndSeconds);
   return {
     trimStartSeconds, trimEndSeconds, speed, filter, overlayText,
-    coverTimeSeconds, originalAudioVolume, addedAudioVolume,
+    coverTimeSeconds, originalAudioVolume, addedAudioVolume, cropX, cropY,
     overlayStartSeconds, overlayEndSeconds,
   };
 }
