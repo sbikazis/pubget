@@ -728,6 +728,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     // Publish the original R2 source instead; text-flagged uploads enter review.
     processVideo: null,
     sourceFallback: true,
+    catalog,
   });
   const animeHub = createAnimeHubDomain({ db, FieldValue, HttpsError: CallableError });
   const animeLists = createAnimeListsDomain({ db, FieldValue, HttpsError: CallableError });
