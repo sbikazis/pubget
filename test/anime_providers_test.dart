@@ -92,32 +92,33 @@ void main() {
     expect(details.state, LoadingState.empty);
   });
 
-  test('toggle favorite persists only anime ids', () async {
-    final profiles = FakeProfileRepository();
-    final onboarding = OnboardingProvider(repository: FakeUserRepository());
-    addTearDown(onboarding.dispose);
-    await onboarding.saveProfile(
-      authUser: const AuthUser(id: 'user-1', email: 'fan@example.com'),
-      username: 'fan',
-      displayName: 'Anime Fan',
-      avatarUrl: 'https://example.com/avatar.jpg',
-      isProfileCompleted: true,
-    );
+  test('favorite projection is visible only for the matching profile', () async {
     final details = AnimeDetailsProvider(
       repository: FakeAnimeRepository(),
-      profiles: profiles,
     );
     addTearDown(details.dispose);
+
     details.bindFavorites(
       userId: 'user-1',
-      favoriteIds: const <String>[],
-      onboarding: onboarding,
+      profileId: 'user-1',
+      favoriteIds: const <String>['52991'],
     );
     await details.load('52991');
-    await details.toggleFavorite();
     expect(details.isFavorite, isTrue);
-    expect(profiles.lastUpdate?.favoriteAnimeIds, <String>['52991']);
-    expect(onboarding.profile?.favoriteAnimeIds, <String>['52991']);
+
+    details.bindFavorites(
+      userId: 'user-2',
+      profileId: 'user-2',
+      favoriteIds: const <String>[],
+    );
+    expect(details.isFavorite, isFalse);
+
+    details.bindFavorites(
+      userId: 'user-2',
+      profileId: 'user-1',
+      favoriteIds: const <String>['52991'],
+    );
+    expect(details.isFavorite, isFalse);
   });
 
   test('cast search matches native names, nicknames and voice actors', () async {
