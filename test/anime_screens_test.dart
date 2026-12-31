@@ -250,6 +250,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Frieren'), findsWidgets);
     expect(find.text(AnimeStrings.rateAnime), findsWidgets);
+
+    await tester.tap(find.byType(Tab).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text(AnimeStrings.unableToLoad), findsWidgets);
+  });
+
+  testWidgets('character sheet labels a preview without a matching full profile', (
+    tester,
+  ) async {
+    final repository = FakeAnimeRepository(
+      characters: const <AnimeCharacter>[
+        AnimeCharacter(
+          id: '10',
+          name: 'Jikan character',
+          role: 'Main',
+          imageUrl: 'https://example.test/character.jpg',
+        ),
+      ],
+    )..characterDetailsReturnedId = 'anilist:10';
+    await tester.pumpWidget(
+      _harness(
+        repository: repository,
+        child: const AnimeDetailsPage(animeId: '52991'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('character-10')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byKey(const Key('character-profile-unavailable')), findsOneWidget);
   });
 
   testWidgets('favorite toggle highlights immediately and persists ids', (
