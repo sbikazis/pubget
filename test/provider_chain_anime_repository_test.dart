@@ -89,6 +89,36 @@ void main() {
     expect(chain.status.value, AnimeProviderStatus.secondary);
   });
 
+  test('reports unavailable when every provider fails', () async {
+    final primary = FakeAnimeRepository(failure: const TimeoutError());
+    final secondary = FakeAnimeRepository(failure: const UnavailableError());
+    final chain = ProviderChainAnimeRepository(
+      providers: <AnimeRepository>[primary, secondary],
+    );
+
+    final result = await chain.getPopular();
+
+    expect(result, isA<FailureResult<dynamic>>());
+    expect((result as FailureResult).failure, isA<UnavailableError>());
+    expect(chain.status.value, AnimeProviderStatus.unavailable);
+    expect(chain.lastFailure, isA<UnavailableError>());
+  });
+
+  test('uses the last thrown provider failure instead of an older result', () async {
+    final primary = FakeAnimeRepository(failure: const TimeoutError());
+    final secondary = _ThrowingRepository();
+    final chain = ProviderChainAnimeRepository(
+      providers: <AnimeRepository>[primary, secondary],
+    );
+
+    final result = await chain.getPopular();
+
+    expect(result, isA<FailureResult<dynamic>>());
+    expect((result as FailureResult).failure, isA<UnknownError>());
+    expect(chain.lastFailure, isA<UnknownError>());
+    expect(chain.status.value, AnimeProviderStatus.unavailable);
+  });
+
   test('recovers to primary once it starts succeeding again', () async {
     var calls = 0;
     final primary = _FlakyRepository(() {
@@ -103,11 +133,59 @@ void main() {
     );
     final first = await chain.getPopular();
     expect(first, isA<FailureResult<dynamic>>());
-    expect(chain.status.value, AnimeProviderStatus.secondary);
+    expect(chain.status.value, AnimeProviderStatus.unavailable);
+    expect(chain.lastFailure, isA<UnavailableError>());
     final second = await chain.getPopular();
     expect(second, isA<Success<dynamic>>());
     expect(chain.status.value, AnimeProviderStatus.primary);
   });
+}
+
+final class _ThrowingRepository implements AnimeRepository {
+  Never _throw() => throw StateError('secondary provider failed');
+
+  @override
+  Future<Result<AnimePage>> getPopular({int page = 1, int limit = 20}) async =>
+      _throw();
+
+  Never _missing() => throw UnimplementedError();
+
+  @override
+  Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<AnimePage>> searchAnime(String query, {int page = 1, int limit = 20, AnimeSearchFilter? filter}) => _missing();
+  @override
+  Future<Result<Anime>> getAnimeDetails(String id) => _missing();
+  @override
+  Future<Result<AnimePage>> getTrending({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<AnimePage>> getTop({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<AnimePage>> getAiring({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<AnimePage>> getUpcoming({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<AnimePage>> getThisSeason({int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<List<Anime>>> getAnimeSummaries(List<String> ids, {int chunkSize = 100}) => _missing();
+  @override
+  Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) => _missing();
+  @override
+  Future<Result<List<AnimeStaff>>> getStaff(String animeId) => _missing();
+  @override
+  Future<Result<AnimeCharacter>> getCharacterDetails(String characterId) => _missing();
+  @override
+  Future<Result<List<AnimeGenre>>> getGenres() => _missing();
+  @override
+  Future<Result<AnimePage>> getByGenre(String genreId, {int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<List<AnimeStudio>>> getStudios({int limit = 25}) => _missing();
+  @override
+  Future<Result<AnimePage>> getByStudio(String studioId, {int page = 1, int limit = 20}) => _missing();
+  @override
+  Future<Result<List<AnimeSeasonYear>>> getAvailableSeasons() => _missing();
+  @override
+  Future<Result<AnimePage>> getBySeason({required int year, required AnimeSeason season, int page = 1, int limit = 20}) => _missing();
 }
 
 final class _FlakyRepository implements AnimeRepository {
