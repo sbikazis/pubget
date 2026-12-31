@@ -18,6 +18,8 @@ Anime? mapAniListAnime(Object? raw) {
   // labelled slot as Jikan's Japanese title rather than joining the anonymous
   // alternatives list.
   final native = _string(titleMap?['native']);
+  final nativeId = anilistIdOf(map['id']);
+  final malId = anilistIdOf(map['idMal']);
   final alternatives = <String>[
     if (titleMap != null)
       for (final value in <String?>[
@@ -32,6 +34,10 @@ Anime? mapAniListAnime(Object? raw) {
     title: title,
     titleJapanese: native,
     alternativeTitles: List<String>.unmodifiable(_uniqueStrings(alternatives)),
+    providerIds: List<String>.unmodifiable(<String>[
+      if (nativeId != null) 'anilist:$nativeId',
+      if (malId != null) 'jikan:$malId',
+    ]),
     synopsis: _stripHtml(_string(map['description'])),
     type: anilistAnimeTypeLabel(map['format']),
     status: _anilistStatusLabel(map['status']),
