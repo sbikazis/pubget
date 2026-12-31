@@ -1478,8 +1478,10 @@ function createKirariDomain({
           fail("failed-precondition", "This video is not awaiting moderation review.");
         }
         reviewedReel = reel.data();
+        const nextStatus = decision === "approved" ? "published" : "rejected";
+        assertTransition(reel.data()?.status, nextStatus);
         tx.update(reelRefValue, {
-          status: decision === "approved" ? "published" : "rejected",
+          status: nextStatus,
           moderationStatus: decision,
           moderationReviewedBy: request.auth.uid,
           moderationReviewedAt: FieldValue.serverTimestamp(),
