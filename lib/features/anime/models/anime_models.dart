@@ -329,6 +329,17 @@ final class AnimeRelated {
   final String? imageUrl;
 }
 
+extension AnimeRelatedMediaKind on AnimeRelated {
+  /// Jikan exposes the media kind ("anime" / "manga"), while AniList exposes
+  /// an anime format ("TV", "Movie", "OVA", …) for anime relation nodes.
+  bool get isAnime {
+    final value = type?.trim().toLowerCase();
+    return value == 'anime' ||
+        const <String>{'tv', 'movie', 'ova', 'ona', 'special', 'music'}
+            .contains(value);
+  }
+}
+
 final class AnimeSeasonYear {
   const AnimeSeasonYear({required this.year, required this.seasons});
 
