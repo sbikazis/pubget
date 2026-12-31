@@ -142,7 +142,7 @@ function isSafeProfileMediaReference(
 
 export function validateProfile(input: Record<string, unknown>, uid = ''): string | null {
   const allowed = new Set([
-    "bio", "favoriteAnimeIds", "favoriteAnimes", "profileVisibility",
+    "bio", "favoriteAnimes", "profileVisibility",
     "activityVisibility", "whoCanMessageMe", "username", "displayName",
     "country", "gender", "avatarUrl", "isProfileCompleted", "favoriteQuote",
     "animeTwin", "age", "socialLinks", "sectionPrivacy", "coverUrl", "language",
@@ -159,10 +159,10 @@ export function validateProfile(input: Record<string, unknown>, uid = ''): strin
   }
   if (!isSafeProfileMediaReference(input.avatarUrl, uid, 2048) ||
       !isSafeProfileMediaReference(input.coverUrl, uid, 1024)) return "invalid-profile";
-  for (const key of ["favoriteAnimeIds", "favoriteAnimes"]) {
+  for (const key of ["favoriteAnimes"]) {
     const item = input[key];
     if (item !== undefined && (!Array.isArray(item) || item.length > 50 ||
-        item.some((entry) => typeof entry !== "string" || entry.length > (key === "favoriteAnimeIds" ? 128 : 64)))) return "invalid-profile";
+        item.some((entry) => typeof entry !== "string" || entry.length > 64))) return "invalid-profile";
   }
   for (const key of ["profileVisibility", "activityVisibility"]) {
     if (input[key] !== undefined && !["public", "private"].includes(String(input[key]))) return "invalid-profile";
