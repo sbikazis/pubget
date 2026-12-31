@@ -90,6 +90,21 @@ void main() {
     expect(result.failureOrNull, isA<MalformedDataError>());
   });
 
+  test('partial AniList summary batches fail instead of returning incomplete data', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"media":[{"id":987,"title":{"romaji":"First"}}]}}}',
+      '{"data":{"Page":{"media":"malformed"}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getAnimeSummaries(
+      <String>['anilist:987', 'anilist:988'],
+      chunkSize: 1,
+    );
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('malformed AniList media page is not treated as empty success', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Page":{"pageInfo":{"currentPage":1,"hasNextPage":false},"media":"not-a-list"}}}',
