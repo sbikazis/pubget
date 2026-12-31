@@ -219,6 +219,18 @@ test("list callables always scope writes to the authenticated account", async ()
   assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
 });
 
+test("clearing a legacy profile-only favorite does not create a watchlist entry", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["21"] });
+  const result = await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", favorite: false },
+  });
+  assert.equal(result.removed, true);
+  assert.equal(db.store.has("users/alice/anime_lists/21"), false);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+});
+
 test("favorite-only writes preserve existing status, title and rating", async () => {
   const { lists, db } = domain();
   await lists.setAnimeListEntry({
