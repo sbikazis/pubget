@@ -188,7 +188,7 @@ class PubgetApp extends StatelessWidget {
     final repositories = _createRepositories();
     // Contract §6: one notifier shared by the provider chain and the UI so a
     // fallback to AniList is visible instead of silently changing catalogs.
-    final animeProviderStatus = ValueNotifier(AnimeProviderStatus.primary);
+    final animeProviderStatus = ValueNotifier(AnimeProviderStatus.unavailable);
 
     return provider.MultiProvider(
       providers: [
