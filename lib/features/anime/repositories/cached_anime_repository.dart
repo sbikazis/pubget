@@ -90,12 +90,15 @@ final class CachedAnimeRepository implements AnimeRepository {
       );
 
   @override
-  Future<Result<AnimePage>> getThisSeason({int page = 1, int limit = 20}) =>
-      _cachedPage(
-        'season-now:$page:$limit',
-        AnimeCacheTtl.thisSeason,
-        () => _inner.getThisSeason(page: page, limit: limit),
-      );
+  Future<Result<AnimePage>> getThisSeason({int page = 1, int limit = 20}) {
+    final now = _clock();
+    final season = AnimeSeason.fromDate(now);
+    return _cachedPage(
+      'season-now:${now.year}:${season.name}:$page:$limit',
+      AnimeCacheTtl.thisSeason,
+      () => _inner.getThisSeason(page: page, limit: limit),
+    );
+  }
 
   @override
   Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) =>
