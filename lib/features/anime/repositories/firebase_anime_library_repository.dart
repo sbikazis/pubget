@@ -57,6 +57,28 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
   });
 
   @override
+  Future<Result<AnimeListEntry>> setFavorite({
+    required String animeId,
+    required bool favorite,
+    String title = '',
+  }) => _guard(() async {
+    final data = await _call('setAnimeListEntry', <String, dynamic>{
+      'animeId': animeId,
+      'favorite': favorite,
+      'title': title,
+    });
+    return AnimeListEntry(
+      animeId: data['animeId'] as String? ?? animeId,
+      status: AnimeListStatusCodec.tryParse(data['status'] as String?) ??
+          AnimeListStatus.wantToWatch,
+      title: data['title'] as String? ?? title,
+      rating: (data['rating'] as num?)?.toInt(),
+      favorite: data['favorite'] == true,
+      updatedAt: readAnimeTimestamp(data['updatedAt']) ?? DateTime.now().toUtc(),
+    );
+  });
+
+  @override
   Future<Result<void>> removeEntry(String animeId) => _guard(() async {
     await _call('removeAnimeListEntry', <String, dynamic>{'animeId': animeId});
   });
