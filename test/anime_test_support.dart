@@ -462,6 +462,24 @@ final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
   }
 
   @override
+  Future<Result<AnimeListEntry>> setFavorite({
+    required String animeId,
+    required bool favorite,
+    String title = '',
+  }) async {
+    final previous = entries[animeId];
+    final entry = AnimeListEntry(
+      animeId: animeId,
+      status: previous?.status ?? AnimeListStatus.wantToWatch,
+      title: title.isEmpty ? previous?.title ?? '' : title,
+      rating: previous?.rating,
+      favorite: favorite,
+    );
+    entries[animeId] = entry;
+    return Success(entry);
+  }
+
+  @override
   Future<Result<void>> removeEntry(String animeId) async {
     entries.remove(animeId);
     return const Success<void>(null);
