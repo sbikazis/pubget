@@ -5,7 +5,14 @@ import '../data/jikan_mapper.dart';
 import '../models/anime_models.dart';
 import 'anime_repository.dart';
 
-final class JikanAnimeRepository implements AnimeRepository {
+final String _normalizeJikanAnimeId(String id) {
+  final normalized = id.trim();
+  return normalized.startsWith('jikan:')
+      ? normalized.substring('jikan:'.length)
+      : normalized;
+}
+
+class JikanAnimeRepository implements AnimeRepository {
   JikanAnimeRepository({required AnimeHttpClient http, Uri? baseUri})
     : _http = http,
       _baseUri = baseUri ?? Uri.parse('https://api.jikan.moe/v4');
@@ -50,7 +57,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<Anime>> getAnimeDetails(String id) async {
-    final normalized = id.trim();
+    final normalized = _normalizeJikanAnimeId(id);
     if (normalized.isEmpty) {
       return const FailureResult(ValidationError('Anime id is required.'));
     }
@@ -69,7 +76,7 @@ final class JikanAnimeRepository implements AnimeRepository {
   }) async {
     final cleaned = <String>[
       for (final id in ids)
-        if (id.trim().isNotEmpty) id.trim(),
+        if (_normalizeJikanAnimeId(id).isNotEmpty) _normalizeJikanAnimeId(id),
     ];
     if (cleaned.isEmpty) return const Success(<Anime>[]);
     if (cleaned.any((id) => id.startsWith('anilist:'))) {
@@ -184,7 +191,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) {
-    final normalized = animeId.trim();
+    final normalized = _normalizeJikanAnimeId(animeId);
     if (normalized.isEmpty) {
       return Future<Result<List<AnimeCharacter>>>.value(
         const FailureResult(ValidationError('Anime id is required.')),
@@ -215,7 +222,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<List<AnimeStaff>>> getStaff(String animeId) {
-    final normalized = animeId.trim();
+    final normalized = _normalizeJikanAnimeId(animeId);
     if (normalized.isEmpty) {
       return Future<Result<List<AnimeStaff>>>.value(
         const FailureResult(ValidationError('Anime id is required.')),
