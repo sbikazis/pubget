@@ -27,7 +27,8 @@ test("Kirari lifecycle only allows declared transitions", () => {
   assert.equal(transitionStatus("processing", "preparing"), true);
   assert.equal(transitionStatus("preparing", "published"), true);
   assert.equal(transitionStatus("published", "processing"), false);
-  assert.equal(transitionStatus("rejected", "published"), false);
+  assert.equal(transitionStatus("rejected", "published"), true, "moderator-approved appeals may restore rejected reels");
+  assert.equal(transitionStatus("deleted", "published"), false);
   assert.equal(transitionStatus("failed", "uploading"), true);
   assert.equal(transitionStatus("unknown", "unknown"), false);
   assert.equal(transitionStatus("unknown", "published"), false);
@@ -471,11 +472,16 @@ test("Kirari moderation workflows accept moderators while audio publishing stays
     auth: moderator, data: { reelId: "reel-1", decision: "approved" },
   });
   assert.equal(reel.moderationStatus, "approved");
+  // A moderator-approved appeal is the only path that restores a rejected reel.
+  reel.status = "rejected";
+  reel.moderationStatus = "rejected";
   await domain.resolveKirariAppeal({
     auth: moderator,
-    data: { appealId: "reel-1_creator", decision: "rejected", note: "reviewed" },
+    data: { appealId: "reel-1_creator", decision: "approved", note: "appeal accepted" },
   });
-  assert.equal(appeal.status, "rejected");
+  assert.equal(reel.status, "published");
+  assert.equal(reel.moderationStatus, "approved");
+  assert.equal(appeal.status, "approved");
   assert.ok(queueWrites.length >= 2);
   await assert.rejects(
     domain.publishAudioTrack({ auth: moderator, data: {} }),
