@@ -105,11 +105,12 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     AnimeLinkedGroupRepository repository,
     List<String> animeIds,
   ) async {
+    final requestedAnimeId = widget.animeId;
     try {
       final results = await Future.wait(
         animeIds.map((id) => repository.listGroupsByAnime(id)),
       );
-      if (!mounted) return;
+      if (!mounted || requestedAnimeId != widget.animeId) return;
       final groups = <String, Group>{};
       var failed = false;
       for (final result in results) {
@@ -123,7 +124,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
         _relatedGroupsFailed = failed;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestedAnimeId != widget.animeId) return;
       setState(() {
         _relatedGroups = const <Group>[];
         _relatedGroupsFailed = true;
