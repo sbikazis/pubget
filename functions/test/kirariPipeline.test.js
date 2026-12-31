@@ -88,6 +88,10 @@ test("Kirari crop focus is normalized and applied to video and cover filters", (
     filter: "none", speed: 1,
   });
   assert.match(centered, /crop=404:720:\(iw-404\)\*0\.5:\(ih-720\)\*0\.5/);
+  const invalid = editorVideoFilter(404, 720, {
+    filter: "none", speed: 1, cropX: "bad", cropY: Number.NaN,
+  });
+  assert.match(invalid, /crop=404:720:\(iw-404\)\*0\.5:\(ih-720\)\*0\.5/);
 });
 
 test("Kirari text overlay is constrained to its selected source interval", () => {
