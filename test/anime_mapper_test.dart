@@ -233,6 +233,36 @@ void main() {
     expect(staff.single.roles, <String>['Director', 'Episode Director']);
   });
 
+  test('AniList character profiles deduplicate voice actors and reject invalid IDs', () {
+    final character = mapAniListCharacter(<String, Object?>{
+      'id': 10,
+      'name': <String, Object?>{'full': 'Frieren'},
+      'voiceActors': <String, Object?>{
+        'nodes': <Object?>[
+          <String, Object?>{
+            'id': 44,
+            'name': <String, Object?>{'full': 'Atsumi Tanezaki'},
+            'language': 'Japanese',
+          },
+          <String, Object?>{
+            'id': 44,
+            'name': <String, Object?>{'full': 'Atsumi Tanezaki'},
+            'language': 'Japanese',
+          },
+        ],
+      },
+    });
+    expect(character?.id, 'anilist:10');
+    expect(character?.voiceActors, hasLength(1));
+    expect(
+      mapAniListCharacter(<String, Object?>{
+        'id': 0,
+        'name': <String, Object?>{'full': 'Invalid'},
+      }),
+      isNull,
+    );
+  });
+
   test('deduplicates AniList character identities and namespaces provider IDs', () {
     final characters = mapAniListCharacters(<Object?>[
       <String, Object?>{
