@@ -7,6 +7,7 @@ import 'media_kind.dart';
 import 'media_metadata_store.dart';
 import 'media_repository.dart';
 import 'media_storage_provider.dart';
+import 'r2_media_storage_provider.dart';
 import 'media_upload_service.dart';
 
 /// The standard [MediaRepository]: one upload service, one metadata store,
@@ -63,15 +64,16 @@ final class DefaultMediaRepository implements MediaRepository {
 
     try {
       await _store.put(asset);
+      if (_provider is R2MediaStorageProvider) {
+        await _provider.acknowledgeUpload(asset.storageKey);
+      }
       return Success(asset);
     } on Object catch (error) {
-      // Metadata write failed after the bytes landed: remove the object so
-      // no unreachable bytes remain, then surface the original problem.
-      try {
-        await _provider.delete(asset.storageKey);
-      } on Object {
-        // The delete path above is best-effort; `deleteMedia` can clean up.
-      }
+      // Keep the completed R2 object and its persistent queue checkpoint.
+      // A retry of the same file reuses the operation UUID/object key and the
+      // same mediaId, so the metadata commit can be retried idempotently.
+      // Deleting here would destroy the only recoverable result after an
+      // ambiguous Firestore timeout.
       return FailureResult(mapMediaException(error));
     }
   }

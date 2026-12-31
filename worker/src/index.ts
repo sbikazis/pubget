@@ -12,6 +12,7 @@ import { handleGroupsRequest } from "./groups";
 import { handleCoreReadsRequest } from "./coreReads";
 import { handleCallablesRequest, runGameSchedulers } from "./callables";
 import { runChatMediaCleanupBatch } from "./chatMediaCleanup";
+import { cleanupExpiredMediaUploadSessions, handleMediaMultipart } from "./mediaMultipart";
 
 export interface Env {
   MEDIA_BUCKET: R2Bucket;
@@ -551,6 +552,13 @@ function constantTimeEqual(left: string, right: string): boolean {
 
 export default {
   async scheduled(_controller: unknown, env: Env): Promise<void> {
+    try {
+      const mediaUploads = await cleanupExpiredMediaUploadSessions(env);
+      console.log("Expired media upload sessions cleaned", mediaUploads);
+    } catch (error) {
+      console.error("Media upload session cleanup failed", error);
+    }
+
     const store = createFirestoreAchievementOutboxStore(env);
     const deliverCoins = createAchievementCoinRewardEffectHandler(env);
     const deliverNotification = createAchievementNotificationDelivery(env);
@@ -601,6 +609,25 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/media/multipart")) {
+      const uid = await authenticate(request, env.FIREBASE_PROJECT_ID);
+      if (!uid) return json({ error: "Authentication required." }, 401);
+      try {
+        const response = await handleMediaMultipart(
+          request,
+          env,
+          uid,
+          (scopeType, scopeId) => authorizeConversation(
+            request, env.FIREBASE_PROJECT_ID, scopeType, scopeId, uid,
+          ),
+        );
+        if (response) return response;
+      } catch (error) {
+        console.error("Media multipart request failed", error);
+        return json({ error: "Media upload operation failed." }, 503);
+      }
+    }
 
     try {
       const migrationResponse = await handleStorageMigrationRequest(request, env);

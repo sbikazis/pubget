@@ -55,17 +55,20 @@ class AnimeDetailsHero extends StatelessWidget {
               if (backdrop.isEmpty)
                 ColoredBox(color: hub.gradient.first)
               else
-                AppImageLoader(
-                  imageUrl: backdrop,
-                  fit: BoxFit.cover,
-                  // Small decode: this copy is only ever a backdrop.
-                  memCacheWidth: 480,
-                  errorWidget: ColoredBox(color: hub.gradient.first),
+                Positioned.fill(
+                  child: AppImageLoader(
+                    imageUrl: backdrop,
+                    fit: BoxFit.cover,
+                    // Small decode: this copy is only ever a backdrop.
+                    memCacheWidth: 480,
+                    errorWidget: ColoredBox(color: hub.gradient.first),
+                  ),
                 ),
               // Darken the art so the overlaid cover card and chips stay
               // legible no matter how bright the key visual is.
-              DecoratedBox(
-                decoration: BoxDecoration(
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -75,6 +78,7 @@ class AnimeDetailsHero extends StatelessWidget {
                       hub.gradient.last,
                     ],
                     stops: const <double>[0, 0.55, 1],
+                  ),
                   ),
                 ),
               ),
@@ -172,6 +176,7 @@ class _CoverCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: SizedBox(
             width: 128,
+            height: 192,
             child: AnimePoster(
               images: anime.images,
               memCacheWidth: 360,

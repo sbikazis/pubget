@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/widgets/pubget_states.dart';
+import '../../../core/widgets/app_image_loader.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../authentication/providers/auth_provider.dart';
@@ -563,7 +564,16 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         if (index >= _items.length - 2 && _hasMore) {
           unawaited(_load(reset: false));
         }
-        if (index < _items.length) unawaited(_activate(index));
+        if (index < _items.length) {
+          unawaited(_activate(index));
+          final nextIndex = index + 1;
+          if (nextIndex < _items.length) {
+            final nextCover = _items[nextIndex].coverUrl.trim();
+            if (nextCover.isNotEmpty) {
+              unawaited(prefetchAppImage(context, nextCover, cacheWidth: 720));
+            }
+          }
+        }
       },
       itemBuilder: (context, index) {
         if (index >= _items.length) {
@@ -576,7 +586,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
           fit: StackFit.expand,
           children: [
             if (reel.coverUrl.isNotEmpty)
-              Image.network(reel.coverUrl, fit: BoxFit.cover)
+              AppImageLoader(imageUrl: reel.coverUrl, fit: BoxFit.cover, memCacheWidth: 1080)
             else
               const ColoredBox(color: Color(0xFF17131F)),
             if (controller?.value.isInitialized == true)

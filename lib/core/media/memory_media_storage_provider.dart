@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../errors/failure.dart';
 import 'media_kind.dart';
 import 'media_keys.dart';
 import 'media_storage_provider.dart';
@@ -31,7 +32,13 @@ final class MemoryMediaStorageProvider implements MediaStorageProvider {
     String? scopeType,
     String? scopeId,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+    bool retainForMetadataCommit = false,
+    String? idempotencyKey,
   }) async {
+    if (isCancelled?.call() ?? false) {
+      throw const CancelledError('Upload canceled.');
+    }
     final key = buildMediaKey(
       kind: kind,
       ownerUid: ownerUid,

@@ -266,6 +266,8 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
       scopeType: 'groups',
       scopeId: groupId,
       onProgress: onProgress,
+      retainForMetadataCommit: true,
+      idempotencyKey: mediaId,
     );
     onBytesUploaded?.call();
 
@@ -281,6 +283,7 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
         'mediaType': type.name,
         'fileName': fileName,
       });
+      await _mediaStorageProvider.acknowledgeUpload(path);
     } catch (_) {
       // Ask the Worker to durably queue cleanup even if registration failed
       // before the Firestore media document was created. Direct deletion is a
@@ -297,6 +300,7 @@ final class FirebaseChatRepository implements ChatRepository, ChatMediaDiscardRe
           await _mediaStorageProvider.delete(path);
         } catch (_) {}
       }
+      await _mediaStorageProvider.discardUpload(path);
       rethrow;
     }
     onProgress(1);

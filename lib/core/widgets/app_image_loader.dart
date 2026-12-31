@@ -1,14 +1,18 @@
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../media/media_reference.dart';
 
 /// Network image renderer for signed Cloudflare R2 URLs and existing HTTPS
-/// media URLs. Bare R2 keys are resolved through the authenticated Worker.
+/// media URLs. The stable media reference is used as the disk-cache key, so
+/// rotating short-lived signed URLs do not cause the same image to download
+/// again. Signed URL strings themselves are never persisted as cache keys.
 class AppImageLoader extends StatefulWidget {
   const AppImageLoader({
     required this.imageUrl,
+    this.thumbnailUrl,
     this.width,
     this.height,
     this.fit = BoxFit.cover,
@@ -22,6 +26,10 @@ class AppImageLoader extends StatefulWidget {
   });
 
   final String imageUrl;
+  /// Optional low-resolution image shown underneath the full image while it
+  /// resolves/downloads. It should be a distinct small derivative, not the
+  /// original URL repeated.
+  final String? thumbnailUrl;
   final double? width;
   final double? height;
   final BoxFit fit;
@@ -64,9 +72,6 @@ class _AppImageLoaderState extends State<AppImageLoader> {
     _resolvedUrl = _resolveUrl(widget.imageUrl);
   }
 
-  /// A signed URL can be stale, and a transient resolution failure can leave
-  /// the first attempt empty. Retry a bounded number of times, dropping the
-  /// cached signature each time so the Worker is actually re-queried.
   void _refreshUrl() {
     if (!mounted || _refreshAttempts >= _maxRefreshAttempts) return;
     _refreshAttempts++;
@@ -82,18 +87,12 @@ class _AppImageLoaderState extends State<AppImageLoader> {
 
   @override
   Widget build(BuildContext context) {
-    final fallback =
-        widget.errorWidget ??
+    final fallback = widget.errorWidget ??
         ColoredBox(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: const Center(child: Icon(Icons.broken_image_outlined)),
         );
-    // Axis Zero: a *static* placeholder. An indeterminate progress indicator
-    // schedules a frame forever, so `pumpAndSettle` in widget tests never
-    // converges (it once produced a 140 MB CI log), and a short signed-URL
-    // fetch spins a whole animation tree for nothing on real devices.
-    final loading =
-        widget.placeholder ??
+    final loading = widget.placeholder ??
         ColoredBox(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Center(
@@ -104,75 +103,190 @@ class _AppImageLoaderState extends State<AppImageLoader> {
           ),
         );
 
-    return FutureBuilder<String?>(
-      future: _resolvedUrl,
-      builder: (context, snapshot) {
-        final url = snapshot.data;
-        if (snapshot.connectionState != ConnectionState.done) {
-          return _clip(loading);
-        }
-        if (url == null) {
-          // Resolution finished empty (e.g. a transient Worker failure). Give
-          // it a bounded second chance before showing the broken-image state.
-          _refreshUrl();
-          return _clip(fallback);
-        }
+    final thumbnail = widget.thumbnailUrl?.trim();
+    final hasThumbnail = thumbnail != null &&
+        thumbnail.isNotEmpty &&
+        thumbnail != widget.imageUrl.trim();
 
-        final child = LayoutBuilder(
-          builder: (context, constraints) {
-            final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-            final logicalWidth =
-                widget.width ??
-                (constraints.hasBoundedWidth ? constraints.maxWidth : null);
-            final logicalHeight =
-                widget.height ??
-                (constraints.hasBoundedHeight ? constraints.maxHeight : null);
-            final cacheWidth =
-                widget.memCacheWidth ??
-                (logicalWidth != null &&
-                        logicalWidth.isFinite &&
-                        logicalWidth > 0
-                    ? (logicalWidth * dpr).ceil()
-                    : null);
-            final cacheHeight = cacheWidth == null
-                ? widget.memCacheHeight ??
-                      (logicalHeight != null &&
-                              logicalHeight.isFinite &&
-                              logicalHeight > 0
-                          ? (logicalHeight * dpr).ceil()
-                          : null)
-                : null;
-            return Image.network(
-              url,
+    return ClipRRect(
+      borderRadius: widget.borderRadius ?? BorderRadius.zero,
+      child: Stack(
+        // Preserve the incoming constraints: some callers (for example,
+        // horizontally scrolling anime cards) intentionally leave height
+        // unconstrained and let the image's intrinsic/aspect-ratio content
+        // determine its size. StackFit.expand asserts in those layouts.
+        fit: StackFit.loose,
+        children: [
+          if (hasThumbnail)
+            _ResolvedThumbnail(
+              reference: thumbnail,
               width: widget.width,
               height: widget.height,
               fit: widget.fit,
-              cacheWidth: cacheWidth,
-              cacheHeight: cacheHeight,
-              filterQuality: FilterQuality.medium,
-              gaplessPlayback: true,
-              frameBuilder: (context, image, frame, synchronouslyLoaded) {
-                if (synchronouslyLoaded || frame != null) return image;
-                return loading;
-              },
-              errorBuilder: (_, _, _) {
+              urlResolver: _resolveUrl,
+              fallback: loading,
+            )
+          else
+            loading,
+          FutureBuilder<String?>(
+            future: _resolvedUrl,
+            builder: (context, snapshot) {
+              final url = snapshot.data;
+              if (snapshot.connectionState != ConnectionState.done) {
+                // Never expand into an unbounded height. Horizontal poster
+                // rails often provide width only; the loading placeholder
+                // must keep a finite, content-sized footprint until the
+                // resolved image supplies its intrinsic dimensions.
+                return SizedBox(
+                  width: widget.width,
+                  height: widget.height,
+                  child: loading,
+                );
+              }
+              if (url == null) {
                 _refreshUrl();
                 return fallback;
-              },
-            );
-          },
-        );
-        return _clip(child);
-      },
+              }
+
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+                  final logicalWidth = widget.width ??
+                      (constraints.hasBoundedWidth ? constraints.maxWidth : null);
+                  final logicalHeight = widget.height ??
+                      (constraints.hasBoundedHeight ? constraints.maxHeight : null);
+                  final cacheWidth = widget.memCacheWidth ??
+                      (logicalWidth != null &&
+                              logicalWidth.isFinite &&
+                              logicalWidth > 0
+                          ? (logicalWidth * dpr).ceil()
+                          : null);
+                  final cacheHeight = cacheWidth == null
+                      ? widget.memCacheHeight ??
+                          (logicalHeight != null &&
+                                  logicalHeight.isFinite &&
+                                  logicalHeight > 0
+                              ? (logicalHeight * dpr).ceil()
+                              : null)
+                      : null;
+
+                  return CachedNetworkImage(
+                    imageUrl: url,
+                    // Stable object reference, not the expiring signed URL.
+                    cacheKey: widget.imageUrl.trim(),
+                    width: widget.width,
+                    height: widget.height,
+                    fit: widget.fit,
+                    memCacheWidth: cacheWidth,
+                    memCacheHeight: cacheHeight,
+                    maxWidthDiskCache: cacheWidth,
+                    maxHeightDiskCache: cacheHeight,
+                    fadeInDuration: const Duration(milliseconds: 120),
+                    fadeOutDuration: Duration.zero,
+                    placeholder: (_, _) => SizedBox(
+                      width: widget.width,
+                      height: widget.height,
+                    ),
+                    errorWidget: (_, _, _) {
+                      _refreshUrl();
+                      return fallback;
+                    },
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
+}
 
-  Widget _clip(Widget child) {
-    final radius = widget.borderRadius;
-    return radius == null
-        ? child
-        : ClipRRect(borderRadius: radius, child: child);
+class _ResolvedThumbnail extends StatefulWidget {
+  const _ResolvedThumbnail({
+    required this.reference,
+    required this.width,
+    required this.height,
+    required this.fit,
+    required this.urlResolver,
+    required this.fallback,
+  });
+
+  final String reference;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Future<String?> Function(String) urlResolver;
+  final Widget fallback;
+
+  @override
+  State<_ResolvedThumbnail> createState() => _ResolvedThumbnailState();
+}
+
+class _ResolvedThumbnailState extends State<_ResolvedThumbnail> {
+  late Future<String?> _resolved;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolved = widget.urlResolver(widget.reference);
   }
+
+  @override
+  void didUpdateWidget(_ResolvedThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reference != widget.reference) {
+      _resolved = widget.urlResolver(widget.reference);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+        future: _resolved,
+        builder: (context, snapshot) {
+          final url = snapshot.data;
+          if (snapshot.connectionState != ConnectionState.done || url == null) {
+            return widget.fallback;
+          }
+          return CachedNetworkImage(
+            imageUrl: url,
+            cacheKey: widget.reference.trim(),
+            width: widget.width,
+            height: widget.height,
+            fit: widget.fit,
+            memCacheWidth: widget.width == null
+                ? null
+                : (widget.width! * MediaQuery.devicePixelRatioOf(context)).ceil(),
+            fadeInDuration: const Duration(milliseconds: 80),
+            fadeOutDuration: Duration.zero,
+            placeholder: (_, _) => widget.fallback,
+            errorWidget: (_, _, _) => widget.fallback,
+          );
+        },
+      );
+}
+
+/// Prefetches an image into Flutter's memory cache and the persistent image
+/// cache. Call this only for a small number of items expected to appear soon.
+Future<void> prefetchAppImage(
+  BuildContext context,
+  String reference, {
+  int? cacheWidth,
+  int? cacheHeight,
+}) async {
+  final normalized = reference.trim();
+  if (normalized.isEmpty) return;
+  final url = await resolveMediaDownloadUrl(normalized);
+  if (url == null || !context.mounted) return;
+  await precacheImage(
+    CachedNetworkImageProvider(
+      url,
+      cacheKey: normalized,
+      maxWidth: cacheWidth,
+      maxHeight: cacheHeight,
+    ),
+    context,
+  );
 }
 
 /// Bytes-backed variant for avatars captured locally before upload.
@@ -204,6 +318,9 @@ class AppMemoryImageLoader extends StatelessWidget {
       height: height,
       fit: fit,
       gaplessPlayback: true,
+      cacheWidth: width == null
+          ? null
+          : (width! * MediaQuery.devicePixelRatioOf(context)).ceil(),
     );
     if (borderRadius != null) {
       image = ClipRRect(borderRadius: borderRadius!, child: image);

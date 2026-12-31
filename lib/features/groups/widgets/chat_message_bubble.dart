@@ -1506,13 +1506,16 @@ class _OptimisticMediaFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remote = () {
-      final thumb = message.thumbnailUrl?.trim();
-      if (thumb != null && thumb.isNotEmpty) return thumb;
-      final media = message.mediaUrl?.trim();
-      if (media != null && media.isNotEmpty) return media;
-      return null;
-    }();
+    final thumbnail = message.thumbnailUrl?.trim();
+    final mediaReference = message.mediaUrl?.trim();
+    final remote = mediaReference != null && mediaReference.isNotEmpty
+        ? mediaReference
+        : (thumbnail != null && thumbnail.isNotEmpty ? thumbnail : null);
+    final thumbnailReference = thumbnail != null &&
+            thumbnail.isNotEmpty &&
+            thumbnail != remote
+        ? thumbnail
+        : null;
     final local = mediaHost?.localPreviewBytes(message.id);
     final isVideo = message.type == ChatMessageType.video;
     // Video bytes are not a displayable raster; keep a solid placeholder.
@@ -1524,6 +1527,7 @@ class _OptimisticMediaFrame extends StatelessWidget {
     if (remote != null) {
       media = AppImageLoader(
         imageUrl: remote,
+        thumbnailUrl: thumbnailReference,
         fit: fit,
         // Giving the loader the resolved box is what enables decode sizing: it
         // turns a 4000x3000 sensor image into a ~250px raster instead of ~48 MB.

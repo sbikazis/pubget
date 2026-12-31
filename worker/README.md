@@ -7,9 +7,12 @@ The deployed Worker name is `pubget-media` and the default app endpoint is
 ## Endpoints
 
 - `GET /health`: deployment health check.
-- `POST /upload`: authenticated multipart upload for small and medium files.
-- `GET /presign`: creates a 15-minute signed direct-upload URL.
-- `PUT /upload/{key}`: validates and accepts the signed upload.
+- `POST /media/multipart`: creates or reuses an authenticated, idempotent R2 multipart session.
+- `GET /media/multipart/{operationId}`: reconciles session state and confirmed part ETags.
+- `PUT /media/multipart/{operationId}/{partNumber}`: streams one 8 MiB part to R2.
+- `POST /media/multipart/{operationId}/complete`: finalizes the object after every part is confirmed.
+- `DELETE /media/multipart/{operationId}/abort`: cancels an unfinished upload.
+- `POST /upload` and `GET /presign` remain available for legacy clients during migration.
 - `GET /resolve?key=...`: returns a 10-minute signed playback URL.
 - `GET|HEAD /media/{key}`: streams a signed URL, including byte-range requests
   for video playback.
@@ -52,6 +55,10 @@ npx wrangler deploy --config worker/wrangler.toml
 - Firebase ID tokens are verified against Google's Secure Token signing keys.
 - The Worker enforces content-type, extension, size, owner, expiry, and
   leading-byte file-signature checks for multipart and streamed direct uploads.
+- Generic R2 multipart sessions are stored as private R2 control objects, scoped
+  to the authenticated UID and a client operation UUID. Part ETags are persisted
+  after each accepted part; retries reconcile with the Worker before retransmitting.
+  Abandoned session records and multipart handles are cleaned after seven days.
 - Signed playback URLs are bearer URLs and expire after ten minutes. Avoid
   logging their query strings.
 - Generic keys (`images/{uid}/{file}`, `reels/{uid}/{file}`,

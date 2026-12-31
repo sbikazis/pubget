@@ -120,7 +120,7 @@ void invalidateMediaUrl(String reference, {MediaUrlCache? cache}) =>
 /// A 404 means the source has not been verified in R2 yet, so the authorized
 /// legacy bridge is tried. Authorization/network errors fail closed rather
 /// than bypassing the Worker with an unsignable Firebase URL.
-Future<String?> resolveMediaDownloadUrl(
+Future<String?> _resolveMediaDownloadUrlUncoalesced(
   String reference, {
   MediaUrlCache? cache,
   LegacyMediaResolver? legacyResolver,
@@ -187,6 +187,41 @@ Future<String?> resolveMediaDownloadUrl(
   if (legacy == null) return null;
   activeCache.write(value, legacy);
   return legacy.url;
+}
+
+/// Shares concurrent resolutions for the same stable reference. A feed with
+/// repeated avatars/post images therefore performs one Worker/Functions lookup
+/// rather than racing multiple identical signed-URL requests.
+final Map<String, Future<String?>> _mediaResolutionInFlight =
+    <String, Future<String?>>{};
+
+Future<String?> resolveMediaDownloadUrl(
+  String reference, {
+  MediaUrlCache? cache,
+  LegacyMediaResolver? legacyResolver,
+}) async {
+  final key = reference.trim();
+  if (key.isEmpty || isOpaqueMediaReference(key)) return null;
+  final activeCache = cache ?? mediaUrlCache;
+  final cached = activeCache.read(key);
+  if (cached != null) return cached;
+
+  final pending = _mediaResolutionInFlight[key];
+  if (pending != null) return pending;
+
+  final future = _resolveMediaDownloadUrlUncoalesced(
+    key,
+    cache: activeCache,
+    legacyResolver: legacyResolver,
+  );
+  _mediaResolutionInFlight[key] = future;
+  try {
+    return await future;
+  } finally {
+    if (identical(_mediaResolutionInFlight[key], future)) {
+      _mediaResolutionInFlight.remove(key);
+    }
+  }
 }
 
 /// Maps a picked video extension to a Worker-accepted MIME type.

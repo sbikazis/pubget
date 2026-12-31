@@ -163,9 +163,11 @@ class _GroupMediaPageState extends State<GroupMediaPage> {
                                 children: <Widget>[
                                   if (message.isMedia)
                                     AppImageLoader(
-                                      imageUrl: message.thumbnailUrl ??
-                                          message.mediaUrl ??
+                                      imageUrl: message.mediaUrl ??
+                                          message.thumbnailUrl ??
                                           '',
+                                      thumbnailUrl: message.thumbnailUrl,
+                                      memCacheWidth: 480,
                                     )
                                   else
                                     ColoredBox(
