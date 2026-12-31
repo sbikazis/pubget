@@ -117,3 +117,34 @@ Implementation must address the confirmed gaps in this order:
 7. Run the full Kirari CI and production/deployment acceptance matrix on the final PR head.
 
 No feature implementation was performed during this audit. This report is the baseline for the single Kirari implementation PR.
+
+## Session 2 — Backend Architecture, Data & Security Repair
+
+Implementation is recorded on the same branch and PR #273.
+
+### Changes made
+
+- Injected the shared canonical Anime/Character catalog into both Firebase Functions and the Cloudflare Worker Kirari domain. Upload metadata now resolves every Anime and Character ID server-side, persists canonical names rather than client-supplied labels, and rejects a Character that is demonstrably unrelated to the selected Anime.
+- Replaced client-supplied mention labels with values resolved from `public_profiles`; nonexistent or unusable public profiles are rejected.
+- Added transactional authorization for optional Group and Event references: active account, real group membership, ban/deletion checks, active Event state, and creator/participant access.
+- Bound each idempotency key to a SHA-256 fingerprint of its normalized upload payload, preventing a key from silently returning a different upload.
+- Made finalize/retry processing claims transactional and idempotent. Source size/type is revalidated on retry; source-byte metadata is committed with the claim.
+- Hardened the FFmpeg pipeline with a unique per-invocation lease, lease-checked state transitions, conditional upload-lock release, and guarded publication. A deleted or superseded reel can no longer be resurrected by a late pipeline completion. Audio reuse rights and usage-count updates are revalidated/committed with publication.
+- Revalidated reel visibility and block relationships inside interaction/playback transactions, and revalidated the parent reel inside comment creation.
+- Aligned moderation authorization with Pubget's staff claims: moderators and admins can review content, read the Kirari queue, and resolve appeals; audio-track publishing remains admin-only.
+- Made moderator rejection and approved-appeal restoration explicit legal state-machine transitions; appeal resolution now commits the reel, appeal, and moderation-queue state in one transaction.
+- Made invalid-source failure transitions transactional.
+
+### Tests added or expanded
+
+- Canonical metadata forgery, unknown IDs, catalog outage, and mismatched Anime/Character relationship.
+- Group membership, Event participation, and restricted-account denial.
+- Idempotency payload mismatch.
+- Concurrent processing retry claim.
+- Pipeline invalid-source lease transition and lock cleanup.
+- Moderator permission boundaries and appeal restoration.
+- Unknown/illegal state transitions.
+
+### Verification status
+
+The existing Firestore/Storage rules and index model were not weakened or replaced: client writes to Kirari server-owned records remain denied, and sensitive operations continue through authenticated server callables. The full Functions, Worker, Flutter, and emulator CI matrix is required before Session 2 can be marked accepted. At the time of this update, GitHub Actions had created the PR checks but the jobs were still queued; no test pass is claimed here.
