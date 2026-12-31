@@ -1442,6 +1442,13 @@ test("free-plan source fallback publishes an unedited R2 source without waiting 
         ? reelRef
         : { set: async (data) => queued.push({ id, data }) },
     }),
+    runTransaction: async (work) => work({
+      get: async () => ({ exists: true, data: () => reel }),
+      update: (_ref, patch) => {
+        updates.push(patch);
+        Object.assign(reel, patch);
+      },
+    }),
   };
   const bucket = {
     file: (key) => ({
@@ -1475,7 +1482,7 @@ test("free-plan source fallback publishes an unedited R2 source without waiting 
   assert.equal(reel.coverPath, coverPath);
   assert.equal(reel.durationSeconds, 12);
   assert.equal(queued.length, 0);
-  assert.equal(updates.length, 1);
+  assert.deepEqual(updates.map((patch) => patch.status), ["processing", "preparing", "published"]);
 });
 
 test("free-plan source fallback refuses edits that require FFmpeg", async () => {
