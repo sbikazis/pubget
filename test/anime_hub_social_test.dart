@@ -227,6 +227,45 @@ void main() {
     expect(social.animeState, LoadingState.loaded);
   });
 
+  test('late rating completion cannot cross an authentication switch', () async {
+    final repository = _FakeHubSocialRepository();
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+    social.bindUser('alice');
+    await social.loadAnime('16498');
+
+    final gate = Completer<Result<AnimeReview>>();
+    repository.ratingGate = gate;
+    final save = social.saveRating(
+      criteria: const AnimeCriteriaScores(
+        story: 8,
+        art: 8,
+        characters: 8,
+        action: 8,
+        sound: 8,
+        enjoyment: 8,
+      ),
+      title: 'Attack on Titan',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    social.bindUser('bob');
+    gate.complete(
+      const Success(
+        AnimeReview(
+          animeId: '16498',
+          userId: 'alice',
+          title: 'Attack on Titan',
+          overall: 8,
+        ),
+      ),
+    );
+    await save;
+
+    expect(social.myRating, isNull);
+    expect(social.saving, isFalse);
+  });
+
   test('partial user library failures remain isolated to their own tab', () async {
     final repository = _FakeHubSocialRepository()..failUserList = true;
     final social = AnimeHubSocialProvider(repository: repository);
