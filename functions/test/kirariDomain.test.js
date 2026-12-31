@@ -2009,8 +2009,16 @@ test("creator appeals are idempotent, owner-only and moderator-resolved", async 
       values.set(path, { ...(values.get(path) || {}), ...patch });
     },
   });
+  const db = {
+    collection: (name) => ({ doc: (id) => makeRef(`${name}/${id}`) }),
+    runTransaction: async (work) => work({
+      get: (ref) => ref.get(),
+      set: (ref, data, options) => ref.set(data, options),
+      update: (ref, patch) => ref.update(patch),
+    }),
+  };
   const domain = createKirariDomain({
-    db: { collection: (name) => ({ doc: (id) => makeRef(`${name}/${id}`) }) },
+    db,
     FieldValue: { serverTimestamp: () => "now", delete: () => "__delete__" },
     HttpsError: TestHttpsError,
     bucket: {},
