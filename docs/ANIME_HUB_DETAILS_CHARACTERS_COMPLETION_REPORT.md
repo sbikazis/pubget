@@ -175,14 +175,15 @@ in the repo's existing style.
 | Static analysis clean | **PASS** |
 | Executed tests green | **PASS** |
 | Full corpus green | **NOT VERIFIED** (environment cap) |
-| Anime favorites single source of truth | **BLOCKED** (documented — §15) |
+| Anime favorites single source of truth | **PASS** (resolved in Session 6) |
 
 ## 15. Known limitations and risks
 
 1. **Full corpus unverified** under the harness cap (§13); CI can close this.
-2. **Anime favorites dual source of truth** (profile `favoriteAnimeIds` vs.
-   library `isFavorite`) is intentionally left unchanged and remains a
-   documented limitation. Character favorites use a single `character_favorites`
+2. **Anime favorites dual source of truth** was resolved in Session 6:
+   authenticated Anime Library writes own the favorite flag, and the server
+   synchronizes the profile `favoriteAnimeIds` read projection atomically.
+   Character favorites continue using the single `character_favorites`
    repository (idempotent `setCharacterFavorite`).
 3. **Staff-only page** not added: staff render as info-only cards, per the
    contract non-goal.
