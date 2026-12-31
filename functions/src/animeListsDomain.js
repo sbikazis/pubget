@@ -137,13 +137,15 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       ]);
       // Favorite is an independent flag. Status/rating-only edits must not
       // silently clear it when older clients omit the optional field.
-      const favorite = typeof (request.data && request.data.favorite) === "boolean"
-        ? request.data.favorite
-        : existing.exists && existing.data()?.favorite === true;
       const profile = profileSnap.data() || {};
       const favoriteIds = Array.isArray(profile.favoriteAnimeIds)
         ? [...new Set(profile.favoriteAnimeIds.filter((id) => typeof id === "string"))]
         : [];
+      const favorite = typeof (request.data && request.data.favorite) === "boolean"
+        ? request.data.favorite
+        : existing.exists
+          ? existing.data()?.favorite === true
+          : favoriteIds.includes(animeId);
       const hasFavorite = favoriteIds.includes(animeId);
       if (favorite && !hasFavorite && favoriteIds.length >= 50) {
         throw new HttpsError("resource-exhausted", "You can favorite up to 50 anime.");
