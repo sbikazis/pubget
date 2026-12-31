@@ -1117,7 +1117,11 @@ function createKirariDomain({
     const commentRef = ref.collection("comments").doc();
     const rateRef = db.collection("kirariCommentRateLimits").doc(uid);
     await db.runTransaction(async (tx) => {
-      const rate = await tx.get(rateRef);
+      const [currentReel, rate] = await Promise.all([tx.get(ref), tx.get(rateRef)]);
+      if (!currentReel.exists || currentReel.data()?.status !== "published" ||
+          currentReel.data()?.moderationStatus !== "approved") {
+        fail("not-found", "Kirari video not found.");
+      }
       const lastCommentAt = rate.data()?.lastCommentAt?.toMillis?.() || 0;
       if (Date.now() - lastCommentAt < 2000) {
         fail("resource-exhausted", "Please wait before posting another comment.");
@@ -1133,7 +1137,7 @@ function createKirariDomain({
         commentType: stickerKey ? "sticker" : "text",
         createdAt: FieldValue.serverTimestamp(),
         likesCount: 0, status: "published",
-        creatorComment: uid === reel.data().creatorId,
+        creatorComment: uid === currentReel.data().creatorId,
       });
       tx.update(ref, {
         commentsCount: FieldValue.increment(1),
