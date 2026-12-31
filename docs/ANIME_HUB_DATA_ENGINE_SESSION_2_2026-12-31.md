@@ -27,6 +27,7 @@
 - AniList media pages require valid `Page`, `pageInfo` and list-shaped `media`.
 - AniList pages with non-empty media but no valid mapped anime return `MalformedDataError`.
 - AniList batch summaries reject malformed media payloads rather than coercing them into empty arrays.
+- Both providers fail a summary batch if any chunk fails; they no longer return a partial successful list as if hydration completed.
 
 ## Regression coverage added
 
@@ -38,6 +39,8 @@
 - Legacy numeric ID summary fallback remains covered.
 - Jikan malformed page envelopes and all-invalid pages return typed failures.
 - Jikan summary batches containing namespaced AniList IDs request provider failover.
+- Partial AniList summary batches fail rather than exposing incomplete hydration as success.
+- AniList mapping tests cover alternate titles, Japanese/native title, season/year and sequel/prequel relations.
 - AniList malformed page envelopes return typed failures.
 
 ## Validation boundary
