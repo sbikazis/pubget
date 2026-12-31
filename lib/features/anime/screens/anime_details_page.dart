@@ -60,6 +60,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
   @override
   void initState() {
     super.initState();
+    _authUserId = context.read<AuthProvider>().currentUser?.id;
     _tabController = TabController(length: 3, vsync: this);
     final details = context.read<AnimeDetailsProvider>();
     final auth = context.read<AuthProvider>();
@@ -180,6 +181,18 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
       });
     } finally {
       if (mounted) setState(() => _loadingReels = false);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final userId = context.watch<AuthProvider>().currentUser?.id;
+    if (_authUserId == userId) return;
+    _authUserId = userId;
+    final social = maybeAnimeHubSocial(context);
+    if (social != null) {
+      unawaited(social.loadAnime(widget.animeId));
     }
   }
 
