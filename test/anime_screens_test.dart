@@ -222,6 +222,18 @@ void main() {
     expect(repository.lastFilter?.season, AnimeSeason.fall);
     expect(repository.lastFilter?.year, isNotNull);
     expect(find.text('Frieren'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('anime-search-filter')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filter-sort-title')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter-sort-title')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filter-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter-apply')));
+    await tester.pumpAndSettle();
+    expect(repository.lastFilter?.sort, AnimeSearchSort.title);
   });
 
   testWidgets('details success, character failure does not hide anime', (
