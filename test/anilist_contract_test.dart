@@ -65,7 +65,7 @@ void main() {
 
       final result = await repository.getAnimeSummaries(<String>['987']);
 
-      expect(result.valueOrNull?.single.id, '987');
+      expect(result.valueOrNull?.single.id, 'anilist:987');
       expect(http.payloads, hasLength(2));
       expect(http.payloads.first['query'], contains('idMal_in'));
       expect(http.payloads.last['query'], contains('id_in'));
@@ -112,6 +112,19 @@ void main() {
 
     expect(result.valueOrNull?.single.animeography.single.id, '30013');
     expect(http.query, contains('media(page: 1, perPage: 20'));
+  });
+
+  test('namespaced AniList-only IDs query the native ID space directly', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Media":{"id":987,"title":{"romaji":"Native only"}}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getAnimeDetails('anilist:987');
+
+    expect(result.valueOrNull?.id, 'anilist:987');
+    expect(http.payloads, hasLength(1));
+    expect(http.payloads.single['variables'], <String, Object?>{'_id': 987});
   });
 
   test('character details fall through to native id and include voice actors', () async {
