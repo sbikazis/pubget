@@ -214,6 +214,17 @@ void main() {
     expect(result.failureOrNull, isA<MalformedDataError>());
   });
 
+  test('malformed Jikan detail record is not reported as not found', () async {
+    http.responses['anime/52991/full'] = const AnimeHttpResponse(
+      statusCode: 200,
+      body: '{"data":{"mal_id":0,"title":"Missing canonical ID"}}',
+    );
+
+    final result = await repository.getAnimeDetails('52991');
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('Jikan page with no valid records is not an empty success', () async {
     http.responses['/top/anime'] = const AnimeHttpResponse(
       statusCode: 200,
