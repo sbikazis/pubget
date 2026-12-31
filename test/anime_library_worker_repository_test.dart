@@ -75,6 +75,17 @@ void main() {
       'title': 'One Piece',
     });
 
+    final synced = await repository.syncFavorites(
+      favoriteAnimeIds: const <String>['21', '22'],
+      titles: const <String, String>{'21': 'One Piece'},
+    );
+    expect(synced.isSuccess, isTrue);
+    expect(worker.calls[3].$1, '/callables/syncAnimeFavorites');
+    expect(worker.calls[3].$2, <String, dynamic>{
+      'favoriteAnimeIds': <String>['21', '22'],
+      'titles': <String, String>{'21': 'One Piece'},
+    });
+
     final characters = await repository.getCharacterFavorites();
     expect(characters, isA<Success<List<CharacterFavorite>>>());
     expect((characters as Success<List<CharacterFavorite>>).value.single.characterId, 'luffy');
@@ -87,6 +98,7 @@ void main() {
       '/callables/getAnimeList',
       '/callables/setAnimeListEntry',
       '/callables/setAnimeListEntry',
+      '/callables/syncAnimeFavorites',
       '/callables/getCharacterFavorites',
       '/callables/getCustomAnimeLists',
     ]);
