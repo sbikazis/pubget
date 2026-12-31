@@ -730,7 +730,6 @@ final class AnimeDetailsProvider extends ChangeNotifier {
   String? _loadedId;
   String? _userId;
   String? _favoriteProfileId;
-  int _favoriteBindingGeneration = 0;
   List<String> _favoriteIds = const <String>[];
   final Map<String, AnimeCharacter> _characterProfiles =
       <String, AnimeCharacter>{};
