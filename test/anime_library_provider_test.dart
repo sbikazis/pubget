@@ -192,6 +192,35 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
   }
 
   @override
+  Future<Result<void>> syncFavorites({
+    required List<String> favoriteAnimeIds,
+    Map<String, String> titles = const <String, String>{},
+  }) async {
+    final requested = favoriteAnimeIds.toSet();
+    for (final id in entries.keys.toList(growable: false)) {
+      if (!requested.contains(id) && entries[id]!.favorite) {
+        final current = entries[id]!;
+        entries[id] = AnimeListEntry(
+          animeId: id,
+          status: current.status,
+          title: current.title,
+          rating: current.rating,
+          favorite: false,
+        );
+      }
+    }
+    for (final id in favoriteAnimeIds) {
+      final result = await setFavorite(
+        animeId: id,
+        favorite: true,
+        title: titles[id] ?? '',
+      );
+      if (result.failureOrNull != null) return FailureResult<void>(result.failureOrNull!);
+    }
+    return const Success<void>(null);
+  }
+
+  @override
   Future<Result<void>> removeEntry(String animeId) async {
     entries.remove(animeId);
     return const Success<void>(null);
