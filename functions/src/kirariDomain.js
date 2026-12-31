@@ -476,6 +476,49 @@ function createKirariDomain({
     }
   }
 
+  async function assertContextOwnership(tx, uid, groupId, eventId) {
+    async function assertGroupMember(id) {
+      const groupRef = db.collection("groups").doc(id);
+      const [group, member, ban] = await Promise.all([
+        tx.get(groupRef),
+        tx.get(groupRef.collection("members").doc(uid)),
+        tx.get(groupRef.collection("bans").doc(uid)),
+      ]);
+      if (!group.exists) fail("not-found", "The selected group no longer exists.");
+      if (group.data()?.deletionPending === true) {
+        fail("failed-precondition", "The selected group is being deleted.");
+      }
+      if (ban.exists || (!member.exists &&
+          group.data()?.founderId !== uid && group.data()?.ownerId !== uid)) {
+        fail("permission-denied", "You must be an active member of the selected group.");
+      }
+    }
+
+    if (groupId) await assertGroupMember(groupId);
+    if (!eventId) return;
+
+    const eventRef = db.collection("events").doc(eventId);
+    const [event, participant] = await Promise.all([
+      tx.get(eventRef),
+      tx.get(eventRef.collection("participants").doc(uid)),
+    ]);
+    if (!event.exists) fail("not-found", "The selected event no longer exists.");
+    const data = event.data() || {};
+    if (!["ACTIVE", "active", "scheduled"].includes(String(data.status || ""))) {
+      fail("failed-precondition", "Only an active event can be attached to a Kirari reel.");
+    }
+    if (data.creatorId !== uid && !participant.exists) {
+      fail("permission-denied", "You must be an event participant or its creator.");
+    }
+    const eventGroupIds = data.scope === "multiGroup"
+      ? (Array.isArray(data.groupIds) ? data.groupIds : [])
+      : data.groupId ? [data.groupId] : [];
+    if (groupId && eventGroupIds.length && !eventGroupIds.includes(groupId)) {
+      fail("invalid-argument", "The selected group does not belong to this event.");
+    }
+    for (const id of eventGroupIds) await assertGroupMember(id);
+  }
+
   async function attachViewerState(items, uid) {
     const creatorProfiles = new Map();
     const noAction = { exists: false };
@@ -656,6 +699,7 @@ function createKirariDomain({
         const existing = key.data();
         return { reelId: existing.reelId, storagePath: existing.storagePath, reused: true };
       }
+      await assertContextOwnership(tx, uid, groupId, eventId);
       const lockData = lock.data() || {};
       const lockUntil = lockData.expiresAt?.toMillis?.() || 0;
       if (lock.exists && lockUntil > now) {
