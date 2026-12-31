@@ -1264,29 +1264,51 @@ class _CharactersSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
-    final loading =
-        details.charactersState == LoadingState.loading ||
-        details.staffState == LoadingState.loading;
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.xl,
-          AppSpacing.lg,
-          0,
-        ),
-        child: PubgetSkeleton.card(height: 140),
-      );
-    }
     final hasCharacters = details.characters.isNotEmpty;
-    final hasStaff =
-        details.staffState == LoadingState.loaded && details.staff.isNotEmpty;
-    if (!hasCharacters && !hasStaff) return const SizedBox.shrink();
+    final hasStaff = details.staff.isNotEmpty;
+    final charactersLoading =
+        details.charactersState == LoadingState.loading ||
+        details.charactersState == LoadingState.refreshing;
+    final staffLoading =
+        details.staffState == LoadingState.loading ||
+        details.staffState == LoadingState.refreshing;
+    final charactersFailed =
+        details.charactersState == LoadingState.error ||
+        details.charactersState == LoadingState.offline;
+    final staffFailed =
+        details.staffState == LoadingState.error ||
+        details.staffState == LoadingState.offline;
+
+    if (!hasCharacters &&
+        !hasStaff &&
+        !charactersLoading &&
+        !staffLoading &&
+        !charactersFailed &&
+        !staffFailed) {
+      return const SizedBox.shrink();
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (!hasCharacters && charactersLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: PubgetSkeleton.card(height: 140),
+            ),
+          if (!hasCharacters && charactersFailed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: details.charactersFailure?.message ?? copy.checkConnection,
+                failure: details.charactersFailure,
+                onRetry: details.retryCharacters,
+                retryLabel: copy.retry,
+              ),
+            ),
           if (hasCharacters) ...<Widget>[
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -1369,6 +1391,32 @@ class _CharactersSection extends StatelessWidget {
               ),
             ),
           ],
+          if (!hasStaff && staffLoading)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.lg,
+                0,
+              ),
+              child: PubgetSkeleton.card(height: 140),
+            ),
+          if (!hasStaff && staffFailed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.lg,
+                0,
+              ),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: details.staffFailure?.message ?? copy.checkConnection,
+                failure: details.staffFailure,
+                onRetry: details.retryStaff,
+                retryLabel: copy.retry,
+              ),
+            ),
           if (hasStaff) ...<Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(
