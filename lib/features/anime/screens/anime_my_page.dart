@@ -109,17 +109,17 @@ class _FavoriteCharactersTab extends StatelessWidget {
     final social = maybeAnimeHubSocial(context);
     final library = maybeAnimeLibrary(context);
     final items = social?.userCharacters ?? const [];
-    if (social?.userState == LoadingState.loading) {
+    if (social?.userCharactersState == LoadingState.loading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
         child: PubgetSkeleton.card(height: 160),
       );
     }
-    if (social?.userState == LoadingState.error ||
-        social?.userState == LoadingState.offline) {
+    if (social?.userCharactersState == LoadingState.error ||
+        social?.userCharactersState == LoadingState.offline) {
       return PubgetErrorState(
         title: copy.unableToLoad,
-        message: animeFailureMessage(copy, social?.userFailure),
+        message: animeFailureMessage(copy, social?.userCharactersFailure),
         onRetry: social == null || userId == null
             ? null
             : () => social.loadUser(userId!),
@@ -310,7 +310,18 @@ class _ListsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       children: <Widget>[
-        for (final status in statuses) ...<Widget>[
+        if (!own &&
+            (social?.userListState == LoadingState.error ||
+                social?.userListState == LoadingState.offline))
+          PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(copy, social?.userListFailure),
+            onRetry: social == null || userId == null
+                ? null
+                : () => social.loadUser(userId!),
+          )
+        else
+          for (final status in statuses) ...<Widget>[
           Text(
             // The five personal states are keyed by wire value, so they go
             // through `listStatusLabel`. Printing `AnimeListStatus.label` - the
@@ -353,6 +364,16 @@ class _ListsTab extends StatelessWidget {
               library?.customListsFailure,
             ),
             onRetry: library?.load,
+          )
+        else if (!own &&
+            (social?.userCustomListsState == LoadingState.error ||
+                social?.userCustomListsState == LoadingState.offline))
+          PubgetErrorState(
+            title: copy.unableToLoad,
+            message: animeFailureMessage(copy, social?.userCustomListsFailure),
+            onRetry: social == null || userId == null
+                ? null
+                : () => social.loadUser(userId!),
           )
         else if (customLists.isEmpty)
           Text(
@@ -407,17 +428,17 @@ class _RatingsTab extends StatelessWidget {
     final social = maybeAnimeHubSocial(context);
     final items = social?.userRatings ?? const [];
     final copy = AnimeCopy.of(context);
-    if (social?.userState == LoadingState.loading) {
+    if (social?.userRatingsState == LoadingState.loading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
         child: PubgetSkeleton.card(height: 160),
       );
     }
-    if (social?.userState == LoadingState.error ||
-        social?.userState == LoadingState.offline) {
+    if (social?.userRatingsState == LoadingState.error ||
+        social?.userRatingsState == LoadingState.offline) {
       return PubgetErrorState(
         title: copy.unableToLoad,
-        message: animeFailureMessage(copy, social?.userFailure),
+        message: animeFailureMessage(copy, social?.userRatingsFailure),
         onRetry: social == null || userId == null
             ? null
             : () => social.loadUser(userId!),
