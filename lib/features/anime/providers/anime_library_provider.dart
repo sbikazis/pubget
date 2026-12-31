@@ -40,6 +40,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   bool _saving = false;
   bool _disposed = false;
   String? _userId;
+  int _userGeneration = 0;
   int _loadGeneration = 0;
 
   LoadingState get state => _state;
@@ -91,6 +92,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   void bindUser(String? userId) {
     if (userId == _userId) return;
     _userId = userId;
+    _userGeneration += 1;
     _entries.clear();
     _characterFavorites.clear();
     _customListsById.clear();
@@ -193,6 +195,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     int? rating,
     bool? favorite,
   }) async {
+    final userGeneration = _userGeneration;
     _saving = true;
     _safeNotify();
     final result = await _repository.setEntry(
@@ -202,7 +205,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       rating: rating,
       favorite: favorite,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (entry) {
         _entries[entry.animeId] = entry;
@@ -235,10 +238,11 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   bool isFavorite(String animeId) => entryFor(animeId)?.favorite ?? false;
 
   Future<Result<void>> remove(String animeId) async {
+    final userGeneration = _userGeneration;
     _saving = true;
     _safeNotify();
     final result = await _repository.removeEntry(animeId);
-    if (_disposed) return result;
+    if (!_isCurrentUser(userGeneration)) return result;
     if (result.isSuccess) _entries.remove(animeId);
     _saving = false;
     _safeNotify();
@@ -250,6 +254,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     required String name,
     String? imageUrl,
   }) async {
+    final userGeneration = _userGeneration;
     final previous = _characterFavorites[characterId];
     final next = previous == null;
     if (next) {
@@ -268,7 +273,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       name: name,
       imageUrl: imageUrl,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {
         _analytics?.logEvent(
@@ -295,6 +300,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     String name = '',
     String? imageUrl,
   }) async {
+    final userGeneration = _userGeneration;
     final clamped = rating.clamp(1, 10);
     final previous = _characterFavorites[characterId];
     _characterFavorites[characterId] = CharacterFavorite(
@@ -312,7 +318,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       imageUrl: imageUrl,
       rating: clamped,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {
         _analytics?.logEvent(
@@ -340,6 +346,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     bool private = false,
     List<String> animeIds = const <String>[],
   }) async {
+    final userGeneration = _userGeneration;
     _saving = true;
     _safeNotify();
     final result = await _repository.createCustomList(
@@ -348,7 +355,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       private: private,
       animeIds: animeIds,
     );
-    if (_disposed) return result;
+    if (!_isCurrentUser(userGeneration)) return result;
     result.fold(
       onSuccess: (list) {
         if (list.id.isNotEmpty) {
@@ -379,6 +386,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     String? description,
     bool? private,
   }) async {
+    final userGeneration = _userGeneration;
     final previous = _customListsById[listId];
     if (previous != null) {
       _customListsById[listId] = previous.copyWith(
@@ -395,7 +403,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       description: description,
       private: private,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {},
       onFailure: (failure) {
@@ -409,13 +417,14 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<Result<void>> removeCustomList(String listId) async {
+    final userGeneration = _userGeneration;
     final previous = _customListsById[listId];
     _customListsById.remove(listId);
     _customListDetails.remove(listId);
     _saving = true;
     _safeNotify();
     final result = await _repository.deleteCustomList(listId);
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {
         _analytics?.logEvent('custom_list_deleted');
@@ -431,7 +440,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomList(String listId, {String? userId}) async {
-    final userGeneration = _loadGeneration;
+    final userGeneration = _userGeneration;
     final requestGeneration = ++_customListRequestGeneration;
     _customListRequestGenerations[listId] = requestGeneration;
     _customListLoading.add(listId);
@@ -441,7 +450,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       () => _repository.getCustomList(listId: listId, userId: userId),
     );
     if (_disposed ||
-        userGeneration != _loadGeneration ||
+        userGeneration != _userGeneration ||
         _customListRequestGenerations[listId] != requestGeneration) {
       return;
     }
@@ -463,8 +472,9 @@ final class AnimeLibraryProvider extends ChangeNotifier {
   }
 
   Future<void> loadCustomListMembership(String animeId) async {
+    final userGeneration = _userGeneration;
     final result = await _repository.getCustomListMembership(animeId);
-    if (_disposed) return;
+    if (!_isCurrentUser(userGeneration)) return;
     result.fold(
       onSuccess: (items) {
         _membershipsByAnime[animeId] = items;
@@ -479,6 +489,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     required String animeId,
     String title = '',
   }) async {
+    final userGeneration = _userGeneration;
     final membership = CustomListMembership(
       listId: listId,
       name: _customListsById[listId]?.name ?? '',
@@ -501,7 +512,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       animeId: animeId,
       title: title,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {},
       onFailure: (failure) {
@@ -518,6 +529,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     required String listId,
     required String animeId,
   }) async {
+    final userGeneration = _userGeneration;
     final current =
         _membershipsByAnime[animeId] ?? const <CustomListMembership>[];
     _membershipsByAnime[animeId] = current
@@ -533,7 +545,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
       listId: listId,
       animeId: animeId,
     );
-    if (_disposed) return _asVoid(result);
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
     result.fold(
       onSuccess: (_) {},
       onFailure: (failure) {
@@ -545,6 +557,9 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     _safeNotify();
     return _asVoid(result);
   }
+
+  bool _isCurrentUser(int generation) =>
+      !_disposed && generation == _userGeneration;
 
   Result<void> _asVoid<T>(Result<T> result) {
     return result.fold(
