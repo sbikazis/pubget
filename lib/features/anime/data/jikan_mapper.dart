@@ -89,9 +89,14 @@ AnimeCharacter? mapJikanCharacterEntry(Object? raw) {
 
 List<AnimeCharacter> mapJikanCharacters(Object? raw) {
   if (raw is! List) return const <AnimeCharacter>[];
-  return List<AnimeCharacter>.unmodifiable(
-    raw.map(mapJikanCharacterEntry).whereType<AnimeCharacter>(),
-  );
+  final items = <AnimeCharacter>[];
+  final seen = <String>{};
+  for (final entry in raw) {
+    final character = mapJikanCharacterEntry(entry);
+    if (character == null || !seen.add(character.id)) continue;
+    items.add(character);
+  }
+  return List<AnimeCharacter>.unmodifiable(items);
 }
 
 /// `GET /anime/{id}/staff` returns `[{person, positions}]`. A person can hold
@@ -280,6 +285,7 @@ List<AnimeGenre> _genresFrom(Map<String, dynamic> map) {
 List<VoiceActor> _voiceActors(Object? raw) {
   if (raw is! List) return const <VoiceActor>[];
   final actors = <VoiceActor>[];
+  final seen = <String>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
@@ -287,11 +293,13 @@ List<VoiceActor> _voiceActors(Object? raw) {
     final id = _idOf(person['mal_id']);
     final name = _string(person['name']);
     if (id == null || name == null) continue;
+    final language = _string(map['language']);
+    if (!seen.add(id + '|' + (language?.toLowerCase() ?? ''))) continue;
     actors.add(
       VoiceActor(
         id: id,
         name: name,
-        language: _string(map['language']),
+        language: language,
         imageUrl: _images(person['images']).displayUrl,
         animeTitle: _string(_map(map['anime'])?['title']),
       ),
@@ -306,13 +314,16 @@ List<CharacterAppearance> _appearances(
 }) {
   if (raw is! List) return const <CharacterAppearance>[];
   final items = <CharacterAppearance>[];
+  final seen = <String>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
     final media = _map(map[mediaKey]) ?? map;
     final id = _idOf(media['mal_id']);
     final title = _string(media['title']);
-    if (id == null || title == null || title.isEmpty) continue;
+    if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+      continue;
+    }
     items.add(
       CharacterAppearance(
         id: id,
