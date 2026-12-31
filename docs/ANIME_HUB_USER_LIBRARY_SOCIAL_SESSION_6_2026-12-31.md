@@ -37,8 +37,8 @@
 
 - Canonical Anime IDs remain numeric MAL IDs when available, otherwise `anilist:<native-id>`.
 - Anime model instances now retain provider-scoped aliases (`jikan:<mal-id>`, `anilist:<native-id>`) separately from the canonical ID.
-- Anime Details loads related groups against the requested ID, canonical ID and known provider IDs; duplicate groups are collapsed by group document ID.
-- The group repository maps numeric MAL IDs to the legacy `jikan:<id>` key and maps `jikan:<id>` back to the numeric key. AniList-native IDs remain namespaced.
+- Anime Details loads related groups and Kirari reels against the requested ID, canonical ID and known provider IDs; duplicate groups/reels are collapsed by their document IDs.
+- The group repository maps numeric MAL IDs to the legacy `jikan:<id>` key and maps `jikan:<id>` back to the numeric key. Jikan detail, cast, staff and summary lookups normalize that legacy prefix before calling MAL routes; AniList-native IDs remain namespaced.
 - Existing group records are not rewritten, and group roleplay character keys are not stripped or guessed.
 
 ## Regression coverage added
