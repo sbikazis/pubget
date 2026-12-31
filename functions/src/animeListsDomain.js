@@ -179,6 +179,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
         favorite,
         updatedAt: FieldValue.serverTimestamp(),
       };
+      response = { animeId, status, title, rating, favorite };
       // Keep the profile projection in step with the authoritative list entry
       // in the same transaction, rather than maintaining two client-side writes.
       tx.set(profileRef, { favoriteAnimeIds: nextFavoriteIds }, { merge: true });
