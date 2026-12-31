@@ -476,7 +476,6 @@ class PubgetApp extends StatelessWidget {
         provider.ChangeNotifierProvider<AnimeDetailsProvider>(
           create: (context) => AnimeDetailsProvider(
             repository: context.read<AnimeRepository>(),
-            profiles: context.read<ProfileRepository>(),
             analytics: context.read<Analytics>(),
           ),
         ),
