@@ -28,6 +28,13 @@ final class UnavailableAnimeLibraryRepository
   }) async => _fail();
 
   @override
+  Future<Result<AnimeListEntry>> setFavorite({
+    required String animeId,
+    required bool favorite,
+    String title = '',
+  }) async => _fail();
+
+  @override
   Future<Result<void>> removeEntry(String animeId) async => _fail();
 
   @override
@@ -80,7 +87,6 @@ final class UnavailableAnimeLibraryRepository
     String title = '',
   }) async => _fail();
 
-  @override
   @override
   Future<Result<void>> removeFromCustomList({
     required String listId,
