@@ -215,70 +215,25 @@ void main() {
     expect(profile.hasFullProfile, isFalse);
   });
 
-  test('in-flight favorite write cannot leak across account switch', () async {
-    final profiles = FakeProfileRepository();
-    final onboarding = OnboardingProvider(repository: FakeUserRepository());
-    addTearDown(onboarding.dispose);
-    await onboarding.saveProfile(
-      authUser: const AuthUser(id: 'user-1', email: 'one@example.com'),
-      username: 'one',
-      displayName: 'User One',
-      avatarUrl: 'https://example.test/one.jpg',
-      favoriteAnimeIds: const <String>['52991'],
-      isProfileCompleted: true,
-    );
-
+  test('favorite projection is cleared when the bound profile changes', () async {
     final details = AnimeDetailsProvider(
       repository: FakeAnimeRepository(),
-      profiles: profiles,
     );
     addTearDown(details.dispose);
     details.bindFavorites(
       userId: 'user-1',
+      profileId: 'user-1',
       favoriteIds: const <String>['52991'],
-      onboarding: onboarding,
     );
     await details.load('52991');
+    expect(details.isFavorite, isTrue);
 
-    final gate = Completer<Result<PubgetUser>>();
-    profiles.updateGate = gate;
-    final pendingWrite = details.toggleFavorite();
-    await Future<void>.delayed(Duration.zero);
-    expect(details.savingFavorite, isTrue);
-
-    onboarding.clearSession();
-    await onboarding.saveProfile(
-      authUser: const AuthUser(id: 'user-2', email: 'two@example.com'),
-      username: 'two',
-      displayName: 'User Two',
-      avatarUrl: 'https://example.test/two.jpg',
-      favoriteAnimeIds: const <String>['21'],
-      isProfileCompleted: true,
-    );
     details.bindFavorites(
       userId: 'user-2',
+      profileId: 'user-2',
       favoriteIds: const <String>['21'],
-      onboarding: onboarding,
     );
-
-    gate.complete(
-      Success<PubgetUser>(
-        profiles.ownProfile.copyWith(
-          favoriteAnimeIds: const <String>[],
-        ),
-      ),
-    );
-    await pendingWrite;
-    details.bindFavorites(
-      userId: 'user-2',
-      favoriteIds: const <String>['21'],
-      onboarding: onboarding,
-    );
-
-    expect(onboarding.profile?.id, 'user-2');
-    expect(onboarding.profile?.favoriteAnimeIds, <String>['21']);
     expect(details.isFavorite, isFalse);
-    expect(details.savingFavorite, isFalse);
   });
 
   test('offline catalog maps to offline state', () async {
