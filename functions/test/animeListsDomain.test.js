@@ -203,6 +203,37 @@ test("legacy profile favorite is retained when its list entry is first created",
   assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
 });
 
+test("list callables always scope writes to the authenticated account", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: {
+      userId: "bob",
+      animeId: "21",
+      status: "watching",
+      favorite: true,
+    },
+  });
+  assert.equal(db.store.has("users/alice/anime_lists/21"), true);
+  assert.equal(db.store.has("users/bob/anime_lists/21"), false);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
+test("favorite projection enforces the existing 50-title limit", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", {
+    favoriteAnimeIds: Array.from({ length: 50 }, (_, index) => String(index + 1)),
+  });
+  await assert.rejects(
+    lists.setAnimeListEntry({
+      auth: { uid: "alice" },
+      data: { animeId: "51", status: "watching", favorite: true },
+    }),
+    (error) => error.code === "resource-exhausted",
+  );
+  assert.equal(db.store.has("users/alice/anime_lists/51"), false);
+});
+
 test("list writes are cooldown limited on the server clock", async () => {
   let time = 1000;
   const { lists } = domain({ now: () => time });
