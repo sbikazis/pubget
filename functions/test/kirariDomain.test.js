@@ -195,6 +195,12 @@ test("new upload keeps original-audio reuse disabled unless the creator explicit
         return { doc: () => ({ get: async () => ({ exists: false, data: () => ({}) }) }) };
       }
       if (name === "kirari") return { doc: () => ({}) };
+      if (name === "public_profiles") return {
+        doc: (id) => ({ get: async () => ({
+          exists: id === "mentioned-user",
+          data: () => ({ username: "canonical-fan" }),
+        }) }),
+      };
       throw new Error("unexpected collection " + name);
     },
     runTransaction: async (fn) => fn({
@@ -210,6 +216,10 @@ test("new upload keeps original-audio reuse disabled unless the creator explicit
   const domain = createKirariDomain({
     db, FieldValue: { serverTimestamp: () => "now" },
     HttpsError: TestHttpsError, bucket: {},
+    catalog: {
+      getAnime: async (id) => ({ id, title: "Canonical Anime" }),
+      getCharacter: async (id) => ({ id, name: "Canonical Character" }),
+    },
   });
   await domain.startUpload({
     auth: { uid: "creator" },
@@ -223,11 +233,53 @@ test("new upload keeps original-audio reuse disabled unless the creator explicit
   });
   assert.equal(created.allowOriginalAudioReuse, false);
   assert.deepEqual(created.animeIds, ["jikan:1"]);
-  assert.deepEqual(created.animeMetadata, [{ id: "jikan:1", title: "One Piece" }]);
-  assert.deepEqual(created.characterMetadata, [{ id: "anilist:22", name: "Luffy" }]);
+  assert.deepEqual(created.animeMetadata, [{ id: "jikan:1", title: "Canonical Anime" }]);
+  assert.deepEqual(created.characterMetadata, [{ id: "anilist:22", name: "Canonical Character" }]);
   assert.deepEqual(created.mentions, ["mentioned-user"]);
-  assert.deepEqual(created.mentionMetadata, [{ id: "mentioned-user", username: "fan" }]);
+  assert.deepEqual(created.mentionMetadata, [{ id: "mentioned-user", username: "canonical-fan" }]);
   assert.equal(created.contentCategory, "amv");
+});
+
+test("Kirari upload rejects unknown canonical Anime and Character IDs before writing", async () => {
+  let transactionStarted = false;
+  const db = {
+    collection(name) {
+      if (name === "kirariUploadLocks" || name === "kirariUploadQuotas" || name === "kirariUploadKeys") {
+        return { doc: () => ({}) };
+      }
+      if (name === "kirari") return { doc: () => ({}) };
+      throw new Error("unexpected collection " + name);
+    },
+    runTransaction: async () => { transactionStarted = true; },
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: { serverTimestamp: () => "now" },
+    HttpsError: TestHttpsError, bucket: {},
+    catalog: {
+      getAnime: async () => null,
+      getCharacter: async () => null,
+    },
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: {
+      caption: "", hashtags: [], idempotencyKey: "unknown-catalog-id",
+      animeIds: ["jikan:999999999"], characterIds: ["anilist:999999999"],
+    },
+  }), (error) => error.code === "invalid-argument");
+  assert.equal(transactionStarted, false, "invalid catalog metadata must not reserve quota or create a reel");
+});
+
+test("Kirari upload fails closed when the canonical catalog is unavailable", async () => {
+  const domain = createKirariDomain({
+    db: { collection() { throw new Error("database must not be touched"); } },
+    FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+    catalog: { getAnime: async () => { throw new Error("provider unavailable"); }, getCharacter: async () => null },
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: { caption: "", hashtags: [], idempotencyKey: "catalog-offline-1", animeIds: ["jikan:1"] },
+  }), (error) => error.code === "unavailable");
 });
 
 test("audio catalog returns only approved reusable tracks with a bounded page size", async () => {
