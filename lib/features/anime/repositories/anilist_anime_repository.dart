@@ -557,7 +557,11 @@ query MediaPage(\$search: String, \$page: Int, \$perPage: Int, \$season: MediaSe
           final pageNode = _map(data?['Page']);
           final pageInfo = _map(pageNode?['pageInfo']);
           final media = pageNode?['media'];
-          if (pageNode == null || pageInfo == null || media is! List) {
+          if (pageNode == null ||
+              pageInfo == null ||
+              pageInfo['currentPage'] is! num ||
+              pageInfo['hasNextPage'] is! bool ||
+              media is! List) {
             return const FailureResult<AnimePage>(
               MalformedDataError('AniList returned an invalid media page.'),
             );
