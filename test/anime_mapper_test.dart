@@ -24,6 +24,36 @@ void main() {
     expect(anime.genres.map((g) => g.kind), containsAll(<AnimeTagKind>[AnimeTagKind.genre, AnimeTagKind.theme]));
   });
 
+  test('deduplicates Jikan alternate titles, studios and related entries', () {
+    final anime = mapJikanAnime(<String, Object?>{
+      'mal_id': 900,
+      'title': 'Example',
+      'title_english': 'Example English',
+      'title_synonyms': <String>[
+        'Example English',
+        'Example Alt',
+        'Example Alt',
+      ],
+      'studios': <Object?>[
+        <String, Object?>{'name': 'Studio A'},
+        <String, Object?>{'name': 'Studio A'},
+      ],
+      'relations': <Object?>[
+        <String, Object?>{
+          'relation': 'Sequel',
+          'entry': <Object?>[
+            <String, Object?>{'mal_id': 901, 'name': 'Next', 'type': 'anime'},
+            <String, Object?>{'mal_id': 901, 'name': 'Next', 'type': 'anime'},
+          ],
+        },
+      ],
+    });
+
+    expect(anime?.alternativeTitles, <String>['Example English', 'Example Alt']);
+    expect(anime?.studios, <String>['Studio A']);
+    expect(anime?.relations, hasLength(1));
+  });
+
   test('maps AniList titles, season, sequel relation and canonical IDs', () {
     final anime = mapAniListAnime(<String, Object?>{
       'id': 100,
