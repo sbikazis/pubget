@@ -162,6 +162,79 @@ void main() {
     expect(character.url, 'https://myanimelist.net/character/10');
   });
 
+  test('deduplicates repeated Jikan characters by provider identity', () {
+    final characters = mapJikanCharacters(<Object?>[
+      <String, Object?>{
+        'character': <String, Object?>{'mal_id': 10, 'name': 'Frieren'},
+        'role': 'Main',
+      },
+      <String, Object?>{
+        'character': <String, Object?>{'mal_id': 10, 'name': 'Frieren'},
+        'role': 'Supporting',
+      },
+      <String, Object?>{
+        'character': <String, Object?>{'mal_id': 11, 'name': 'Fern'},
+        'role': 'Main',
+      },
+    ]);
+    expect(characters.map((item) => item.id), <String>['10', '11']);
+  });
+
+  test('deduplicates Jikan staff and preserves all distinct credits', () {
+    final staff = mapJikanStaff(<Object?>[
+      <String, Object?>{
+        'person': <String, Object?>{'mal_id': 44, 'name': 'Staff A'},
+        'positions': <String>['Director'],
+      },
+      <String, Object?>{
+        'person': <String, Object?>{'mal_id': 44, 'name': 'Staff A'},
+        'positions': <String>['Episode Director', 'Director'],
+      },
+    ]);
+    expect(staff, hasLength(1));
+    expect(staff.single.roles, <String>['Director', 'Episode Director']);
+  });
+
+  test('deduplicates AniList character identities and namespaces provider IDs', () {
+    final characters = mapAniListCharacters(<Object?>[
+      <String, Object?>{
+        'id': 10,
+        'name': <String, Object?>{'full': 'Frieren'},
+      },
+      <String, Object?>{
+        'id': 10,
+        'name': <String, Object?>{'full': 'Frieren duplicate'},
+      },
+      <String, Object?>{
+        'id': 11,
+        'name': <String, Object?>{'full': 'Fern'},
+      },
+    ]);
+    expect(characters.map((item) => item.id), <String>['anilist:10', 'anilist:11']);
+    expect(characters.first.name, 'Frieren');
+  });
+
+  test('deduplicates AniList staff while merging distinct roles', () {
+    final staff = mapAniListStaff(<Object?>[
+      <String, Object?>{
+        'node': <String, Object?>{
+          'id': 44,
+          'name': <String, Object?>{'full': 'Staff A'},
+        },
+        'role': 'Director',
+      },
+      <String, Object?>{
+        'node': <String, Object?>{
+          'id': 44,
+          'name': <String, Object?>{'full': 'Staff A'},
+        },
+        'role': 'Episode Director',
+      },
+    ]);
+    expect(staff, hasLength(1));
+    expect(staff.single.roles, <String>['Director', 'Episode Director']);
+  });
+
   test('splits Jikan about text into facts and narrative', () {
     final sections = CharacterAboutSections.parse(
       'Birthday: Unknown\nHeight: 150 cm\n\nAn elf mage who has lived for centuries.',
