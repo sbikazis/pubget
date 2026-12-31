@@ -103,7 +103,7 @@ final class JikanAnimeRepository implements AnimeRepository {
       );
       result.fold(onSuccess: collected.addAll, onFailure: failure.add);
     }
-    if (collected.isEmpty && failure.isNotEmpty) {
+    if (failure.isNotEmpty) {
       return FailureResult<List<Anime>>(failure.first);
     }
     return Success<List<Anime>>(collected);
