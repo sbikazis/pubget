@@ -123,7 +123,6 @@ final class OnboardingProvider extends ChangeNotifier {
       favoriteAnimeIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet(),
     );
     final favoriteFailure = await _syncAnimeFavorites(
-      userId: authUser.id,
       previousFavoriteIds: previousFavoriteIds,
       favoriteIds: requestedIds,
     );
@@ -137,7 +136,6 @@ final class OnboardingProvider extends ChangeNotifier {
   }
 
   Future<Failure?> _syncAnimeFavorites({
-    required String userId,
     required List<String> previousFavoriteIds,
     required List<String> favoriteIds,
   }) async {
