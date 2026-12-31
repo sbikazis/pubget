@@ -95,6 +95,7 @@ class _AnimeSearchPageState extends State<AnimeSearchPage> {
     if (filter.airing != null) count++;
     if (filter.ageRating != null) count++;
     if (filter.hasScoreRange) count++;
+    if (filter.sort != AnimeSearchSort.members) count++;
     return count;
   }
 
@@ -142,6 +143,10 @@ class _AnimeSearchPageState extends State<AnimeSearchPage> {
         _activeChip(copy.ageFilter(filter.ageRating!), () {
           list.applyFilter(filter.copyWith(clearAgeRating: true));
         }, 'age'),
+      if (filter.sort != AnimeSearchSort.members)
+        _activeChip(_sortLabel(filter.sort), () {
+          list.applyFilter(filter.copyWith(sort: AnimeSearchSort.members));
+        }, 'sort'),
       if (filter.hasScoreRange)
         _activeChip(
           copy.scoreRangeLabel(
@@ -179,6 +184,16 @@ class _AnimeSearchPageState extends State<AnimeSearchPage> {
       onDeleted: onRemove,
       deleteIcon: const Icon(Icons.close, size: 16),
     );
+  }
+
+  String _sortLabel(AnimeSearchSort sort) {
+    final copy = AnimeCopy.of(context);
+    return switch (sort) {
+      AnimeSearchSort.members => copy.sortMembers,
+      AnimeSearchSort.title => copy.sortTitle,
+      AnimeSearchSort.newest => copy.sortRecentlyUpdated,
+      AnimeSearchSort.favorites => copy.sortFavorites,
+    };
   }
 
   String _genreName(String id) {
@@ -304,6 +319,7 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
     clearAgeRating: true,
     clearMinScore: true,
     clearMaxScore: true,
+    sort: AnimeSearchSort.members,
   );
 
   double get _minScore => _draft.minScore ?? 0;
@@ -432,6 +448,15 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
                     clearAgeRating: _draft.ageRating == age,
                   ),
                 ),
+              ),
+          ]),
+          _section(copy.sortBy, <Widget>[
+            for (final sort in AnimeSearchSort.values)
+              PubgetSelectionChip(
+                key: Key('filter-sort-${sort.name}'),
+                label: _sortLabel(sort),
+                selected: _draft.sort == sort,
+                onSelected: (_) => _update(_draft.copyWith(sort: sort)),
               ),
           ]),
           _scoreSection(copy),
