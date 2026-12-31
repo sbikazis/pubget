@@ -228,13 +228,31 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     required String animeId,
     required bool favorite,
     String title = '',
-  }) => setStatus(
-    animeId: animeId,
-    status: entryFor(animeId)?.status ?? AnimeListStatus.wantToWatch,
-    title: title,
-    rating: entryFor(animeId)?.rating,
-    favorite: favorite,
-  );
+  }) async {
+    final userGeneration = _userGeneration;
+    _saving = true;
+    _safeNotify();
+    final result = await _repository.setFavorite(
+      animeId: animeId,
+      favorite: favorite,
+      title: title,
+    );
+    if (!_isCurrentUser(userGeneration)) return _asVoid(result);
+    result.fold(
+      onSuccess: (entry) {
+        _entries[entry.animeId] = entry;
+        _state = LoadingState.loaded;
+        _analytics?.logEvent(
+          favorite ? 'anime_favorite' : 'anime_unfavorite',
+          parameters: {'animeId': animeId},
+        );
+      },
+      onFailure: (failure) => _failure = failure,
+    );
+    _saving = false;
+    _safeNotify();
+    return _asVoid(result);
+  }
 
   bool isFavorite(String animeId) => entryFor(animeId)?.favorite ?? false;
 
