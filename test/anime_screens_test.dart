@@ -433,7 +433,6 @@ Widget _harness({
   required Widget child,
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
-  FakeProfileRepository? profiles,
   KirariRepository? kirari,
   OnboardingProvider? onboarding,
   FakeAnimeLibraryRepository? libraryRepository,
@@ -444,10 +443,7 @@ Widget _harness({
     repository: repository,
     debounce: Duration.zero,
   );
-  final details = AnimeDetailsProvider(
-    repository: repository,
-    profiles: profiles,
-  );
+  final details = AnimeDetailsProvider(repository: repository);
   final library = AnimeLibraryProvider(
     repository: libraryRepository ?? FakeAnimeLibraryRepository(),
   )..bindUser('user-1');
