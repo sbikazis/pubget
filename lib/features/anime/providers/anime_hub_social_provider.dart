@@ -105,6 +105,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       _reviews = const <AnimeReview>[];
     }
     _animeId = animeId;
+    _saving = false;
     _animeState = LoadingState.loading;
     _animeFailure = null;
     _safeNotify();
