@@ -131,6 +131,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     const ref = entryRef(userId, animeId);
     const stats = statsRef(animeId);
     const profileRef = db.collection("users").doc(userId);
+    let response;
     await db.runTransaction(async (tx) => {
       const [existing, statsSnap, profileSnap] = await Promise.all([
         tx.get(ref),
@@ -162,6 +163,13 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const nextFavoriteIds = favorite
         ? (hasFavorite ? favoriteIds : [...favoriteIds, animeId])
         : favoriteIds.filter((id) => id !== animeId);
+      const favoriteOnly = !hasStatus &&
+        typeof (request.data && request.data.favorite) === "boolean";
+      if (!existing.exists && favoriteOnly && !favorite) {
+        tx.set(profileRef, { favoriteAnimeIds: nextFavoriteIds }, { merge: true });
+        response = { animeId, favorite: false, removed: true };
+        return;
+      }
       const payload = {
         animeId,
         userId,
@@ -217,8 +225,9 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
       }
+      response = { animeId, status, title, rating, favorite };
     });
-    return { animeId, status, title, rating, favorite };
+    return response;
   }
 
   async function removeAnimeListEntry(request) {
