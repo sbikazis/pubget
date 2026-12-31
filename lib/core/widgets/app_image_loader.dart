@@ -111,7 +111,11 @@ class _AppImageLoaderState extends State<AppImageLoader> {
     return ClipRRect(
       borderRadius: widget.borderRadius ?? BorderRadius.zero,
       child: Stack(
-        fit: StackFit.expand,
+        // Preserve the incoming constraints: some callers (for example,
+        // horizontally scrolling anime cards) intentionally leave height
+        // unconstrained and let the image's intrinsic/aspect-ratio content
+        // determine its size. StackFit.expand asserts in those layouts.
+        fit: StackFit.loose,
         children: [
           if (hasThumbnail)
             _ResolvedThumbnail(
