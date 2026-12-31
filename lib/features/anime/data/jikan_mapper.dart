@@ -27,6 +27,7 @@ Anime? mapJikanAnime(Object? raw) {
     titleArabic: arabic,
     titleJapanese: japanese,
     alternativeTitles: List<String>.unmodifiable(alternatives),
+    providerIds: List<String>.unmodifiable(<String>['jikan:$id']),
     synopsis: _string(map['synopsis']),
     type: _string(map['type']),
     status: _string(map['status']),
