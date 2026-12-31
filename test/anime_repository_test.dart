@@ -214,6 +214,17 @@ void main() {
     expect(result.failureOrNull, isA<MalformedDataError>());
   });
 
+  test('missing Jikan pagination metadata is a malformed page', () async {
+    http.responses['/top/anime'] = const AnimeHttpResponse(
+      statusCode: 200,
+      body: '{"data":[]}',
+    );
+
+    final result = await repository.getPopular();
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('malformed Jikan detail record is not reported as not found', () async {
     http.responses['anime/52991/full'] = const AnimeHttpResponse(
       statusCode: 200,
