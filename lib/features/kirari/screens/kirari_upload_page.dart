@@ -1021,7 +1021,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             Text('Crop position — horizontal', style: Theme.of(context).textTheme.titleMedium),
             Slider(
               min: 0, max: 1, divisions: 100, value: _cropX,
-              label: '\${(_cropX * 100).round()}%',
+              label: '${(_cropX * 100).round()}%',
               onChanged: _busy || _session != null ? null : (value) {
                 setState(() => _cropX = value);
                 _savePendingUpload();
@@ -1030,7 +1030,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             Text('Crop position — vertical', style: Theme.of(context).textTheme.titleMedium),
             Slider(
               min: 0, max: 1, divisions: 100, value: _cropY,
-              label: '\${(_cropY * 100).round()}%',
+              label: '${(_cropY * 100).round()}%',
               onChanged: _busy || _session != null ? null : (value) {
                 setState(() => _cropY = value);
                 _savePendingUpload();
