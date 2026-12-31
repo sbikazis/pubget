@@ -16,10 +16,10 @@ Anime? mapJikanAnime(Object? raw) {
   // The Japanese title has its own field, so the page can label it. It also
   // leaves `alternativeTitles` when it differs from the primary title, so the
   // two are never printed twice.
-  final alternatives = <String>[
+  final alternatives = <String>{
     if (english != null && english != title) english,
     ...synonyms.where((value) => value != title),
-  ];
+  }.toList(growable: false);
 
   return Anime(
     id: id,
@@ -403,13 +403,12 @@ Map<String, dynamic>? _map(Object? raw) {
 
 List<String> _namedList(Object? raw) {
   if (raw is! List) return const <String>[];
-  return raw
-      .map((entry) {
-        if (entry is Map) return _string(entry['name']);
-        return _string(entry);
-      })
-      .whereType<String>()
-      .toList(growable: false);
+  final names = <String>{};
+  for (final entry in raw) {
+    final name = entry is Map ? _string(entry['name']) : _string(entry);
+    if (name != null && name.isNotEmpty) names.add(name);
+  }
+  return names.toList(growable: false);
 }
 
 String? _titleOf(Object? raw) {
