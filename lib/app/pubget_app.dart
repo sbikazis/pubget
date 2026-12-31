@@ -498,10 +498,21 @@ class PubgetApp extends StatelessWidget {
             return library;
           },
         ),
-        provider.ChangeNotifierProvider<AnimeHubSocialProvider>(
-          create: (context) => AnimeHubSocialProvider(
-            repository: context.read<AnimeHubSocialRepository>(),
-          ),
+        provider.ChangeNotifierProxyProvider<
+          AuthProvider,
+          AnimeHubSocialProvider
+        >(
+          create: (context) {
+            final social = AnimeHubSocialProvider(
+              repository: context.read<AnimeHubSocialRepository>(),
+            );
+            social.bindUser(context.read<AuthProvider>().currentUser?.id);
+            return social;
+          },
+          update: (_, auth, social) {
+            social!.bindUser(auth.currentUser?.id);
+            return social;
+          },
         ),
         ...animeHubRuntimeProviders(),
         provider.ChangeNotifierProvider<GameListProvider>(
