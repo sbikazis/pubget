@@ -17,7 +17,6 @@ final class ProfileUpdate {
     this.favoriteQuote,
     this.animeTwin,
     this.socialLinks,
-    this.favoriteAnimeIds,
     this.favoriteAnimes,
     this.profileVisibility,
     this.activityVisibility,
@@ -36,7 +35,6 @@ final class ProfileUpdate {
   final String? favoriteQuote;
   final String? animeTwin;
   final List<ProfileSocialLink>? socialLinks;
-  final List<String>? favoriteAnimeIds;
   final List<String>? favoriteAnimes;
   final String? profileVisibility;
   final String? activityVisibility;
@@ -55,7 +53,6 @@ final class ProfileUpdate {
     if (animeTwin != null) 'animeTwin': animeTwin!.trim(),
     if (socialLinks != null)
       'socialLinks': socialLinks!.map((link) => link.toMap()).toList(),
-    if (favoriteAnimeIds != null) 'favoriteAnimeIds': favoriteAnimeIds,
     if (favoriteAnimes != null) 'favoriteAnimes': favoriteAnimes,
     if (profileVisibility != null) 'profileVisibility': profileVisibility,
     if (activityVisibility != null) 'activityVisibility': activityVisibility,
