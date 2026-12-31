@@ -121,8 +121,9 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     const hasRating = !!request.data && Object.prototype.hasOwnProperty.call(request.data, "rating");
     const ratingRaw = request.data && request.data.rating;
     const requestedRating = ratingRaw == null ? null : Number(ratingRaw);
-    if (!animeId || (hasStatus && !requestedStatus)) {
-      throw new HttpsError("invalid-argument", "animeId and a valid status are required.");
+    const hasFavorite = typeof (request.data && request.data.favorite) === "boolean";
+    if (!animeId || (hasStatus && !requestedStatus) || (!hasStatus && !hasFavorite)) {
+      throw new HttpsError("invalid-argument", "animeId and a valid status or favorite flag are required.");
     }
     if (requestedRating != null && (!Number.isInteger(requestedRating) || requestedRating < 1 || requestedRating > 10)) {
       throw new HttpsError("invalid-argument", "Rating must be an integer from 1 to 10.");
