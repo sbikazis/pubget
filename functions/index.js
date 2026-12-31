@@ -303,6 +303,7 @@ const kirariDomain = createKirariDomain({
   bucket: kirariBucket,
   // Processing is woken by the Firestore trigger below, not by a direct call.
   processVideo: null,
+  catalog: animeCatalog,
 });
 const editsDomain = createEditsDomain({
   db: lazyFirestore,
