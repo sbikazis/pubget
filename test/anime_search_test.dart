@@ -5,6 +5,7 @@ import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/data/anime_search_ranker.dart';
 import 'package:pubget/features/groups/models/group_models.dart';
 import 'package:pubget/features/home/models/home_models.dart';
 import 'package:pubget/features/home/repositories/home_repository.dart';
@@ -80,6 +81,15 @@ void main() {
       "Demashita! Powerpuff Girls Z",
       'Demon Slayer',
     ]);
+  });
+
+  test('search ranker matches Japanese and Arabic canonical titles', () {
+    final japanese = sampleAnime().copyWith(
+      titleArabic: 'فرييرين',
+      titleJapanese: '葬送のフリーレン',
+    );
+    expect(AnimeSearchRanker.matchTier(japanese, '葬送のフリーレン'), 0);
+    expect(AnimeSearchRanker.matchTier(japanese, 'فرييرين'), 0);
   });
 
   test('valid query loads results', () async {
