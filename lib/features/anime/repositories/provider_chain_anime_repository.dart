@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
+import '../data/anime_http_client.dart';
 import '../models/anime_models.dart';
 import 'anime_repository.dart';
 
@@ -179,9 +180,7 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
         _recordFailure(const UnavailableError());
         return result;
       } on Object catch (error) {
-        final mapped = error is Failure
-            ? error
-            : const UnknownError('Unable to load anime right now.');
+        final mapped = animeFailureFromError(error);
         lastFailure = mapped;
         // Keep the most recent provider's failure. A later provider may throw
         // after an earlier provider returned a transient FailureResult.
