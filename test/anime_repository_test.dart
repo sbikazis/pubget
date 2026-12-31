@@ -62,6 +62,13 @@ void main() {
     expect(result.valueOrNull!.studios, <String>['Madhouse']);
   });
 
+  test('legacy jikan-scoped IDs resolve through MAL detail routes', () async {
+    final result = await repository.getAnimeDetails('jikan:52991');
+    expect(result.valueOrNull?.id, '52991');
+    expect(http.calls.single.pathSegments, contains('52991'));
+    expect(http.calls.single.path, isNot(contains('jikan%3A52991')));
+  });
+
   test('characters success', () async {
     final result = await repository.getCharacters('52991');
     expect(result.valueOrNull!.single.name, 'Frieren');
