@@ -80,6 +80,17 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
   });
 
   @override
+  Future<Result<void>> syncFavorites({
+    required List<String> favoriteAnimeIds,
+    Map<String, String> titles = const <String, String>{},
+  }) => _guard(() async {
+    await _call('syncAnimeFavorites', <String, dynamic>{
+      'favoriteAnimeIds': favoriteAnimeIds,
+      'titles': titles,
+    });
+  });
+
+  @override
   Future<Result<void>> removeEntry(String animeId) => _guard(() async {
     await _call('removeAnimeListEntry', <String, dynamic>{'animeId': animeId});
   });
