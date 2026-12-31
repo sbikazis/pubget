@@ -2326,8 +2326,7 @@ class _RelatedWorksSection extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (context, index) {
                 final relation = relations[index];
-                final isAnime =
-                    (relation.type ?? '').trim().toLowerCase() == 'anime';
+                final isAnime = relation.isAnime;
                 return SizedBox(
                   width: 220,
                   child: PubgetCard(
