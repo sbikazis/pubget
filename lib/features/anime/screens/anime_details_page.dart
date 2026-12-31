@@ -93,7 +93,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
           if (anime != null) anime.id,
           ...?anime?.providerIds,
         }.where((id) => id.trim().isNotEmpty).toList(growable: false);
-        await _loadRelatedGroups(groups, ids);
+        unawaited(_loadRelatedGroups(groups, ids));
       }
       await library?.load();
       await social?.loadAnime(widget.animeId);
