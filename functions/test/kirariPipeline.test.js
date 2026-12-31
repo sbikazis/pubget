@@ -2,7 +2,48 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { renditionArgs, editorVideoFilter, outputDurationSeconds, isPortraitVideo, buildAudioAttribution } = require("../src/kirariPipeline");
+const { createKirariPipeline, renditionArgs, editorVideoFilter, outputDurationSeconds, isPortraitVideo, buildAudioAttribution } = require("../src/kirariPipeline");
+
+test("Kirari pipeline fails invalid sources through the leased state machine and releases only its own lock", async () => {
+  const documents = new Map([
+    ["kirari/reel-1", {
+      creatorId: "alice", status: "uploading",
+      originalStoragePath: "kirari/alice/reel-1/source.mp4",
+    }],
+    ["kirariUploadLocks/alice", { reelId: "reel-1" }],
+  ]);
+  const ref = (path) => ({
+    path,
+    get: async () => ({
+      exists: documents.has(path),
+      data: () => ({ ...(documents.get(path) || {}) }),
+    }),
+  });
+  const db = {
+    collection: (name) => ({
+      doc: (id) => ref(name + "/" + id),
+    }),
+    runTransaction: async (work) => work({
+      get: async (target) => ({
+        exists: documents.has(target.path),
+        data: () => ({ ...(documents.get(target.path) || {}) }),
+      }),
+      update: (target, patch) => Object.assign(documents.get(target.path), patch),
+      delete: (target) => documents.delete(target.path),
+    }),
+  };
+  const bucket = { name: "kirari-bucket", file: () => ({}) };
+  const pipeline = createKirariPipeline({ db, bucket });
+  await pipeline({ data: {
+    bucket: "kirari-bucket",
+    name: "kirari/alice/reel-1/source.mp4",
+    size: 0,
+    contentType: "video/mp4",
+    generation: "generation-1",
+  } });
+  assert.equal(documents.get("kirari/reel-1").status, "failed");
+  assert.equal(documents.has("kirariUploadLocks/alice"), false);
+});
 
 test("Kirari rendition ladder always outputs vertical 9:16 dimensions", () => {
   const expected = new Map([[360, 202], [540, 302], [720, 404]]);
