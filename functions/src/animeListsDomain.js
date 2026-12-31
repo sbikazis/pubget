@@ -115,15 +115,16 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       : null;
     const requestedStatus = normalizeStatus(request.data && request.data.status);
     const hasStatus = request.data && request.data.status != null;
-    const title = validString(request.data && request.data.title, 200)
+    const requestedTitle = validString(request.data && request.data.title, 200)
       ? request.data.title.trim()
       : "";
+    const hasRating = !!request.data && Object.prototype.hasOwnProperty.call(request.data, "rating");
     const ratingRaw = request.data && request.data.rating;
-    const rating = ratingRaw == null ? null : Number(ratingRaw);
+    const requestedRating = ratingRaw == null ? null : Number(ratingRaw);
     if (!animeId || (hasStatus && !requestedStatus)) {
       throw new HttpsError("invalid-argument", "animeId and a valid status are required.");
     }
-    if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
+    if (requestedRating != null && (!Number.isInteger(requestedRating) || requestedRating < 1 || requestedRating > 10)) {
       throw new HttpsError("invalid-argument", "Rating must be an integer from 1 to 10.");
     }
     await assertListCooldown(userId, "entry");
@@ -145,6 +146,10 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const status = requestedStatus ||
         (existing.exists ? normalizeStatus(existing.data()?.status) : null) ||
         "want_to_watch";
+      const title = requestedTitle || (existing.exists ? existing.data()?.title || "" : "");
+      const rating = hasRating
+        ? requestedRating
+        : (existing.exists ? existing.data()?.rating ?? null : null);
       const favorite = typeof (request.data && request.data.favorite) === "boolean"
         ? request.data.favorite
         : existing.exists
