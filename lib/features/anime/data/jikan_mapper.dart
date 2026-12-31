@@ -104,8 +104,7 @@ List<AnimeCharacter> mapJikanCharacters(Object? raw) {
 /// collapsed into a single card by their MAL id.
 List<AnimeStaff> mapJikanStaff(Object? raw) {
   if (raw is! List) return const <AnimeStaff>[];
-  final staff = <AnimeStaff>[];
-  final seen = <String>{};
+  final staff = <String, AnimeStaff>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
@@ -113,7 +112,7 @@ List<AnimeStaff> mapJikanStaff(Object? raw) {
     if (person is! Map) continue;
     final id = _idOf(person['mal_id']);
     final name = _string(person['name']);
-    if (id == null || name == null || name.isEmpty || !seen.add(id)) continue;
+    if (id == null || name == null || name.isEmpty) continue;
     final positions = map['positions'];
     final roles = <String>[
       if (positions is List)
@@ -122,16 +121,24 @@ List<AnimeStaff> mapJikanStaff(Object? raw) {
             position.trim(),
     ];
     final images = _images(person['images']);
-    staff.add(
-      AnimeStaff(
+    final previous = staff[id];
+    if (previous == null) {
+      staff[id] = AnimeStaff(
         id: id,
         name: name,
         imageUrl: images.largeUrl ?? images.displayUrl,
-        roles: List<String>.unmodifiable(roles),
-      ),
-    );
+        roles: List<String>.unmodifiable(roles.toSet()),
+      );
+    } else {
+      staff[id] = AnimeStaff(
+        id: id,
+        name: previous.name,
+        imageUrl: previous.imageUrl ?? images.largeUrl ?? images.displayUrl,
+        roles: List<String>.unmodifiable(<String>{...previous.roles, ...roles}),
+      );
+    }
   }
-  return List<AnimeStaff>.unmodifiable(staff);
+  return List<AnimeStaff>.unmodifiable(staff.values);
 }
 
 AnimeCharacter? mapJikanCharacterFull(Object? raw) {
