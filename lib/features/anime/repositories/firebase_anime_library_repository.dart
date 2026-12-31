@@ -67,6 +67,7 @@ final class FirebaseAnimeLibraryRepository implements AnimeLibraryRepository {
       'favorite': favorite,
       'title': title,
     });
+    if (data['removed'] == true) return null;
     return AnimeListEntry(
       animeId: data['animeId'] as String? ?? animeId,
       status: AnimeListStatusCodec.tryParse(data['status'] as String?) ??
