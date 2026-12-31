@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pubget/features/anime/data/anilist_mapper.dart';
 import 'package:pubget/features/anime/data/jikan_mapper.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 
@@ -21,6 +22,67 @@ void main() {
     expect(anime.images.thumbnailUrl, 'https://example.test/thumb.jpg');
     expect(anime.trailerUrl, 'https://youtube.test/watch?v=abc');
     expect(anime.genres.map((g) => g.kind), containsAll(<AnimeTagKind>[AnimeTagKind.genre, AnimeTagKind.theme]));
+  });
+
+  test('maps AniList titles, season, sequel relation and canonical IDs', () {
+    final anime = mapAniListAnime(<String, Object?>{
+      'id': 100,
+      'idMal': 52991,
+      'title': <String, Object?>{
+        'userPreferred': 'Frieren',
+        'romaji': 'Sousou no Frieren',
+        'english': "Frieren: Beyond Journey's End",
+        'native': '葬送のフリーレン',
+      },
+      'status': 'FINISHED',
+      'season': 'FALL',
+      'startDate': <String, Object?>{'year': 2023, 'month': 9, 'day': 29},
+      'relations': <String, Object?>{
+        'edges': <Object?>[
+          <String, Object?>{
+            'relationType': 'SEQUEL',
+            'node': <String, Object?>{
+              'id': 101,
+              'title': <String, Object?>{'romaji': 'Next Season'},
+              'type': 'ANIME',
+              'format': 'TV',
+            },
+          },
+          <String, Object?>{
+            'relationType': 'PREQUEL',
+            'node': <String, Object?>{
+              'id': 102,
+              'idMal': 700,
+              'title': <String, Object?>{'romaji': 'Previous Season'},
+              'type': 'ANIME',
+              'format': 'TV',
+            },
+          },
+        ],
+      },
+    });
+
+    expect(anime, isNotNull);
+    expect(anime!.id, '52991');
+    expect(anime.title, 'Frieren');
+    expect(anime.titleJapanese, '葬送のフリーレン');
+    expect(anime.alternativeTitles, contains('Sousou no Frieren'));
+    expect(anime.alternativeTitles, contains("Frieren: Beyond Journey's End"));
+    expect(anime.season, AnimeSeason.fall);
+    expect(anime.year, 2023);
+    expect(anime.relations, hasLength(2));
+    expect(anime.relations.first.id, 'anilist:101');
+    expect(anime.relations.first.relation, 'sequel');
+    expect(anime.relations.last.id, '700');
+  });
+
+  test('maps AniList native-only IDs into a separate namespace', () {
+    final anime = mapAniListAnime(<String, Object?>{
+      'id': 987,
+      'title': <String, Object?>{'romaji': 'Native only'},
+    });
+
+    expect(anime?.id, 'anilist:987');
   });
 
   test('maps characters including voice actors', () {
