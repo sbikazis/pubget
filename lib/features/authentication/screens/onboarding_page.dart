@@ -503,7 +503,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           );
     if (!mounted) return;
     if (result is Success) {
-      await context.read<AnimeLibraryProvider>().load();
+      await context.read<AnimeLibraryProvider?>()?.load();
       if (!mounted) return;
       await AppNavigation.go(context, '/home');
     }
