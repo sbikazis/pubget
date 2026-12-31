@@ -125,12 +125,32 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
       throw new HttpsError("invalid-argument", "Rating must be an integer from 1 to 10.");
     }
-    const favorite = request.data && request.data.favorite === true;
     await assertListCooldown(userId, "entry");
     const ref = entryRef(userId, animeId);
     const stats = statsRef(animeId);
+    const profileRef = db.collection("users").doc(userId);
     await db.runTransaction(async (tx) => {
-      const [existing, statsSnap] = await Promise.all([tx.get(ref), tx.get(stats)]);
+      const [existing, statsSnap, profileSnap] = await Promise.all([
+        tx.get(ref),
+        tx.get(stats),
+        tx.get(profileRef),
+      ]);
+      // Favorite is an independent flag. Status/rating-only edits must not
+      // silently clear it when older clients omit the optional field.
+      const favorite = typeof (request.data && request.data.favorite) === "boolean"
+        ? request.data.favorite
+        : existing.exists && existing.data()?.favorite === true;
+      const profile = profileSnap.data() || {};
+      const favoriteIds = Array.isArray(profile.favoriteAnimeIds)
+        ? [...new Set(profile.favoriteAnimeIds.filter((id) => typeof id === "string"))]
+        : [];
+      const hasFavorite = favoriteIds.includes(animeId);
+      if (favorite && !hasFavorite && favoriteIds.length >= 50) {
+        throw new HttpsError("resource-exhausted", "You can favorite up to 50 anime.");
+      }
+      const nextFavoriteIds = favorite
+        ? (hasFavorite ? favoriteIds : [...favoriteIds, animeId])
+        : favoriteIds.filter((id) => id !== animeId);
       const payload = {
         animeId,
         userId,
@@ -140,6 +160,9 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
         favorite,
         updatedAt: FieldValue.serverTimestamp(),
       };
+      // Keep the profile projection in step with the authoritative list entry
+      // in the same transaction, rather than maintaining two client-side writes.
+      tx.set(profileRef, { favoriteAnimeIds: nextFavoriteIds }, { merge: true });
       const statsData = statsSnap.data() || {};
       // The five-state breakdown is server-authoritative, so a status change
       // moves the previous bucket out and the new one in inside the same
@@ -196,8 +219,13 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     await assertListCooldown(userId, "entry");
     const ref = entryRef(userId, animeId);
     const stats = statsRef(animeId);
+    const profileRef = db.collection("users").doc(userId);
     await db.runTransaction(async (tx) => {
-      const [existing, statsSnap] = await Promise.all([tx.get(ref), tx.get(stats)]);
+      const [existing, statsSnap, profileSnap] = await Promise.all([
+        tx.get(ref),
+        tx.get(stats),
+        tx.get(profileRef),
+      ]);
       if (!existing.exists) return;
       if (existing.data()?.userId && existing.data().userId !== userId) {
         throw new HttpsError("permission-denied", "This list entry belongs to another account.");
@@ -206,6 +234,13 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       // one this entry was counted in, legacy spellings included.
       const previousStatus = canonicalStatus(existing.data()?.status);
       tx.delete(ref);
+      const profile = profileSnap.data() || {};
+      if (Array.isArray(profile.favoriteAnimeIds) &&
+          profile.favoriteAnimeIds.includes(animeId)) {
+        tx.set(profileRef, {
+          favoriteAnimeIds: profile.favoriteAnimeIds.filter((id) => id !== animeId),
+        }, { merge: true });
+      }
       if (statsSnap.exists) {
         const statsData = statsSnap.data() || {};
         // Release the status bucket this entry was counted in. The early
