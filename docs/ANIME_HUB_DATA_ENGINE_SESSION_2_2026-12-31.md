@@ -22,9 +22,11 @@
 - Legacy unprefixed numeric native IDs remain ambiguous because the previous schema did not persist provider provenance. They continue to resolve MAL-first for compatibility. No destructive automatic migration is safe without reconciling each stored ID against its original provider; this limitation is explicitly recorded in the rebuild contract.
 
 ### 3. Malformed response handling
-- Jikan page/list adapters reject non-list `data` envelopes.
+- Jikan page/list adapters reject non-list `data` envelopes; page responses also require pagination metadata.
+- Jikan detail records distinguish a true null/not-found response from a non-null malformed record.
 - Jikan pages/lists with non-empty raw data but no valid mapped records return `MalformedDataError`, not an empty successful result.
-- AniList media pages require valid `Page`, `pageInfo` and list-shaped `media`.
+- AniList media pages require valid `Page`, `pageInfo.currentPage`, `pageInfo.hasNextPage` and list-shaped `media`.
+- AniList detail records with an identity/title mapping failure return `MalformedDataError`, not not-found.
 - AniList pages with non-empty media but no valid mapped anime return `MalformedDataError`.
 - AniList batch summaries reject malformed media payloads rather than coercing them into empty arrays.
 - Both providers fail a summary batch if any chunk fails; they no longer return a partial successful list as if hydration completed.
@@ -37,9 +39,10 @@
 - Namespaced AniList-only anime detail IDs fall through to AniList.
 - Namespaced AniList summary IDs use only the native ID query.
 - Legacy numeric ID summary fallback remains covered.
-- Jikan malformed page envelopes and all-invalid pages return typed failures.
+- Jikan malformed page/detail envelopes, missing pagination and all-invalid pages return typed failures.
 - Jikan summary batches containing namespaced AniList IDs request provider failover.
 - Partial AniList summary batches fail rather than exposing incomplete hydration as success.
+- AniList missing pagination fields and malformed detail records return typed failures.
 - AniList mapping tests cover alternate titles, Japanese/native title, season/year and sequel/prequel relations.
 - AniList malformed page envelopes return typed failures.
 
