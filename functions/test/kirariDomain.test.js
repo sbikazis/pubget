@@ -1428,6 +1428,63 @@ test("owners can read an appealable reel while guests and other users get not-fo
   }
 });
 
+test("concurrent Kirari processing retries claim the failed reel only once", async () => {
+  const reel = {
+    creatorId: "alice", status: "failed",
+    originalStoragePath: "kirari/alice/reel-retry/source.mp4",
+    storagePath: "kirari/alice/reel-retry/source.mp4",
+  };
+  const ref = {
+    get: async () => ({ exists: true, data: () => ({ ...reel }) }),
+  };
+  let transactionQueue = Promise.resolve();
+  let processingClaims = 0;
+  const db = {
+    collection: (name) => ({
+      doc: () => name === "kirari" ? ref : {},
+    }),
+    runTransaction: async (work) => {
+      let release;
+      const previous = transactionQueue;
+      transactionQueue = new Promise((resolve) => { release = resolve; });
+      await previous;
+      try {
+        return await work({
+          get: async () => ({ exists: true, data: () => ({ ...reel }) }),
+          update: (_target, patch) => {
+            if (patch.status === "processing") processingClaims += 1;
+            Object.assign(reel, patch);
+          },
+        });
+      } finally {
+        release();
+      }
+    },
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: {
+      serverTimestamp: () => new Date(),
+      delete: () => ({ __fieldValue: "delete" }),
+    },
+    HttpsError: TestHttpsError,
+    bucket: {
+      file: () => ({
+        exists: async () => [true],
+        getMetadata: async () => [{ size: 4096, contentType: "video/mp4" }],
+      }),
+    },
+  });
+  const request = { auth: { uid: "alice" }, data: { reelId: "reel-retry" } };
+  const results = await Promise.all([
+    domain.retryProcessing(request),
+    domain.retryProcessing(request),
+  ]);
+  assert.deepEqual(results.map((item) => item.status), ["processing", "processing"]);
+  assert.equal(processingClaims, 1, "only one retry may claim the processing transition");
+  assert.equal(reel.status, "processing");
+});
+
 test("free-plan source fallback publishes an unedited R2 source without waiting for FFmpeg", async () => {
   const sourcePath = "kirari/alice/reel-1/source.mp4";
   const coverPath = "kirari/alice/reel-1/cover-source.jpg";
