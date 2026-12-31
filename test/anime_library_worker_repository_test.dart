@@ -65,9 +65,10 @@ void main() {
       title: 'One Piece',
     );
     expect(favorite, isA<Success<AnimeListEntry>>());
-    expect((favorite as Success<AnimeListEntry>).value.status, AnimeListStatus.completed);
-    expect(favorite.value.rating, 10);
-    expect(favorite.value.favorite, isTrue);
+    final favoriteEntry = (favorite as Success<AnimeListEntry>).value;
+    expect(favoriteEntry.status, AnimeListStatus.completed);
+    expect(favoriteEntry.rating, 10);
+    expect(favoriteEntry.favorite, isTrue);
     expect(worker.calls[2].$2, <String, dynamic>{
       'animeId': '21',
       'favorite': true,
