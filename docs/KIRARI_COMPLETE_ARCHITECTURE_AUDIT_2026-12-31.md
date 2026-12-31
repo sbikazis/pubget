@@ -99,7 +99,7 @@ GitHub Actions for the audited main commit `fe07948a37864d84ff35946c88fa806c317a
 
 ## 6. Historical PR reconciliation
 
-Previous Kirari work is already merged, including PRs #173, #179, #194, #197, #199, #208, #209, #232 and #233. The R2 media migration and the December Anime Hub integration work are also already represented in current main. No open Kirari-specific PR was found in the inspected PR search. PR #272 is the separate Anime Hub workstream and is not part of this Kirari audit branch.
+Previous Kirari work already merged includes PRs #173, #194, #197, #199, #208, #209, #232 and #233. PR #179 is closed without merge and is not treated as merged evidence. The R2 media migration and the December Anime Hub integration work are represented in current main. No open Kirari-specific PR was found before this audit PR was opened. PR #272 is the separate Anime Hub workstream and is not part of this Kirari audit branch.
 
 Do not reimplement merged functionality. Reuse and extend existing contracts.
 
