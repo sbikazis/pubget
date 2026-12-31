@@ -336,6 +336,10 @@ exports.setAnimeListEntry = onCall(
   { region: "us-central1" },
   animeListsDomain.setAnimeListEntry,
 );
+exports.syncAnimeFavorites = onCall(
+  { region: "us-central1" },
+  animeListsDomain.syncAnimeFavorites,
+);
 exports.removeAnimeListEntry = onCall(
   { region: "us-central1" },
   animeListsDomain.removeAnimeListEntry,
