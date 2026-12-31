@@ -1,7 +1,7 @@
 "use strict";
 
 const { moderateEditCopy } = require("./contentFilter");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 
 const KIRARI = Object.freeze({
   schemaVersion: 1,
@@ -696,6 +696,11 @@ function createKirariDomain({
       }
     }
     if (!idempotencyKey) fail("invalid-argument", "An upload idempotency key is required.");
+    const requestFingerprint = createHash("sha256").update(JSON.stringify({
+      caption, hashtags, audioId, editSettings, allowOriginalAudioReuse,
+      animeIds, characterIds, mentions, contentCategory, groupId, eventId,
+      durationSeconds: requestedDuration,
+    })).digest("hex");
     const day = new Date().toISOString().slice(0, 10);
     const lockRef = db.collection("kirariUploadLocks").doc(uid);
     const quotaRef = db.collection("kirariUploadQuotas").doc(`${uid}_${day}`);
@@ -710,6 +715,10 @@ function createKirariDomain({
       await assertContextOwnership(tx, uid, groupId, eventId);
       if (key.exists) {
         const existing = key.data();
+        if (existing.requestFingerprint &&
+            existing.requestFingerprint !== requestFingerprint) {
+          fail("already-exists", "This idempotency key belongs to a different upload request.");
+        }
         return { reelId: existing.reelId, storagePath: existing.storagePath, reused: true };
       }
       const lockData = lock.data() || {};
@@ -751,7 +760,7 @@ function createKirariDomain({
         uid, day, count: used + 1, updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       tx.create(keyRef, {
-        uid, reelId: ref.id, storagePath,
+        uid, reelId: ref.id, storagePath, requestFingerprint,
         createdAt: FieldValue.serverTimestamp(),
       });
       return { reelId: ref.id, storagePath, reused: false };
