@@ -203,6 +203,65 @@ test("legacy profile favorite is retained when its list entry is first created",
   assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
 });
 
+test("batch favorite sync reconciles profile and list entries atomically", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["20", "21"] });
+  db.store.set("users/alice/anime_lists/20", {
+    animeId: "20",
+    userId: "alice",
+    status: "watching",
+    title: "Old favorite",
+    rating: 8,
+    favorite: true,
+  });
+  db.store.set("users/alice/anime_lists/22", {
+    animeId: "22",
+    userId: "alice",
+    status: "completed",
+    title: "Existing title",
+    rating: 9,
+    favorite: false,
+  });
+
+  const result = await lists.syncAnimeFavorites({
+    auth: { uid: "alice" },
+    data: {
+      favoriteAnimeIds: ["22", "23"],
+      titles: { "23": "New favorite" },
+    },
+  });
+
+  assert.deepEqual(result.favoriteAnimeIds, ["22", "23"]);
+  assert.equal(db.store.get("users/alice/anime_lists/20").favorite, false);
+  assert.equal(db.store.get("users/alice/anime_lists/20").status, "watching");
+  assert.equal(db.store.has("users/alice/anime_lists/21"), false);
+  assert.equal(db.store.get("users/alice/anime_lists/22").favorite, true);
+  assert.equal(db.store.get("users/alice/anime_lists/22").status, "completed");
+  assert.equal(db.store.get("users/alice/anime_lists/22").rating, 9);
+  assert.equal(db.store.get("users/alice/anime_lists/23").status, "want_to_watch");
+  assert.equal(db.store.get("users/alice/anime_lists/23").title, "New favorite");
+  assert.equal(db.store.get("users/alice/anime_lists/23").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["22", "23"]);
+});
+
+test("batch favorite sync validates IDs and keeps the 50-title limit", async () => {
+  const { lists } = domain();
+  await assert.rejects(
+    lists.syncAnimeFavorites({
+      auth: { uid: "alice" },
+      data: { favoriteAnimeIds: Array.from({ length: 51 }, (_, index) => String(index + 1)) },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+  await assert.rejects(
+    lists.syncAnimeFavorites({
+      auth: { uid: "alice" },
+      data: { favoriteAnimeIds: ["21"], titles: { "22": "wrong owner" } },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
 test("list callables always scope writes to the authenticated account", async () => {
   const { lists, db } = domain();
   await lists.setAnimeListEntry({
