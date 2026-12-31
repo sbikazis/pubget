@@ -80,7 +80,7 @@ isAdult''';
       template: <String, Object?>{if (text.isNotEmpty) 'search': text},
       page: page,
       limit: limit,
-      sort: text.isNotEmpty ? 'SEARCH_MATCH' : _sort(resolved.sort),
+      sort: _sort(resolved.sort),
     );
   }
 
