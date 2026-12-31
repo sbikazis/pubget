@@ -651,8 +651,8 @@ function createKirariDomain({
       if (!KIRARI_CONTENT_CATEGORIES.has(contentCategory)) {
         throw new Error("contentCategory is not supported.");
       }
-      groupId = request.data?.groupId == null ? null : inputString(request.data.groupId, 128, "groupId");
-      eventId = request.data?.eventId == null ? null : inputString(request.data.eventId, 128, "eventId");
+      groupId = request.data?.groupId == null ? null : inputId(request.data.groupId, "groupId");
+      eventId = request.data?.eventId == null ? null : inputId(request.data.eventId, "eventId");
     } catch (error) {
       fail("invalid-argument", error.message);
     }
