@@ -392,7 +392,7 @@ function isFeedCursorAfter(score, id, afterScore, afterId) {
 
 function createKirariDomain({
   db, FieldValue, HttpsError, bucket, processVideo, sourceFallback = false,
-  feedScanLimit = KIRARI.feedScanLimit,
+  catalog = null, feedScanLimit = KIRARI.feedScanLimit,
 }) {
   const reels = () => db.collection("kirari");
   const fail = (code, message) => { throw new HttpsError(code, message); };
@@ -424,6 +424,36 @@ function createKirariDomain({
     return id;
   }
   function reelRef(id) { return reels().doc(inputId(id, "reelId")); }
+
+  // Catalog identifiers are untrusted client input. Resolve them through the
+  // same canonical provider/cache used by Anime Hub and roleplay; never persist
+  // a client-supplied title or character name as authoritative metadata.
+  async function resolveCatalogMetadata(animeIds, characterIds) {
+    if ((animeIds.length || characterIds.length) && !catalog) {
+      fail("failed-precondition", "The canonical Anime catalog is unavailable.");
+    }
+    try {
+      const [anime, characters] = await Promise.all([
+        Promise.all(animeIds.map((id) => catalog.getAnime(id))),
+        Promise.all(characterIds.map((id) => catalog.getCharacter(id))),
+      ]);
+      if (anime.some((item, index) => !item || item.id !== animeIds[index] ||
+          typeof item.title !== "string" || !item.title.trim())) {
+        fail("invalid-argument", "One or more Anime tags do not exist in the canonical catalog.");
+      }
+      if (characters.some((item, index) => !item || item.id !== characterIds[index] ||
+          typeof item.name !== "string" || !item.name.trim())) {
+        fail("invalid-argument", "One or more Character tags do not exist in the canonical catalog.");
+      }
+      return {
+        animeMetadata: anime.map((item) => ({ id: item.id, title: item.title.trim().slice(0, 120) })),
+        characterMetadata: characters.map((item) => ({ id: item.id, name: item.name.trim().slice(0, 120) })),
+      };
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      fail("unavailable", "The canonical Anime catalog could not validate this upload. Try again.");
+    }
+  }
 
   async function attachViewerState(items, uid) {
     const creatorProfiles = new Map();
@@ -540,10 +570,7 @@ function createKirariDomain({
     try {
       animeIds = normalizeEntityIds(request.data?.animeIds, "animeIds", 5);
       characterIds = normalizeEntityIds(request.data?.characterIds, "characterIds", 20);
-      animeMetadata = normalizeCatalogMetadata(request.data?.animeMetadata, animeIds, "animeMetadata", "title");
-      characterMetadata = normalizeCatalogMetadata(request.data?.characterMetadata, characterIds, "characterMetadata", "name");
       mentions = normalizeMentions(request.data?.mentions);
-      mentionMetadata = normalizeCatalogMetadata(request.data?.mentionMetadata, mentions, "mentionMetadata", "username");
       contentCategory = request.data?.contentCategory == null
         ? "anime_edit" : String(request.data.contentCategory);
       if (!KIRARI_CONTENT_CATEGORIES.has(contentCategory)) {
@@ -553,6 +580,27 @@ function createKirariDomain({
       eventId = request.data?.eventId == null ? null : inputString(request.data.eventId, 128, "eventId");
     } catch (error) {
       fail("invalid-argument", error.message);
+    }
+    const canonicalMetadata = await resolveCatalogMetadata(animeIds, characterIds);
+    animeMetadata = canonicalMetadata.animeMetadata;
+    characterMetadata = canonicalMetadata.characterMetadata;
+    // Mentions are resolved from the server-owned public projection. A client
+    // cannot forge a username or attach a mention to a nonexistent account.
+    if (mentions.length) {
+      const profiles = await Promise.all(mentions.map((id) =>
+        db.collection("public_profiles").doc(id).get(),
+      ));
+      if (profiles.some((profile) => !profile.exists)) {
+        fail("invalid-argument", "One or more mentioned accounts do not exist.");
+      }
+      mentionMetadata = profiles.map((profile, index) => {
+        const data = profile.data() || {};
+        const username = String(data.username || data.displayName || "").trim();
+        if (!username) fail("failed-precondition", "A mentioned account has no public username.");
+        return { id: mentions[index], username: username.slice(0, 80) };
+      });
+    } else {
+      mentionMetadata = [];
     }
     if (audioId) {
       const audioSnap = await db.collection("kirariAudio").doc(audioId).get();
