@@ -219,6 +219,29 @@ test("list callables always scope writes to the authenticated account", async ()
   assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
 });
 
+test("favorite-only writes preserve existing status, title and rating", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: {
+      animeId: "21",
+      status: "completed",
+      title: "One Piece",
+      rating: 9,
+      favorite: false,
+    },
+  });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", favorite: true },
+  });
+  const entry = db.store.get("users/alice/anime_lists/21");
+  assert.equal(entry.status, "completed");
+  assert.equal(entry.title, "One Piece");
+  assert.equal(entry.rating, 9);
+  assert.equal(entry.favorite, true);
+});
+
 test("favorite projection enforces the existing 50-title limit", async () => {
   const { lists, db } = domain();
   db.store.set("users/alice", {
