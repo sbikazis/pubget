@@ -192,8 +192,15 @@ String? anilistIdOf(Object? raw) {
 /// AniList-fetched entries keyed on the same ids the primary Jikan provider
 /// uses, so the durable cache, community ratings and favorites do not fork
 /// into two id spaces when the active provider changes.
-String? anilistCanonicalId(Map<String, dynamic> node) =>
-    anilistIdOf(node['idMal']) ?? anilistIdOf(node['id']);
+String? anilistCanonicalId(Map<String, dynamic> node) {
+  final malId = anilistIdOf(node['idMal']);
+  if (malId != null) return malId;
+  final nativeId = anilistIdOf(node['id']);
+  // Native AniList ids occupy a different namespace from MAL ids. Keeping
+  // that namespace in the canonical key prevents a numeric collision from
+  // silently resolving to an unrelated MAL title.
+  return nativeId == null ? null : 'anilist:$nativeId';
+}
 
 String? anilistTitle(Object? raw) {
   final map = _map(raw);
