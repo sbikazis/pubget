@@ -222,6 +222,11 @@ function createKirariPipeline({ db, bucket }) {
             latest.data()?.status !== "preparing" ||
             !transitionStatus(latest.data()?.status, "published")) return false;
         const latestTrack = audioTrack?.exists ? await tx.get(audioTrack.ref) : null;
+        if (audioTrack?.exists && (!latestTrack?.exists ||
+            latestTrack.data()?.status !== "approved" ||
+            latestTrack.data()?.allowReuse !== true)) {
+          throw new Error("Selected Kirari audio is no longer approved for reuse.");
+        }
         if (latestTrack?.exists && latest.data()?.audioUsageCounted !== true) {
           tx.update(audioTrack.ref, {
             usageCount: Math.max(0, Number(latestTrack.data()?.usageCount) || 0) + 1,
