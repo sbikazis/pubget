@@ -163,6 +163,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Object? charactersError;
   Failure? characterDetailsFailure;
   Object? characterDetailsError;
+  String? characterDetailsReturnedId;
   Failure? nextPageFailure;
   Object? summariesError;
   bool filterSearchByQuery;
@@ -336,7 +337,7 @@ final class FakeAnimeRepository implements AnimeRepository {
     final preview = match.isEmpty ? null : match.first;
     return Success<AnimeCharacter>(
       AnimeCharacter(
-        id: characterId,
+        id: characterDetailsReturnedId ?? characterId,
         name: preview?.name ?? 'Frieren',
         imageUrl: preview?.imageUrl,
         role: preview?.role,
