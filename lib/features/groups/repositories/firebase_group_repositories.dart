@@ -23,9 +23,8 @@ List<String> animeGroupLookupIds(String animeId) {
   final ids = <String>{id};
   if (id.startsWith('jikan:')) {
     final malId = id.substring('jikan:'.length);
-    if (int.tryParse(malId) case final parsed? when parsed > 0) {
-      ids.add(malId);
-    }
+    final parsed = int.tryParse(malId);
+    if (parsed != null && parsed > 0) ids.add(malId);
   } else if (!id.startsWith('anilist:')) {
     final malId = int.tryParse(id);
     if (malId != null && malId > 0) ids.add('jikan:$id');
