@@ -392,7 +392,7 @@ final class AnimeListProvider extends ChangeNotifier {
   void searchChanged(String query) {
     _searchDebounce?.cancel();
     _query = query;
-    _filter = _filter.copyWith(text: query, sort: AnimeSearchSort.members);
+    _filter = _filter.copyWith(text: query);
     _failure = null;
     _previewFromSnapshot();
     _scheduleSearch();
@@ -408,7 +408,7 @@ final class AnimeListProvider extends ChangeNotifier {
 
   void applyFilter(AnimeSearchFilter filter) {
     _searchDebounce?.cancel();
-    _filter = filter.copyWith(text: _query, sort: AnimeSearchSort.members);
+    _filter = filter.copyWith(text: _query);
     _failure = null;
     _previewFromSnapshot();
     _scheduleSearch(immediate: true);
@@ -507,7 +507,10 @@ final class AnimeListProvider extends ChangeNotifier {
 
   Future<void> _runSearch({required int generation}) async {
     _catalog = null;
+    _latest = false;
     _genreId = null;
+    _studioId = null;
+    _studioName = null;
     _year = null;
     _season = null;
     _title = 'Search';
