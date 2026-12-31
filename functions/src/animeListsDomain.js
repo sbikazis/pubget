@@ -122,7 +122,8 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     const ratingRaw = request.data && request.data.rating;
     const requestedRating = ratingRaw == null ? null : Number(ratingRaw);
     const hasFavorite = typeof (request.data && request.data.favorite) === "boolean";
-    if (!animeId || (hasStatus && !requestedStatus) || (!hasStatus && !hasFavorite)) {
+    if (!animeId || animeId.includes("/") ||
+        (hasStatus && !requestedStatus) || (!hasStatus && !hasFavorite)) {
       throw new HttpsError("invalid-argument", "animeId and a valid status or favorite flag are required.");
     }
     if (requestedRating != null && (!Number.isInteger(requestedRating) || requestedRating < 1 || requestedRating > 10)) {
@@ -236,7 +237,9 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     const userId = uid(request);
     const rawIds = request.data && request.data.favoriteAnimeIds;
     if (!Array.isArray(rawIds) || rawIds.length > 50 ||
-        rawIds.some((id) => !validString(id, 64))) {
+        rawIds.some((id) =>
+          !validString(id, 64) || id.includes("/"),
+        )) {
       throw new HttpsError("invalid-argument", "Favorite anime IDs are invalid.");
     }
     const favoriteAnimeIds = [...new Set(rawIds.map((id) => id.trim()))];
@@ -258,7 +261,7 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const previousIds = Array.isArray(profile.favoriteAnimeIds)
         ? [...new Set(
             profile.favoriteAnimeIds
-              .filter((id) => validString(id, 64))
+              .filter((id) => validString(id, 64) && !id.includes("/"))
               .map((id) => id.trim()),
           )]
         : [];
