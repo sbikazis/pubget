@@ -2538,8 +2538,9 @@ class _FavoriteHeart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = context.watch<AnimeDetailsProvider>();
+    final library = maybeAnimeLibrary(context);
     final copy = AnimeCopy.of(context);
-    final favorite = details.isFavorite;
+    final favorite = library?.entryFor(anime.id)?.favorite ?? details.isFavorite;
     return IconButton(
       key: const Key('anime-favorite-heart'),
       tooltip: favorite ? copy.favorited : copy.favorite,
@@ -2547,7 +2548,20 @@ class _FavoriteHeart extends StatelessWidget {
         favorite ? Icons.favorite : Icons.favorite_border,
         color: favorite ? AppColors.gold : null,
       ),
-      onPressed: () => details.toggleFavorite(),
+      onPressed: library == null || library.saving
+          ? null
+          : () async {
+              final result = await library.setFavorite(
+                animeId: anime.id,
+                favorite: !favorite,
+                title: anime.title,
+              );
+              if (!context.mounted || !result.isSuccess) return;
+              final uid = context.read<AuthProvider>().currentUser?.id;
+              if (uid != null) {
+                await context.read<OnboardingProvider>().loadProfile(uid);
+              }
+            },
     );
   }
 }
