@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
@@ -28,6 +30,38 @@ void main() {
     expect(library.entryFor('21')?.rating, 10);
     expect(library.byStatus(AnimeListStatus.watching), isEmpty);
     expect(repository.writes, 2);
+  });
+
+  test('late writes from a previous account cannot populate the new library', () async {
+    final repository = _FakeLibraryRepository();
+    final library = AnimeLibraryProvider(repository: repository);
+    addTearDown(library.dispose);
+    library.bindUser('alice');
+    await library.load();
+
+    final pending = Completer<Result<AnimeListEntry>>();
+    repository.pendingWrite = pending;
+    final write = library.setStatus(
+      animeId: '21',
+      status: AnimeListStatus.watching,
+      title: 'One Piece',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    library.bindUser('bob');
+    pending.complete(
+      Success(
+        AnimeListEntry(
+          animeId: '21',
+          status: AnimeListStatus.watching,
+          title: 'One Piece',
+        ),
+      ),
+    );
+    await write;
+
+    expect(library.entries, isEmpty);
+    expect(library.saving, isFalse);
   });
 
   test('character favorites toggle without duplicating ids', () async {
@@ -70,6 +104,7 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
   final Set<String> characters = <String>{};
   int writes = 0;
   bool throwOnRead = false;
+  Completer<Result<AnimeListEntry>>? pendingWrite;
 
   @override
   Future<Result<AnimeListPage>> getList({
@@ -98,7 +133,10 @@ final class _FakeLibraryRepository implements AnimeLibraryRepository {
       status: status,
       title: title,
       rating: rating,
+      favorite: favorite ?? entries[animeId]?.favorite ?? false,
     );
+    final pending = pendingWrite;
+    if (pending != null) return pending.future;
     entries[animeId] = entry;
     return Success(entry);
   }
