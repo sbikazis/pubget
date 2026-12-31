@@ -33,6 +33,7 @@ final class OnboardingProvider extends ChangeNotifier {
     _profile = null;
     _failure = null;
     _state = LoadingState.initial;
+    if (!_disposed) notifyListeners();
   }
 
   PubgetUser? get profile => _profile;
