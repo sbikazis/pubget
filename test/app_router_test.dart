@@ -158,6 +158,20 @@ void main() {
     expect(game.parameters['gameId'], 'g-1');
   });
 
+  test('anime search deep link resolves to its own page route', () {
+    final route = AppRouter.routeFromString('/anime/search?source=latest')
+        as ParameterizedRoute;
+    expect(route.path, '/anime/search');
+    expect(route.parameters['source'], 'latest');
+  });
+
+  test('anime detail deep link preserves canonical namespaced ids', () {
+    final route = AppRouter.routeFromString('/anime/anilist%3A987')
+        as ParameterizedRoute;
+    expect(route.path, '/anime/details');
+    expect(route.parameters['animeId'], 'anilist:987');
+  });
+
   test('route parser maps /game/{id} deep links', () async {
     final parser = AppRouteInformationParser();
     final route = await parser.parseRouteInformation(
