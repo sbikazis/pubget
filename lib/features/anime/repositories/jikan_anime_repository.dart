@@ -417,7 +417,13 @@ final class JikanAnimeRepository implements AnimeRepository {
               MalformedDataError('Jikan returned no valid anime records.'),
             );
           }
-          final pagination = mapJikanPagination(body['pagination']);
+          final rawPagination = body['pagination'];
+          if (rawPagination is! Map) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned invalid pagination metadata.'),
+            );
+          }
+          final pagination = mapJikanPagination(rawPagination);
           final pageResult = AnimePage(
             items: items,
             page: pagination.page == 0 ? page : pagination.page,
