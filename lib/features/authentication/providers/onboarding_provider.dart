@@ -8,12 +8,17 @@ import '../../social/models/profile_section_privacy.dart';
 import '../models/pubget_user.dart';
 import '../models/username_status.dart';
 import '../repositories/user_repository.dart';
+import '../../anime/repositories/anime_library_repository.dart';
 
 final class OnboardingProvider extends ChangeNotifier {
-  OnboardingProvider({required UserRepository repository})
-    : _repository = repository;
+  OnboardingProvider({
+    required UserRepository repository,
+    AnimeLibraryRepository? animeLibraryRepository,
+  }) : _repository = repository,
+       _animeLibraryRepository = animeLibraryRepository;
 
   final UserRepository _repository;
+  final AnimeLibraryRepository? _animeLibraryRepository;
   PubgetUser? _profile;
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
@@ -52,7 +57,7 @@ final class OnboardingProvider extends ChangeNotifier {
     bool clearGender = false,
     String? country,
     List<String> favoriteAnimes = const <String>[],
-    List<String> favoriteAnimeIds = const <String>[],
+    List<String>? favoriteAnimeIds,
     required bool isProfileCompleted,
   }) async {
     _failure = null;
@@ -87,7 +92,9 @@ final class OnboardingProvider extends ChangeNotifier {
       animeTwin: _profile?.animeTwin,
       socialLinks: _profile?.socialLinks ?? const [],
       favoriteAnimes: List<String>.unmodifiable(favoriteAnimes),
-      favoriteAnimeIds: List<String>.unmodifiable(favoriteAnimeIds),
+      favoriteAnimeIds: List<String>.unmodifiable(
+        favoriteAnimeIds ?? _profile?.favoriteAnimeIds ?? const <String>[],
+      ),
       profileVisibility: _profile?.profileVisibility ?? 'public',
       activityVisibility: _profile?.activityVisibility ?? 'public',
       whoCanMessageMe: _profile?.whoCanMessageMe ?? 'related',
@@ -109,7 +116,57 @@ final class OnboardingProvider extends ChangeNotifier {
       },
       onFailure: _setFailure,
     );
+    if (!result.isSuccess || favoriteAnimeIds == null) return result;
+
+    final requestedIds = List<String>.unmodifiable(
+      favoriteAnimeIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet(),
+    );
+    final favoriteFailure = await _syncAnimeFavorites(
+      userId: authUser.id,
+      favoriteIds: requestedIds,
+    );
+    if (favoriteFailure != null) {
+      _setFailure(favoriteFailure);
+      return FailureResult<PubgetUser>(favoriteFailure);
+    }
+    _profile = _profile?.copyWith(favoriteAnimeIds: requestedIds);
+    _setState(LoadingState.loaded);
     return result;
+  }
+
+  Future<Failure?> _syncAnimeFavorites({
+    required String userId,
+    required List<String> favoriteIds,
+  }) async {
+    final library = _animeLibraryRepository;
+    if (library == null) return null;
+    // Reassert the requested set idempotently. This also repairs a partial
+    // previous sync without depending on the profile projection as a second
+    // writable source of truth.
+    for (final id in favoriteIds) {
+      final result = await library.setFavorite(
+        animeId: id,
+        favorite: true,
+      );
+      final failure = result.failureOrNull;
+      if (failure != null) return failure;
+    }
+    final existing = await library.getList(limit: 50);
+    final readFailure = existing.failureOrNull;
+    if (readFailure != null) return readFailure;
+    final requested = favoriteIds.toSet();
+    for (final entry in existing.valueOrNull?.items ?? const <AnimeListEntry>[]) {
+      if (entry.favorite && !requested.contains(entry.animeId)) {
+        final result = await library.setFavorite(
+          animeId: entry.animeId,
+          favorite: false,
+          title: entry.title,
+        );
+        final failure = result.failureOrNull;
+        if (failure != null) return failure;
+      }
+    }
+    return null;
   }
 
   Future<Result<PubgetUser>> saveProfileWithAvatar({
@@ -125,7 +182,7 @@ final class OnboardingProvider extends ChangeNotifier {
     bool clearGender = false,
     String? country,
     List<String> favoriteAnimes = const <String>[],
-    List<String> favoriteAnimeIds = const <String>[],
+    List<String>? favoriteAnimeIds,
     required bool isProfileCompleted,
   }) async {
     _failure = null;
