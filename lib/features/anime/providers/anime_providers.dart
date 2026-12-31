@@ -7,7 +7,6 @@ import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
-import '../../authentication/providers/onboarding_provider.dart';
 import '../data/anime_http_client.dart';
 import '../data/anime_search_ranker.dart';
 import '../models/anime_models.dart';
