@@ -872,7 +872,8 @@ final class AnimeDetailsProvider extends ChangeNotifier {
       result = FailureResult<AnimeCharacter>(animeFailureFromError(error));
     }
     final merged = result.fold(
-      onSuccess: preview.mergeDetails,
+      onSuccess: (details) =>
+          details.id == preview.id ? preview.mergeDetails(details) : preview,
       onFailure: (_) => preview,
     );
     if (merged.hasFullProfile) {
