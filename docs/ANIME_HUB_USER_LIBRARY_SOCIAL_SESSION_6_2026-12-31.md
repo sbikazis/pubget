@@ -57,7 +57,7 @@
 ## Notification and runtime boundaries
 
 - No anime-specific notification producer was found for favorites, list status changes, ratings, reviews or character discussions. No notification type is fabricated; the existing Notifications system remains authoritative for its implemented events.
-- Kirari entity reads continue to use exact `anime` / `character` entity IDs. This session does not claim new server-side catalog resolution for uploaded tags.
+- Kirari anime reel lookup now queries the requested, canonical and provider-scoped anime IDs and deduplicates reels; character rails continue using exact provider-scoped character IDs. This does not rewrite uploaded tags or claim new server-side catalog resolution.
 - No live API, production Firebase deployment, device test or manual visual acceptance is claimed.
 
 ## Acceptance
