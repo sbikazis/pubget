@@ -75,6 +75,31 @@ void main() {
     expect(http.calls.single.queryParameters['sort'], 'desc');
   });
 
+  test('latest updates are ordered newest-first and exclude completed titles', () async {
+    final result = await repository.getLatest(page: 2, limit: 12);
+    expect(result.isSuccess, isTrue);
+    final query = http.calls.single.queryParameters;
+    expect(query['status'], 'airing');
+    expect(query['order_by'], 'start_date');
+    expect(query['sort'], 'desc');
+    expect(query['page'], '2');
+    expect(query['limit'], '12');
+  });
+
+  test('current and upcoming catalogs use distinct live endpoints', () async {
+    await repository.getThisSeason();
+    expect(http.calls.last.path, contains('/seasons/now'));
+    await repository.getUpcoming();
+    expect(http.calls.last.path, contains('/seasons/upcoming'));
+  });
+
+  test('trending and popular use distinct provider rankings', () async {
+    await repository.getTrending();
+    expect(http.calls.last.queryParameters['filter'], 'favorite');
+    await repository.getPopular();
+    expect(http.calls.last.queryParameters['filter'], 'bypopularity');
+  });
+
   test('trending popular top and airing all succeed', () async {
     expect((await repository.getTrending()).isSuccess, isTrue);
     expect((await repository.getPopular()).isSuccess, isTrue);
