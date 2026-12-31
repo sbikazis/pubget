@@ -477,6 +477,19 @@ function createKirariDomain({
   }
 
   async function assertContextOwnership(tx, uid, groupId, eventId) {
+    const account = await tx.get(db.collection("users").doc(uid));
+    const accountData = account.exists ? account.data() || {} : {};
+    if (accountData.moderationState === "restricted") {
+      const expiry = accountData.restrictedUntil;
+      const expiryMs = expiry && typeof expiry.toMillis === "function"
+        ? expiry.toMillis()
+        : expiry instanceof Date ? expiry.getTime()
+          : typeof expiry === "number" ? expiry : NaN;
+      if (!Number.isFinite(expiryMs) || expiryMs > Date.now()) {
+        fail("permission-denied", "This account is currently restricted.");
+      }
+    }
+
     async function assertGroupMember(id) {
       const groupRef = db.collection("groups").doc(id);
       const [group, member, ban] = await Promise.all([
@@ -488,8 +501,7 @@ function createKirariDomain({
       if (group.data()?.deletionPending === true) {
         fail("failed-precondition", "The selected group is being deleted.");
       }
-      if (ban.exists || (!member.exists &&
-          group.data()?.founderId !== uid && group.data()?.ownerId !== uid)) {
+      if (ban.exists || !member.exists) {
         fail("permission-denied", "You must be an active member of the selected group.");
       }
     }
