@@ -466,6 +466,15 @@ class _CharacterProfileBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (!character.hasFullProfile)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+            child: Text(
+              copy.characterInfoUnavailable,
+              key: const Key('character-profile-unavailable'),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
         if (narrative.isNotEmpty) ...<Widget>[
           Text(copy.characterAbout, style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpacing.sm),
