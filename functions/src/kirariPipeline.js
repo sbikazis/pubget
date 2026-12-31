@@ -203,8 +203,12 @@ function createKirariPipeline({ db, bucket }) {
     }
     async function releaseUploadLock() {
       await db.runTransaction(async (tx) => {
-        const lock = await tx.get(lockRef);
-        if (lock.exists && lock.data()?.reelId === reelId) tx.delete(lockRef);
+        const [lock, latest] = await Promise.all([tx.get(lockRef), tx.get(ref)]);
+        if (!lock.exists || lock.data()?.reelId !== reelId) return;
+        const status = latest.exists ? latest.data()?.status : "deleted";
+        // A stale pipeline invocation must not release the lock while a newer
+        // lease for this same reel is still processing.
+        if (!["processing", "preparing"].includes(status)) tx.delete(lockRef);
       });
     }
     if (sourceSize <= 0 || sourceSize > KIRARI.maxBytes || !sourceType.startsWith("video/")) {
