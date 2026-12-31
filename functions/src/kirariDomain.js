@@ -165,8 +165,9 @@ function normalizeEditSettings(value) {
 }
 
 function transitionStatus(current, next) {
+  if (!Object.prototype.hasOwnProperty.call(TRANSITIONS, current)) return false;
   if (current === next) return true;
-  return Boolean(TRANSITIONS[current] && TRANSITIONS[current].has(next));
+  return TRANSITIONS[current].has(next);
 }
 
 function clamp(value, min, max) {
@@ -444,6 +445,16 @@ function createKirariDomain({
       if (characters.some((item, index) => !item || item.id !== characterIds[index] ||
           typeof item.name !== "string" || !item.name.trim())) {
         fail("invalid-argument", "One or more Character tags do not exist in the canonical catalog.");
+      }
+      if (animeIds.length) {
+        const selectedAnime = new Set(animeIds);
+        const unrelated = characters.some((item) =>
+          Array.isArray(item.animeIds) && item.animeIds.length > 0 &&
+          !item.animeIds.some((animeId) => selectedAnime.has(animeId)),
+        );
+        if (unrelated) {
+          fail("invalid-argument", "A tagged Character does not belong to any selected Anime.");
+        }
       }
       return {
         animeMetadata: anime.map((item) => ({ id: item.id, title: item.title.trim().slice(0, 120) })),
