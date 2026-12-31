@@ -84,20 +84,16 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
       Future<void>.microtask(() => _loadRelatedEvents(eventRepo));
     }
     final kirari = maybeKirariRepository(context, listen: false);
-    if (kirari != null) {
-      Future<void>.microtask(() => _loadRelatedReels(kirari));
-    }
     Future<void>.microtask(() async {
       await details.load(widget.animeId);
-      if (groups != null) {
-        final anime = details.anime;
-        final ids = <String>{
-          widget.animeId,
-          if (anime != null) anime.id,
-          ...?anime?.providerIds,
-        }.where((id) => id.trim().isNotEmpty).toList(growable: false);
-        unawaited(_loadRelatedGroups(groups, ids));
-      }
+      final anime = details.anime;
+      final ids = <String>{
+        widget.animeId,
+        if (anime != null) anime.id,
+        ...?anime?.providerIds,
+      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+      if (groups != null) unawaited(_loadRelatedGroups(groups, ids));
+      if (kirari != null) unawaited(_loadRelatedReels(kirari, ids));
       await library?.load();
       await social?.loadAnime(widget.animeId);
       await library?.loadCustomListMembership(widget.animeId);
@@ -159,28 +155,56 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     }
   }
 
-  Future<void> _loadRelatedReels(KirariRepository repository) async {
+  Future<void> _loadRelatedReels(
+    KirariRepository repository,
+    List<String> animeIds,
+  ) async {
+    final requestedAnimeId = widget.animeId;
     if (!mounted) return;
     setState(() {
       _loadingReels = true;
       _relatedReelsFailed = false;
     });
     try {
-      final reels = await repository.getReelsByEntity(
-        entityType: 'anime',
-        entityId: widget.animeId,
-        limit: 12,
+      final results = await Future.wait(
+        animeIds.map((id) async {
+          try {
+            return await repository.getReelsByEntity(
+              entityType: 'anime',
+              entityId: id,
+              limit: 12,
+            );
+          } on Object {
+            return null;
+          }
+        }),
       );
-      if (!mounted) return;
-      setState(() => _relatedReels = reels);
+      if (!mounted || requestedAnimeId != widget.animeId) return;
+      final reels = <String, KirariReel>{};
+      var failed = false;
+      for (final result in results) {
+        if (result == null) {
+          failed = true;
+          continue;
+        }
+        for (final reel in result) {
+          reels[reel.id] = reel;
+        }
+      }
+      setState(() {
+        _relatedReels = List<KirariReel>.unmodifiable(reels.values.take(12));
+        _relatedReelsFailed = failed && reels.isEmpty;
+      });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestedAnimeId != widget.animeId) return;
       setState(() {
         _relatedReels = const <KirariReel>[];
         _relatedReelsFailed = true;
       });
     } finally {
-      if (mounted) setState(() => _loadingReels = false);
+      if (mounted && requestedAnimeId == widget.animeId) {
+        setState(() => _loadingReels = false);
+      }
     }
   }
 
