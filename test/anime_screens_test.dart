@@ -14,6 +14,7 @@ import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/providers/anime_library_provider.dart';
 import 'package:pubget/features/anime/providers/anime_character_provider.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
 import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
@@ -285,10 +286,10 @@ void main() {
     expect(find.byKey(const Key('character-profile-unavailable')), findsOneWidget);
   });
 
-  testWidgets('favorite toggle highlights immediately and persists ids', (
+  testWidgets('favorite toggle writes through the canonical anime library', (
     tester,
   ) async {
-    final profiles = FakeProfileRepository();
+    final libraryRepository = FakeAnimeLibraryRepository();
     final users = FakeUserRepository();
     final onboarding = OnboardingProvider(repository: users);
     await onboarding.saveProfile(
@@ -303,18 +304,18 @@ void main() {
     await tester.pumpWidget(
       _harness(
         repository: FakeAnimeRepository(),
-        profiles: profiles,
+        libraryRepository: libraryRepository,
         onboarding: onboarding,
         child: const AnimeDetailsPage(animeId: '52991'),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('favorite-anime')));
+    await tester.tap(find.byKey(const Key('anime-favorite-heart')));
     await tester.pump();
     // The heart is icon-only; its state is the accessible tooltip.
     expect(find.byTooltip(AnimeStrings.favorited), findsWidgets);
     await tester.pumpAndSettle();
-    expect(profiles.lastUpdate?.favoriteAnimeIds, contains('52991'));
+    expect(libraryRepository.entries['52991']?.favorite, isTrue);
   });
 
   testWidgets('character sheet opens immediately then fills in Jikan details', (
@@ -435,6 +436,7 @@ Widget _harness({
   FakeProfileRepository? profiles,
   KirariRepository? kirari,
   OnboardingProvider? onboarding,
+  FakeAnimeLibraryRepository? libraryRepository,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -446,6 +448,9 @@ Widget _harness({
     repository: repository,
     profiles: profiles,
   );
+  final library = AnimeLibraryProvider(
+    repository: libraryRepository ?? FakeAnimeLibraryRepository(),
+  )..bindUser('user-1');
   final auth = AuthProvider(
     repository: FakeAuthRepository(
       user: const AuthUser(id: 'user-1', email: 'fan@example.com'),
@@ -462,6 +467,7 @@ Widget _harness({
       ChangeNotifierProvider<AnimeHubProvider>.value(value: hub),
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
+      ChangeNotifierProvider<AnimeLibraryProvider>.value(value: library),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(
         value: onboardingProvider,
