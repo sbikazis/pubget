@@ -581,6 +581,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String text,
   }) async {
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     _saving = true;
     _safeNotify();
     late final Result<CharacterDiscussion> result;
@@ -591,14 +593,20 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       );
     } on Object catch (error) {
       final failure = mapFirebaseFailure(error);
-      if (!_disposed) {
+      if (!_disposed &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId) {
         _discussionFailure = failure;
         _saving = false;
         _safeNotify();
       }
       return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId) {
+      return _asVoid(result);
+    }
     result.fold(
       onSuccess: (post) {
         final current =
@@ -618,6 +626,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String postId,
   }) async {
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     late final Result<void> result;
     try {
       result = await _repository.deleteCharacterDiscussion(
@@ -626,13 +636,19 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       );
     } on Object catch (error) {
       final failure = mapFirebaseFailure(error);
-      if (!_disposed) {
+      if (!_disposed &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId) {
         _discussionFailure = failure;
         _safeNotify();
       }
       return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId) {
+      return _asVoid(result);
+    }
     if (result.isSuccess) {
       final current =
           _discussions[characterId] ?? const <CharacterDiscussion>[];
