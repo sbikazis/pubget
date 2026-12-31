@@ -29,6 +29,8 @@ test("Kirari lifecycle only allows declared transitions", () => {
   assert.equal(transitionStatus("published", "processing"), false);
   assert.equal(transitionStatus("rejected", "published"), false);
   assert.equal(transitionStatus("failed", "uploading"), true);
+  assert.equal(transitionStatus("unknown", "unknown"), false);
+  assert.equal(transitionStatus("unknown", "published"), false);
   assert.equal(TRANSITIONS.deleted.size, 0);
 });
 
@@ -268,6 +270,25 @@ test("Kirari upload rejects unknown canonical Anime and Character IDs before wri
     },
   }), (error) => error.code === "invalid-argument");
   assert.equal(transactionStarted, false, "invalid catalog metadata must not reserve quota or create a reel");
+});
+
+test("Kirari upload rejects a Character unrelated to the selected Anime", async () => {
+  const domain = createKirariDomain({
+    db: { collection() { throw new Error("database must not be touched"); } },
+    FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+    catalog: {
+      getAnime: async (id) => ({ id, title: "Canonical Anime" }),
+      getCharacter: async (id) => ({ id, name: "Canonical Character", animeIds: ["jikan:2"] }),
+    },
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: {
+      caption: "", hashtags: [], idempotencyKey: "mismatched-tags-1",
+      animeIds: ["jikan:1"], characterIds: ["jikan:3"],
+    },
+  }), (error) => error.code === "invalid-argument" &&
+    /does not belong/.test(error.message));
 });
 
 test("Kirari upload fails closed when the canonical catalog is unavailable", async () => {
