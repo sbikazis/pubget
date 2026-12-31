@@ -76,6 +76,44 @@ void main() {
     expect(anime.relations.last.id, '700');
   });
 
+  test('AniList anime relations remain navigable while manga relations do not', () {
+    final relations = mapAniListRelations(<String, Object?>{
+      'edges': <Object?>[
+        <String, Object?>{
+          'relationType': 'SEQUEL',
+          'node': <String, Object?>{
+            'id': 100,
+            'type': 'ANIME',
+            'format': 'TV',
+            'title': <String, Object?>{'romaji': 'Next Season'},
+          },
+        },
+        <String, Object?>{
+          'relationType': 'PREQUEL',
+          'node': <String, Object?>{
+            'id': 101,
+            'type': 'ANIME',
+            'format': 'MOVIE',
+            'title': <String, Object?>{'romaji': 'Previous Film'},
+          },
+        },
+        <String, Object?>{
+          'relationType': 'ADAPTATION',
+          'node': <String, Object?>{
+            'id': 102,
+            'type': 'MANGA',
+            'title': <String, Object?>{'romaji': 'Original Manga'},
+          },
+        },
+      ],
+    });
+
+    expect(relations, hasLength(3));
+    expect(relations[0].isAnime, isTrue);
+    expect(relations[1].isAnime, isTrue);
+    expect(relations[2].isAnime, isFalse);
+  });
+
   test('maps AniList native-only IDs into a separate namespace', () {
     final anime = mapAniListAnime(<String, Object?>{
       'id': 987,
