@@ -75,6 +75,21 @@ test("Kirari editor export applies trim-safe text, color and playback speed filt
   assert.ok(filter.includes("Anime"));
 });
 
+test("Kirari crop focus is normalized and applied to video and cover filters", () => {
+  const leftTop = editorVideoFilter(404, 720, {
+    filter: "none", speed: 1, cropX: 0, cropY: 0,
+  });
+  const rightBottom = editorVideoFilter(404, 720, {
+    filter: "none", speed: 1, cropX: 1, cropY: 1,
+  });
+  assert.match(leftTop, /crop=404:720:\(iw-404\)\*0:\(ih-720\)\*0/);
+  assert.match(rightBottom, /crop=404:720:\(iw-404\)\*1:\(ih-720\)\*1/);
+  const centered = editorVideoFilter(404, 720, {
+    filter: "none", speed: 1,
+  });
+  assert.match(centered, /crop=404:720:\(iw-404\)\*0\.5:\(ih-720\)\*0\.5/);
+});
+
 test("Kirari text overlay is constrained to its selected source interval", () => {
   const filter = editorVideoFilter(404, 720, {
     trimStartSeconds: 8,
