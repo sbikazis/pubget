@@ -48,7 +48,7 @@ void main() {
   });
 
   test('concurrent requests for one media reference share one resolution', () async {
-    final gate = Completer<Map<dynamic, dynamic>?>();
+    final gate = Completer<Map<dynamic, dynamic>>();
     var calls = 0;
     final cache = MediaUrlCache();
     final resolver = LegacyMediaResolver(
