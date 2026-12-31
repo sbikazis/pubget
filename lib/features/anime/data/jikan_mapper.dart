@@ -404,10 +404,16 @@ String? _titleOf(Object? raw) {
 }
 
 String? _idOf(Object? raw) {
-  if (raw is int) return '$raw';
-  if (raw is num) return '${raw.toInt()}';
+  if (raw is int) return raw > 0 ? '$raw' : null;
+  if (raw is num) {
+    final value = raw.toInt();
+    return value > 0 ? '$value' : null;
+  }
   final text = _string(raw);
-  return text == null || text.isEmpty ? null : text;
+  if (text == null || text.isEmpty) return null;
+  final numeric = int.tryParse(text);
+  if (numeric != null && numeric <= 0) return null;
+  return text;
 }
 
 String? _string(Object? raw) {
