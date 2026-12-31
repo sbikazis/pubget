@@ -86,6 +86,16 @@ void main() {
       'titles': <String, String>{'21': 'One Piece'},
     });
 
+    worker.responses['setAnimeListEntry'] = <String, dynamic>{
+      'removed': true,
+    };
+    final clearedLegacyFavorite = await repository.setFavorite(
+      animeId: 'legacy-21',
+      favorite: false,
+    );
+    expect(clearedLegacyFavorite, isA<Success<AnimeListEntry?>>());
+    expect((clearedLegacyFavorite as Success<AnimeListEntry?>).value, isNull);
+
     final characters = await repository.getCharacterFavorites();
     expect(characters, isA<Success<List<CharacterFavorite>>>());
     expect((characters as Success<List<CharacterFavorite>>).value.single.characterId, 'luffy');
@@ -99,6 +109,7 @@ void main() {
       '/callables/setAnimeListEntry',
       '/callables/setAnimeListEntry',
       '/callables/syncAnimeFavorites',
+      '/callables/setAnimeListEntry',
       '/callables/getCharacterFavorites',
       '/callables/getCustomAnimeLists',
     ]);
