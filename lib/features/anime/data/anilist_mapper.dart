@@ -21,8 +21,8 @@ Anime? mapAniListAnime(Object? raw) {
   final alternatives = <String>[
     if (titleMap != null)
       for (final value in <String?>[
-        titleMap['romaji'] as String?,
-        titleMap['english'] as String?,
+        _string(titleMap['romaji']),
+        _string(titleMap['english']),
       ])
         if (value != null && value.isNotEmpty && value != title) value,
   ];
