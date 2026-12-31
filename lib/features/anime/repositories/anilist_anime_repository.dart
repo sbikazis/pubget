@@ -533,13 +533,25 @@ query MediaPage(\$search: String, \$page: Int, \$perPage: Int, \$season: MediaSe
       onSuccess: (json) {
         try {
           final data = _map(json['data']);
-          final pageInfo = _map(_map(data?['Page'])?['pageInfo']);
-          final media = _map(data?['Page'])?['media'];
+          final pageNode = _map(data?['Page']);
+          final pageInfo = _map(pageNode?['pageInfo']);
+          final media = pageNode?['media'];
+          if (pageNode == null || pageInfo == null || media is! List) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('AniList returned an invalid media page.'),
+            );
+          }
+          final items = mapAniListAnimeList(media);
+          if (media.isNotEmpty && items.isEmpty) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('AniList returned no valid anime records.'),
+            );
+          }
           return Success(
             AnimePage(
-              items: mapAniListAnimeList(media),
-              page: _int(pageInfo?['currentPage']) ?? page,
-              hasNextPage: pageInfo?['hasNextPage'] == true,
+              items: items,
+              page: _int(pageInfo['currentPage']) ?? page,
+              hasNextPage: pageInfo['hasNextPage'] == true,
             ),
           );
         } on Object catch (error) {
@@ -573,9 +585,20 @@ $mediaFields
       onSuccess: (json) {
         try {
           final media = _map(_map(json['data'])?['Page'])?['media'];
-          collected.addAll(
-            mapAniListAnimeList(media as List<Object?>? ?? const <Object?>[]),
-          );
+          if (media is! List) {
+            firstFailure.add(
+              const MalformedDataError('AniList returned an invalid summary list.'),
+            );
+            return;
+          }
+          final mapped = mapAniListAnimeList(media);
+          if (media.isNotEmpty && mapped.isEmpty) {
+            firstFailure.add(
+              const MalformedDataError('AniList returned no valid anime summaries.'),
+            );
+            return;
+          }
+          collected.addAll(mapped);
         } on Object catch (error) {
           // A decode/mapper defect is malformed data, not a lost connection.
           firstFailure.add(animeFailureFromError(error));
