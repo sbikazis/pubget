@@ -462,7 +462,7 @@ final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
   }
 
   @override
-  Future<Result<AnimeListEntry>> setFavorite({
+  Future<Result<AnimeListEntry?>> setFavorite({
     required String animeId,
     required bool favorite,
     String title = '',
