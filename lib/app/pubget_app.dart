@@ -314,8 +314,10 @@ class PubgetApp extends StatelessWidget {
           ),
         ),
         provider.ChangeNotifierProxyProvider<AuthProvider, OnboardingProvider>(
-          create: (context) =>
-              OnboardingProvider(repository: context.read<UserRepository>()),
+          create: (context) => OnboardingProvider(
+            repository: context.read<UserRepository>(),
+            animeLibraryRepository: context.read<AnimeLibraryRepository>(),
+          ),
           update: (_, auth, onboarding) {
             onboarding!.bindUser(auth.currentUser?.id);
             return onboarding;
