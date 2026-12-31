@@ -23,12 +23,13 @@
 ## Favorite and list consistency contract
 
 - The canonical mutable record is the authenticated user's anime-list entry.
-- Anime Details no longer writes favorite IDs directly through ProfileRepository.
-- The favorite operation calls the existing authenticated `setAnimeListEntry` callable without sending a status. The server preserves an existing status, title and rating, or creates a new `want_to_watch` entry when none exists.
+- Anime Details no longer writes favorite IDs directly through ProfileRepository. Onboarding syncs its selected set through the same Anime Library domain, and the general profile editor no longer exposes a raw ID field.
+- The favorite heart calls the authenticated `setAnimeListEntry` operation without sending a status. The server preserves an existing status, title and rating, or creates a new `want_to_watch` entry when none exists. Clearing a legacy profile-only favorite removes the projection without creating a watchlist entry.
+- Onboarding favorite selection uses the new authenticated `syncAnimeFavorites` batch callable, so up to 50 selections reconcile in one transaction rather than hitting per-write cooldowns.
 - In the same Firestore transaction, the server updates `users/{uid}.favoriteAnimeIds` as the existing public-profile/recommendation projection.
 - A status/rating update preserves the existing favorite flag when the optional favorite field is omitted.
 - Removing a list entry removes its ID from the profile favorite projection in the same transaction.
-- The existing 50-favorite limit is enforced server-side.
+- The existing 50-favorite limit is enforced server-side. Direct profile edits and identity Worker requests can no longer write `favoriteAnimeIds`; Firestore rules reserve it for Admin-backed anime callables.
 - The server derives the owner from authenticated `request.auth.uid`; a supplied `userId` cannot redirect a write to another account.
 - Direct client writes to protected list/rating/notification documents remain denied by Firestore rules; writes continue through authenticated callables.
 
