@@ -646,10 +646,11 @@ final class Anime {
     return AnimeAgeFilter.allAges;
   }
 
-  Anime copyWith({bool? fromCache, String? titleArabic}) => Anime(
+  Anime copyWith({bool? fromCache, String? titleArabic, String? titleJapanese}) => Anime(
     id: id,
     title: title,
     titleArabic: titleArabic ?? this.titleArabic,
+    titleJapanese: titleJapanese ?? this.titleJapanese,
     alternativeTitles: alternativeTitles,
     synopsis: synopsis,
     type: type,
