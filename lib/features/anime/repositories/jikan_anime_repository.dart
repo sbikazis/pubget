@@ -72,11 +72,19 @@ final class JikanAnimeRepository implements AnimeRepository {
         if (id.trim().isNotEmpty) id.trim(),
     ];
     if (cleaned.isEmpty) return const Success(<Anime>[]);
-    if (cleaned.any((id) => int.tryParse(id) == null)) {
-      // Jikan only understands MAL ids. Let the provider chain send mixed
-      // canonical ID batches to AniList rather than passing invalid strings.
+    if (cleaned.any((id) => id.startsWith('anilist:'))) {
+      // Jikan only understands MAL ids. Let the provider chain send batches
+      // containing explicitly namespaced AniList IDs to the backup provider.
       return const FailureResult(
         UnavailableError('This summary batch requires the AniList provider.'),
+      );
+    }
+    if (cleaned.any((id) {
+      final value = int.tryParse(id);
+      return value == null || value <= 0;
+    })) {
+      return const FailureResult(
+        ValidationError('Anime summary IDs must be positive MAL IDs.'),
       );
     }
     final unique = cleaned.toSet();
