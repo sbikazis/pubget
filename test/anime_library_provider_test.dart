@@ -32,6 +32,35 @@ void main() {
     expect(repository.writes, 2);
   });
 
+  test('favorite toggles preserve watch status and later status edits', () async {
+    final repository = _FakeLibraryRepository();
+    final library = AnimeLibraryProvider(repository: repository);
+    addTearDown(library.dispose);
+    library.bindUser('alice');
+    await library.load();
+
+    await library.setStatus(
+      animeId: '21',
+      status: AnimeListStatus.watching,
+      title: 'One Piece',
+    );
+    await library.setFavorite(
+      animeId: '21',
+      favorite: true,
+      title: 'One Piece',
+    );
+    expect(library.entryFor('21')?.status, AnimeListStatus.watching);
+    expect(library.isFavorite('21'), isTrue);
+
+    await library.setStatus(
+      animeId: '21',
+      status: AnimeListStatus.completed,
+      title: 'One Piece',
+    );
+    expect(library.entryFor('21')?.status, AnimeListStatus.completed);
+    expect(library.isFavorite('21'), isTrue);
+  });
+
   test('late writes from a previous account cannot populate the new library', () async {
     final repository = _FakeLibraryRepository();
     final library = AnimeLibraryProvider(repository: repository);
