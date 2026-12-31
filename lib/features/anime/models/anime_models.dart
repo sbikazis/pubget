@@ -570,6 +570,7 @@ final class Anime {
     this.titleArabic,
     this.titleJapanese,
     this.alternativeTitles = const <String>[],
+    this.providerIds = const <String>[],
     this.synopsis,
     this.type,
     this.status,
@@ -608,6 +609,10 @@ final class Anime {
   final String? titleJapanese;
 
   final List<String> alternativeTitles;
+
+  /// Provider-scoped IDs retained alongside the canonical ID for consumers
+  /// such as Groups that still store their catalog provider key.
+  final List<String> providerIds;
   final String? synopsis;
   final String? type;
   final String? status;
@@ -664,6 +669,7 @@ final class Anime {
     titleArabic: titleArabic ?? this.titleArabic,
     titleJapanese: titleJapanese ?? this.titleJapanese,
     alternativeTitles: alternativeTitles,
+    providerIds: providerIds,
     synopsis: synopsis,
     type: type,
     status: status,
