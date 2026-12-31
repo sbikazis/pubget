@@ -37,7 +37,7 @@ final class _QueueHttpClient implements AnimeHttpClient {
 void main() {
   test('latest updates request currently releasing titles', () async {
     final http = _QueueHttpClient(<String>[
-      '{"data":{"Page":{"media":[]}}}',
+      '{"data":{"Page":{"pageInfo":{"currentPage":1,"hasNextPage":false},"media":[]}}}',
     ]);
     final repository = AniListAnimeRepository(http: http);
 
@@ -189,7 +189,7 @@ void main() {
 
     final result = await repository.getAnimeDetails('987');
 
-    expect(result.valueOrNull?.id, '987');
+    expect(result.valueOrNull?.id, 'anilist:987');
     expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 987});
     expect(http.payloads.last['variables'], <String, Object?>{'_id': 987});
   });
