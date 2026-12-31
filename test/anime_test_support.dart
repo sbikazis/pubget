@@ -4,7 +4,9 @@ import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/features/anime/data/anime_http_client.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
+import 'package:pubget/features/anime/models/anime_list_models.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
+import 'package:pubget/features/anime/repositories/anime_library_repository.dart';
 
 const sampleAnimeJson = '''
 {
@@ -423,3 +425,64 @@ final class FakeAnimeRepository implements AnimeRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
+  final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
+
+  @override
+  Future<Result<AnimeListPage>> getList({
+    AnimeListStatus? status,
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final items = entries.values
+        .where((entry) => status == null || entry.status == status)
+        .toList(growable: false);
+    return Success(AnimeListPage(items: items, hasMore: false));
+  }
+
+  @override
+  Future<Result<AnimeListEntry>> setEntry({
+    required String animeId,
+    required AnimeListStatus status,
+    String title = '',
+    int? rating,
+    bool? favorite,
+  }) async {
+    final previous = entries[animeId];
+    final entry = AnimeListEntry(
+      animeId: animeId,
+      status: status,
+      title: title,
+      rating: rating,
+      favorite: favorite ?? previous?.favorite ?? false,
+    );
+    entries[animeId] = entry;
+    return Success(entry);
+  }
+
+  @override
+  Future<Result<void>> removeEntry(String animeId) async {
+    entries.remove(animeId);
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<List<CharacterFavorite>>> getCharacterFavorites() async =>
+      const Success<List<CharacterFavorite>>(<CharacterFavorite>[]);
+
+  @override
+  Future<Result<List<AnimeCustomList>>> getCustomLists({String? userId}) async =>
+      const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+
+  @override
+  Future<Result<List<CustomListMembership>>> getCustomListMembership(
+    String animeId,
+  ) async => const Success<List<CustomListMembership>>(
+    <CustomListMembership>[],
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
