@@ -27,6 +27,7 @@ test("Kirari lifecycle only allows declared transitions", () => {
   assert.equal(transitionStatus("processing", "preparing"), true);
   assert.equal(transitionStatus("preparing", "published"), true);
   assert.equal(transitionStatus("published", "processing"), false);
+  assert.equal(transitionStatus("published", "rejected"), true, "moderators may reject a published reel");
   assert.equal(transitionStatus("rejected", "published"), true, "moderator-approved appeals may restore rejected reels");
   assert.equal(transitionStatus("deleted", "published"), false);
   assert.equal(transitionStatus("failed", "uploading"), true);
