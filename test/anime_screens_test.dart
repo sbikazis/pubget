@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:pubget/core/analytics/analytics.dart';
 import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/core/theme/app_theme.dart';
@@ -24,6 +25,8 @@ import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/groups/models/group_models.dart';
+import 'package:pubget/features/groups/repositories/group_repository.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/providers/auth_provider.dart';
@@ -286,6 +289,23 @@ void main() {
     expect(find.byKey(const Key('character-profile-unavailable')), findsOneWidget);
   });
 
+  testWidgets('related groups are queried with canonical and provider anime IDs', (
+    tester,
+  ) async {
+    final groups = _FakeAnimeLinkedGroups();
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        groupRepository: groups,
+        child: const AnimeDetailsPage(animeId: '52991'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(groups.requestedIds, contains('52991'));
+    expect(groups.requestedIds, contains('jikan:52991'));
+  });
+
   testWidgets('favorite toggle writes through the canonical anime library', (
     tester,
   ) async {
@@ -436,6 +456,7 @@ Widget _harness({
   KirariRepository? kirari,
   OnboardingProvider? onboarding,
   FakeAnimeLibraryRepository? libraryRepository,
+  GroupRepository? groupRepository,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -468,6 +489,8 @@ Widget _harness({
       ChangeNotifierProvider<OnboardingProvider>.value(
         value: onboardingProvider,
       ),
+      if (groupRepository != null)
+        Provider<GroupRepository>.value(value: groupRepository),
       if (kirari != null) Provider<KirariRepository>.value(value: kirari),
       if (child is AnimeCharacterPage) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
@@ -530,5 +553,19 @@ final class _FakeAnimeKirariRepository extends Fake
         creatorUsername: 'animefan',
       ),
     ];
+  }
+}
+
+final class _FakeAnimeLinkedGroups extends Fake
+    implements GroupRepository, AnimeLinkedGroupRepository {
+  final List<String> requestedIds = <String>[];
+
+  @override
+  Future<Result<List<Group>>> listGroupsByAnime(
+    String animeId, {
+    int limit = 20,
+  }) async {
+    requestedIds.add(animeId);
+    return const Success<List<Group>>(<Group>[]);
   }
 }
