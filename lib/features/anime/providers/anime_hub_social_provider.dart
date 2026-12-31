@@ -486,8 +486,9 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     if (failure == null) {
       return hasContent ? LoadingState.loaded : LoadingState.empty;
     }
-    if (failure is NetworkError) return LoadingState.offline;
-    return hasContent ? LoadingState.loaded : LoadingState.error;
+    return failure is NetworkError
+        ? LoadingState.offline
+        : LoadingState.error;
   }
 
   Future<void> loadCharacterDiscussion(
