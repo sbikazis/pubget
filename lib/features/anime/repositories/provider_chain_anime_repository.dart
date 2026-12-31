@@ -47,7 +47,7 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
   Future<Result<Anime>> getAnimeDetails(String id) =>
       _run(
         (provider) => provider.getAnimeDetails(id),
-        fallbackOnNotFound: true,
+        fallbackOnNotFound: id.trim().startsWith('anilist:'),
       );
 
   @override
@@ -82,14 +82,14 @@ final class ProviderChainAnimeRepository implements AnimeRepository {
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) =>
       _run(
         (provider) => provider.getCharacters(animeId),
-        fallbackOnNotFound: true,
+        fallbackOnNotFound: animeId.trim().startsWith('anilist:'),
       );
 
   @override
   Future<Result<List<AnimeStaff>>> getStaff(String animeId) =>
       _run(
         (provider) => provider.getStaff(animeId),
-        fallbackOnNotFound: true,
+        fallbackOnNotFound: animeId.trim().startsWith('anilist:'),
       );
 
   @override
