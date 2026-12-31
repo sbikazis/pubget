@@ -133,7 +133,15 @@ class _AppImageLoaderState extends State<AppImageLoader> {
             builder: (context, snapshot) {
               final url = snapshot.data;
               if (snapshot.connectionState != ConnectionState.done) {
-                return const SizedBox.expand();
+                // Never expand into an unbounded height. Horizontal poster
+                // rails often provide width only; the loading placeholder
+                // must keep a finite, content-sized footprint until the
+                // resolved image supplies its intrinsic dimensions.
+                return SizedBox(
+                  width: widget.width,
+                  height: widget.height,
+                  child: loading,
+                );
               }
               if (url == null) {
                 _refreshUrl();
