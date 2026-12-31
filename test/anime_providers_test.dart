@@ -120,6 +120,33 @@ void main() {
     expect(onboarding.profile?.favoriteAnimeIds, <String>['52991']);
   });
 
+  test('cast search matches native names, nicknames and voice actors', () async {
+    final repository = FakeAnimeRepository(
+      characters: const <AnimeCharacter>[
+        AnimeCharacter(
+          id: 'anilist:10',
+          name: 'Frieren',
+          nameKanji: 'フリーレン',
+          nicknames: <String>['The Slayer'],
+          voiceActors: <VoiceActor>[
+            VoiceActor(id: '44', name: 'Atsumi Tanezaki'),
+          ],
+        ),
+        AnimeCharacter(id: '11', name: 'Fern'),
+      ],
+    );
+    final provider = AnimeCastProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    await provider.load('52991');
+    provider.search('フリーレン');
+    expect(provider.visible.map((item) => item.name), <String>['Frieren']);
+    provider.search('The Slayer');
+    expect(provider.visible.map((item) => item.name), <String>['Frieren']);
+    provider.search('Atsumi');
+    expect(provider.visible.map((item) => item.name), <String>['Frieren']);
+  });
+
   test('cast provider converts thrown cast reads into retryable errors', () async {
     final repository = FakeAnimeRepository()
       ..charactersError = StateError('anime cast failed');
