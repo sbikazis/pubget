@@ -69,6 +69,7 @@ void main() {
         genreId: 'Action',
         studioId: '11',
         type: AnimeTypeFilter.tv,
+        sort: AnimeSearchSort.title,
       ),
     );
 
@@ -79,6 +80,7 @@ void main() {
     expect(variables['genre_in'], <String>['Action']);
     expect(variables['studioId'], 11);
     expect(variables['format_in'], <String>['TV']);
+    expect(variables['sort'], 'TITLE_ROMAJI');
   });
 
   test(
