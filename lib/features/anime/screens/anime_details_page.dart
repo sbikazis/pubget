@@ -1641,6 +1641,14 @@ class _CharacterProfileSheetState extends State<_CharacterProfileSheet> {
                 style: theme.textTheme.bodySmall,
               ),
             ],
+            if (!_loadingProfile && !character.hasFullProfile) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                AnimeCopy.of(context).characterInfoUnavailable,
+                key: const Key('character-profile-unavailable'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
             if (about.age != null || about.birthday != null)
               Text(
