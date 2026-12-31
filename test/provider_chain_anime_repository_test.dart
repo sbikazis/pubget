@@ -72,6 +72,22 @@ void main() {
     },
   );
 
+  test('anime details fall back to AniList for a native-only canonical ID', () async {
+    final primary = FakeAnimeRepository(detailsFailure: const NotFoundError());
+    final secondary = FakeAnimeRepository(
+      details: const Anime(id: 'anilist:42', title: 'Native-only anime'),
+    );
+    final chain = ProviderChainAnimeRepository(
+      providers: <AnimeRepository>[primary, secondary],
+    );
+
+    final result = await chain.getAnimeDetails('anilist:42');
+
+    expect(result.valueOrNull?.id, 'anilist:42');
+    expect(secondary.detailsCalls, 1);
+    expect(chain.status.value, AnimeProviderStatus.secondary);
+  });
+
   test('character details fall back when provider IDs are not shared', () async {
     final primary = FakeAnimeRepository(
       characterDetailsFailure: const NotFoundError(),
