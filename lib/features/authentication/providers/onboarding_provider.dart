@@ -112,7 +112,11 @@ final class OnboardingProvider extends ChangeNotifier {
         : await _repository.updateUserProfile(profile);
     result.fold(
       onSuccess: (saved) {
-        _profile = saved;
+        // Keep the last synchronized projection until the library transaction
+        // sequence completes. A retry must still know which old IDs to remove.
+        _profile = favoriteAnimeIds == null
+            ? saved
+            : saved.copyWith(favoriteAnimeIds: previousFavoriteIds);
         _setState(LoadingState.loaded);
       },
       onFailure: _setFailure,
