@@ -826,6 +826,8 @@ abstract final class AnimeStrings {
   static const characterMalId = 'MAL ID';
   static const characterRole = 'Role';
   static const loadingProfile = 'Loading full profile…';
+  static const characterInfoUnavailable =
+      'Additional character profile information is unavailable.';
   static const malFavorites = 'MAL favorites';
   static const pubgetFavorites = 'Pubget favorites';
   static const thisSeasonSubtitle =
