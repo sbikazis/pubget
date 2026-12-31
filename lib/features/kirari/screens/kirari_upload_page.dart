@@ -44,6 +44,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   String? _idempotencyKey;
   RangeValues _trim = const RangeValues(0, 3);
   double _speed = 1;
+  double _cropX = 0.5;
+  double _cropY = 0.5;
   double _coverTime = 0;
   double _originalAudioVolume = 1.0;
   double _addedAudioVolume = 0.85;
@@ -143,6 +145,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
       _duration = seconds;
       _trim = RangeValues(safeStart, safeEnd);
       _speed = (data['speed'] as num?)?.toDouble() ?? 1;
+      _cropX = ((data['cropX'] as num?)?.toDouble() ?? 0.5).clamp(0, 1).toDouble();
+      _cropY = ((data['cropY'] as num?)?.toDouble() ?? 0.5).clamp(0, 1).toDouble();
       _filter = data['filter'] as String? ?? 'none';
       _coverTime = ((data['coverTimeSeconds'] as num?)?.toDouble() ?? safeStart)
           .clamp(safeStart, safeEnd).toDouble();
@@ -302,6 +306,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         _preview = controller;
         _duration = duration;
         _trim = RangeValues(0, duration);
+        _cropX = 0.5;
+        _cropY = 0.5;
         _coverTime = 0;
         _originalAudioVolume = 1.0;
         _addedAudioVolume = 0.85;
@@ -329,6 +335,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
     'trimStartSeconds': _trim.start,
     'trimEndSeconds': _trim.end,
     'speed': _speed,
+    'cropX': _cropX,
+    'cropY': _cropY,
     'filter': _filter,
     'overlayText': _overlayText.text.trim(),
     'coverTimeSeconds': _coverTime,
@@ -893,18 +901,25 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                       children: [
                         Center(
                           child: AspectRatio(
-                            // Keep the source video's real display ratio. The
-                            // preview viewport may be portrait, landscape, or
-                            // square; never stretch the texture to fill it.
-                            aspectRatio: preview!.value.aspectRatio > 0
-                                ? preview.value.aspectRatio
-                                : 9 / 16,
-                            child: filter == null
-                                ? VideoPlayer(preview)
-                                : ColorFiltered(
-                                    colorFilter: filter,
-                                    child: VideoPlayer(preview),
-                                  ),
+                            // Match the final 9:16 export viewport and crop
+                            // focus used by the FFmpeg renderer.
+                            aspectRatio: 9 / 16,
+                            child: ClipRect(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                alignment: Alignment(_cropX * 2 - 1, _cropY * 2 - 1),
+                                child: SizedBox(
+                                  width: preview!.value.size.width,
+                                  height: preview.value.size.height,
+                                  child: filter == null
+                                      ? VideoPlayer(preview)
+                                      : ColorFiltered(
+                                          colorFilter: filter,
+                                          child: VideoPlayer(preview),
+                                        ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         if (_overlayText.text.trim().isNotEmpty && _overlayVisible)
@@ -1000,6 +1015,24 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                   _overlayStart = _overlayStart.clamp(start, end).toDouble();
                   _overlayEnd = _overlayEnd.clamp(_overlayStart, end).toDouble();
                 });
+                _savePendingUpload();
+              },
+            ),
+            Text('Crop position — horizontal', style: Theme.of(context).textTheme.titleMedium),
+            Slider(
+              min: 0, max: 1, divisions: 100, value: _cropX,
+              label: '\${(_cropX * 100).round()}%',
+              onChanged: _busy || _session != null ? null : (value) {
+                setState(() => _cropX = value);
+                _savePendingUpload();
+              },
+            ),
+            Text('Crop position — vertical', style: Theme.of(context).textTheme.titleMedium),
+            Slider(
+              min: 0, max: 1, divisions: 100, value: _cropY,
+              label: '\${(_cropY * 100).round()}%',
+              onChanged: _busy || _session != null ? null : (value) {
+                setState(() => _cropY = value);
                 _savePendingUpload();
               },
             ),
