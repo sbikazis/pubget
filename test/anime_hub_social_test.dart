@@ -84,6 +84,44 @@ void main() {
     expect(social.userCharacters.single.characterId, 'erwin');
   });
 
+  test('late rating completion cannot switch the social panel back to an old anime', () async {
+    final repository = _FakeHubSocialRepository();
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+    await social.loadAnime('16498');
+
+    final gate = Completer<Result<AnimeReview>>();
+    repository.ratingGate = gate;
+    final save = social.saveRating(
+      criteria: const AnimeCriteriaScores(
+        story: 8,
+        art: 8,
+        characters: 8,
+        action: 8,
+        sound: 8,
+        enjoyment: 8,
+      ),
+      title: 'Attack on Titan',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    await social.loadAnime('52991');
+    gate.complete(
+      const Success(
+        AnimeReview(
+          animeId: '16498',
+          userId: 'alice',
+          title: 'Attack on Titan',
+          overall: 8,
+        ),
+      ),
+    );
+    await save;
+
+    expect(social.stats?.animeId, '52991');
+    expect(social.myRating?.animeId, '16498');
+  });
+
   test('character discussion failures are retained for truthful UI feedback', () async {
     final repository = _FakeHubSocialRepository()
       ..discussionListResult = FailureResult<List<CharacterDiscussion>>(
@@ -206,6 +244,7 @@ void main() {
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   bool throwUserReads = false;
   bool throwAnimeReads = false;
+  Completer<Result<AnimeReview>>? ratingGate;
   Result<List<CharacterDiscussion>> discussionListResult =
       const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
   Result<CharacterDiscussion> discussionPostResult = const Success(
@@ -284,6 +323,8 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
       overall: (criteria.overall * 10).round() / 10,
       comment: comment,
     );
+    final gate = ratingGate;
+    if (gate != null) return gate.future;
     return Success(mine);
   }
 
