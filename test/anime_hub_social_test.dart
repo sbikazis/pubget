@@ -227,6 +227,20 @@ void main() {
     expect(social.animeState, LoadingState.loaded);
   });
 
+  test('partial user library failures remain isolated to their own tab', () async {
+    final repository = _FakeHubSocialRepository()..failUserList = true;
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+
+    await social.loadUser('alice');
+
+    expect(social.userState, LoadingState.loaded);
+    expect(social.userListState, LoadingState.error);
+    expect(social.userListFailure, isNotNull);
+    expect(social.userRatingsState, LoadingState.loaded);
+    expect(social.userCharactersState, LoadingState.loaded);
+  });
+
   test('unweighted mean of the six default criteria', () {
     const scores = AnimeCriteriaScores(
       story: 8,
@@ -244,6 +258,7 @@ void main() {
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   bool throwUserReads = false;
   bool throwAnimeReads = false;
+  bool failUserList = false;
   Completer<Result<AnimeReview>>? ratingGate;
   Result<List<CharacterDiscussion>> discussionListResult =
       const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
@@ -385,6 +400,11 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   @override
   Future<Result<List<AnimeListEntry>>> listUserAnimeList(String userId) async {
     if (throwUserReads) throw StateError('user social read failed');
+    if (failUserList) {
+      return const FailureResult<List<AnimeListEntry>>(
+        NetworkError('The public anime list is unavailable.'),
+      );
+    }
     return
       const Success(<AnimeListEntry>[
         AnimeListEntry(
