@@ -451,6 +451,7 @@ AppRoute _routeFromUri(Uri uri) {
             );
     }
     if (segments.length == 2 && (second == 'browse' ||
+        second == 'search' ||
         second == 'genre' ||
         second == 'studio' ||
         second == 'season' ||
