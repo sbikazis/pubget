@@ -54,6 +54,32 @@ void main() {
     );
   });
 
+  test('search forwards season, year, genre, studio and type together', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"pageInfo":{"currentPage":1,"hasNextPage":false},"media":[]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    await repository.searchAnime(
+      'frieren',
+      filter: const AnimeSearchFilter(
+        season: AnimeSeason.fall,
+        year: 2023,
+        genreId: 'Action',
+        studioId: '11',
+        type: AnimeTypeFilter.tv,
+      ),
+    );
+
+    final variables = http.payloads.single['variables'] as Map<String, Object?>;
+    expect(variables['search'], 'frieren');
+    expect(variables['season'], 'FALL');
+    expect(variables['seasonYear'], 2023);
+    expect(variables['genre_in'], <String>['Action']);
+    expect(variables['studioId'], 11);
+    expect(variables['format_in'], <String>['TV']);
+  });
+
   test(
     'summaries resolve both canonical id spaces with the full manifest',
     () async {
