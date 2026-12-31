@@ -444,8 +444,14 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
-          final value = map(body['data']);
-          if (value == null) return FailureResult<T>(missing);
+          final raw = body['data'];
+          final value = map(raw);
+          if (value == null) {
+            if (raw == null) return FailureResult<T>(missing);
+            return const FailureResult<T>(
+              MalformedDataError('Jikan returned an invalid detail record.'),
+            );
+          }
           return Success<T>(value);
         } on Object catch (error) {
           return animeHttpFailure<T>(error);
