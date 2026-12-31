@@ -71,6 +71,27 @@ void main() {
     expect(provider.profile?.favoriteAnimeIds, <String>['21', '22']);
   });
 
+  test('onboarding refuses to write favorites for a previous account', () async {
+    final library = FakeAnimeLibraryRepository();
+    final provider = OnboardingProvider(
+      repository: FakeUserRepository(),
+      animeLibraryRepository: library,
+    );
+    addTearDown(provider.dispose);
+    provider.bindUser('alice');
+    provider.bindUser('bob');
+
+    final result = await provider.saveProfile(
+      authUser: authUser,
+      username: 'alice_fan',
+      favoriteAnimeIds: const <String>['21'],
+      isProfileCompleted: true,
+    );
+
+    expect(result.isSuccess, isFalse);
+    expect(library.entries, isEmpty);
+  });
+
   test('completed profile requires username, display name, and avatar', () async {
     final repository = FakeUserRepository();
     final provider = OnboardingProvider(repository: repository);
