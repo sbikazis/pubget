@@ -70,7 +70,6 @@ final class FakeProfileRepository implements ProfileRepository {
       favoriteQuote: update.favoriteQuote,
       animeTwin: update.animeTwin,
       socialLinks: update.socialLinks,
-      favoriteAnimeIds: update.favoriteAnimeIds,
       favoriteAnimes: update.favoriteAnimes,
       profileVisibility: update.profileVisibility,
       activityVisibility: update.activityVisibility,
