@@ -35,6 +35,12 @@ final class UnavailableAnimeLibraryRepository
   }) async => _fail();
 
   @override
+  Future<Result<void>> syncFavorites({
+    required List<String> favoriteAnimeIds,
+    Map<String, String> titles = const <String, String>{},
+  }) async => _fail();
+
+  @override
   Future<Result<void>> removeEntry(String animeId) async => _fail();
 
   @override
