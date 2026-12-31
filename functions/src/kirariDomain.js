@@ -909,6 +909,7 @@ function createKirariDomain({
       if (!snap.exists) fail("not-found", "Kirari video not found.");
       const reel = snap.data();
       if (reel.creatorId !== uid) fail("permission-denied", "You do not own this upload.");
+      await assertContextOwnership(tx, uid, null, null);
       const current = reel.status;
       if (["processing", "preparing", "published"].includes(current)) {
         return { claimed: false, status: current };
