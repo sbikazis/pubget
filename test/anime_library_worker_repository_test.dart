@@ -64,8 +64,8 @@ void main() {
       favorite: true,
       title: 'One Piece',
     );
-    expect(favorite, isA<Success<AnimeListEntry>>());
-    final favoriteEntry = (favorite as Success<AnimeListEntry>).value;
+    expect(favorite, isA<Success<AnimeListEntry?>>());
+    final favoriteEntry = (favorite as Success<AnimeListEntry?>).value!;
     expect(favoriteEntry.status, AnimeListStatus.completed);
     expect(favoriteEntry.rating, 10);
     expect(favoriteEntry.favorite, isTrue);
