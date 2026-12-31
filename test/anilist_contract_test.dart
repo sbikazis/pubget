@@ -202,11 +202,26 @@ void main() {
 
     final result = await repository.getCharacterDetails('42');
 
+    expect(result.valueOrNull?.id, 'anilist:42');
     expect(result.valueOrNull?.name, 'Monkey D. Luffy');
     expect(result.valueOrNull?.voiceActors.single.name, 'Mayumi Tanaka');
     expect(http.payloads.first['variables'], <String, Object?>{'_idMal': 42});
     expect(http.payloads.last['variables'], <String, Object?>{'_id': 42});
     expect(http.payloads.last['query'], contains('voiceActors'));
+  });
+
+  test('namespaced AniList character IDs resolve only in the native ID space', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Character":{"id":42,"name":{"full":"Monkey D. Luffy"},"description":"Captain"}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getCharacterDetails('anilist:42');
+
+    expect(result.valueOrNull?.id, 'anilist:42');
+    expect(result.valueOrNull?.name, 'Monkey D. Luffy');
+    expect(http.payloads, hasLength(1));
+    expect(http.payloads.single['variables'], <String, Object?>{'_id': 42});
   });
 
   test('details falls through to the native id after a MAL miss', () async {
