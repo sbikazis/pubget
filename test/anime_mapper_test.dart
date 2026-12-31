@@ -106,6 +106,26 @@ void main() {
     expect(anime.relations.last.id, '700');
   });
 
+  test('anime models retain provider IDs for cross-system entity lookup', () {
+    final jikan = mapJikanAnime(<String, Object?>{
+      'mal_id': 52991,
+      'title': 'Frieren',
+    });
+    expect(jikan?.id, '52991');
+    expect(jikan?.providerIds, <String>['jikan:52991']);
+
+    final anilist = mapAniListAnime(<String, Object?>{
+      'id': 987,
+      'idMal': 52991,
+      'title': <String, Object?>{'romaji': 'Frieren'},
+    });
+    expect(anilist?.id, '52991');
+    expect(
+      anilist?.providerIds,
+      <String>['anilist:987', 'jikan:52991'],
+    );
+  });
+
   test('AniList anime relations remain navigable while manga relations do not', () {
     final relations = mapAniListRelations(<String, Object?>{
       'edges': <Object?>[
