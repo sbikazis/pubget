@@ -346,13 +346,28 @@ final class JikanAnimeRepository implements AnimeRepository {
     };
     final text = filter.text.trim();
     if (text.isNotEmpty) query['q'] = text;
+    final year = filter.year;
+    if (year != null) {
+      final firstMonth = switch (filter.season) {
+        AnimeSeason.winter => 1,
+        AnimeSeason.spring => 4,
+        AnimeSeason.summer => 7,
+        AnimeSeason.fall => 10,
+        null => 1,
+      };
+      final lastMonth = filter.season == null ? 12 : firstMonth + 2;
+      String date(int month, int day) =>
+          '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+      query['start_date'] = date(firstMonth, 1);
+      query['end_date'] = date(lastMonth, DateTime(year, lastMonth + 1, 0).day);
+    }
     final genreId = filter.genreId?.trim();
     if (genreId != null && genreId.isNotEmpty) query['genres'] = genreId;
     final studioId = filter.studioId?.trim();
     if (studioId != null && studioId.isNotEmpty) {
       query['producers'] = studioId;
     }
-    if (filter.type != null) query['type'] = filter.type!.name;
+    if (filter.type != null) query['type'] = filter.type!.wireValue;
     final status = filter.airing;
     if (status != null) {
       query['status'] = switch (status) {
