@@ -173,7 +173,9 @@ function createKirariPipeline({ db, bucket }) {
 
     const sourceSize = Number(object.size || 0);
     const sourceType = String(object.contentType || "");
-    const leaseId = String(object.generation || object.metageneration || randomUUID());
+    // Every invocation needs a unique lease token. Reusing the object
+    // generation would let a delayed duplicate trigger share a renewed lease.
+    const leaseId = randomUUID();
     const leaseAcquired = await db.runTransaction(async (tx) => {
       const current = await tx.get(ref);
       if (!current.exists || !["uploading", "processing"].includes(current.data()?.status)) return false;
