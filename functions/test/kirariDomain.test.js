@@ -205,6 +205,9 @@ test("new upload keeps original-audio reuse disabled unless the creator explicit
           data: () => ({ username: "canonical-fan" }),
         }) }),
       };
+      if (name === "users") return {
+        doc: () => ({ get: async () => ({ exists: false, data: () => ({}) }) }),
+      };
       throw new Error("unexpected collection " + name);
     },
     runTransaction: async (fn) => fn({
