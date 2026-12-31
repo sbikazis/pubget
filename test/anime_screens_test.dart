@@ -66,7 +66,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(kirari.entityType, 'anime');
-    expect(kirari.entityId, '21');
+    expect(kirari.entityIds, contains('21'));
+    expect(kirari.entityIds, contains('jikan:21'));
     await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
     await tester.pumpAndSettle();
     expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
@@ -530,7 +531,7 @@ final class _NoopAnalytics implements Analytics {
 final class _FakeAnimeKirariRepository extends Fake
     implements KirariRepository {
   String? entityType;
-  String? entityId;
+  final List<String> entityIds = <String>[];
 
   @override
   Future<List<KirariReel>> getReelsByEntity({
@@ -539,7 +540,7 @@ final class _FakeAnimeKirariRepository extends Fake
     int limit = 12,
   }) async {
     this.entityType = entityType;
-    this.entityId = entityId;
+    entityIds.add(entityId);
     return const <KirariReel>[
       KirariReel(
         id: 'reel-1',
