@@ -90,6 +90,17 @@ void main() {
     expect(result.failureOrNull, isA<MalformedDataError>());
   });
 
+  test('malformed AniList media page is not treated as empty success', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"pageInfo":{"currentPage":1,"hasNextPage":false},"media":"not-a-list"}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getPopular();
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('characters query requests animeography and maps it', () async {
     final http = _QueueHttpClient(<String>[
       '''
