@@ -114,6 +114,17 @@ void main() {
     expect(http.query, contains('media(page: 1, perPage: 20'));
   });
 
+  test('malformed AniList detail record is not reported as not found', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Media":{"id":987}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getAnimeDetails('anilist:987');
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('namespaced AniList-only IDs query the native ID space directly', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Media":{"id":987,"title":{"romaji":"Native only"}}}}',
