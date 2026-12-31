@@ -90,6 +90,17 @@ void main() {
     expect(result.failureOrNull, isA<MalformedDataError>());
   });
 
+  test('missing AniList pagination fields are a malformed page', () async {
+    final http = _QueueHttpClient(<String>[
+      '{"data":{"Page":{"pageInfo":{"currentPage":1},"media":[]}}}',
+    ]);
+    final repository = AniListAnimeRepository(http: http);
+
+    final result = await repository.getPopular();
+
+    expect(result.failureOrNull, isA<MalformedDataError>());
+  });
+
   test('partial AniList summary batches fail instead of returning incomplete data', () async {
     final http = _QueueHttpClient(<String>[
       '{"data":{"Page":{"media":[{"id":987,"title":{"romaji":"First"}}]}}}',
