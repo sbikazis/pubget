@@ -320,6 +320,14 @@ test("Kirari upload requires group membership and event participation for contex
       "events/event-1": { status: "ACTIVE", creatorId: "someone-else", scope: "global" },
     },
   });
+  await runCase({
+    documents: {
+      "users/creator": {
+        moderationState: "restricted",
+        restrictedUntil: new Date(Date.now() + 60_000),
+      },
+    },
+  });
 });
 
 test("Kirari upload rejects a Character unrelated to the selected Anime", async () => {
