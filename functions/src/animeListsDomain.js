@@ -254,7 +254,11 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const profileSnap = await tx.get(profileRef);
       const profile = profileSnap.data() || {};
       const previousIds = Array.isArray(profile.favoriteAnimeIds)
-        ? [...new Set(profile.favoriteAnimeIds.filter((id) => typeof id === "string"))]
+        ? [...new Set(
+            profile.favoriteAnimeIds
+              .filter((id) => validString(id, 64))
+              .map((id) => id.trim()),
+          )]
         : [];
       const allIds = [...new Set([...previousIds, ...favoriteAnimeIds])];
       const entryRefs = allIds.map((id) => entryRef(userId, id));
