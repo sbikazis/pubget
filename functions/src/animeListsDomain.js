@@ -113,13 +113,14 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
     const animeId = validString(request.data && request.data.animeId, 64)
       ? request.data.animeId.trim()
       : null;
-    const status = normalizeStatus(request.data && request.data.status);
+    const requestedStatus = normalizeStatus(request.data && request.data.status);
+    const hasStatus = request.data && request.data.status != null;
     const title = validString(request.data && request.data.title, 200)
       ? request.data.title.trim()
       : "";
     const ratingRaw = request.data && request.data.rating;
     const rating = ratingRaw == null ? null : Number(ratingRaw);
-    if (!animeId || !status) {
+    if (!animeId || (hasStatus && !requestedStatus)) {
       throw new HttpsError("invalid-argument", "animeId and a valid status are required.");
     }
     if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 10)) {
@@ -141,6 +142,9 @@ function createAnimeListsDomain({ db, FieldValue, HttpsError, now = () => Date.n
       const favoriteIds = Array.isArray(profile.favoriteAnimeIds)
         ? [...new Set(profile.favoriteAnimeIds.filter((id) => typeof id === "string"))]
         : [];
+      const status = requestedStatus ||
+        (existing.exists ? normalizeStatus(existing.data()?.status) : null) ||
+        "want_to_watch";
       const favorite = typeof (request.data && request.data.favorite) === "boolean"
         ? request.data.favorite
         : existing.exists
