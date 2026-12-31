@@ -468,6 +468,9 @@ final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
     String title = '',
   }) async {
     final previous = entries[animeId];
+    if (!favorite && previous == null) {
+      return const Success<AnimeListEntry?>(null);
+    }
     final entry = AnimeListEntry(
       animeId: animeId,
       status: previous?.status ?? AnimeListStatus.wantToWatch,
@@ -476,7 +479,7 @@ final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
       favorite: favorite,
     );
     entries[animeId] = entry;
-    return Success(entry);
+    return Success<AnimeListEntry?>(entry);
   }
 
   @override
