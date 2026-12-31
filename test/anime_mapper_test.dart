@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/features/anime/data/anilist_mapper.dart';
+import 'package:pubget/features/anime/data/anime_cache_codec.dart';
 import 'package:pubget/features/anime/data/jikan_mapper.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 
@@ -104,6 +105,19 @@ void main() {
     expect(anime.relations.first.id, 'anilist:101');
     expect(anime.relations.first.relation, 'sequel');
     expect(anime.relations.last.id, '700');
+  });
+
+  test('durable anime cache retains provider IDs for cross-system lookup', () {
+    final anime = mapAniListAnime(<String, Object?>{
+      'id': 987,
+      'idMal': 52991,
+      'title': <String, Object?>{'romaji': 'Frieren'},
+    })!;
+    final restored = AnimeCacheCodec.animeFromMap(
+      AnimeCacheCodec.animeToMap(anime),
+    );
+    expect(restored.id, '52991');
+    expect(restored.providerIds, <String>['anilist:987', 'jikan:52991']);
   });
 
   test('anime models retain provider IDs for cross-system entity lookup', () {
