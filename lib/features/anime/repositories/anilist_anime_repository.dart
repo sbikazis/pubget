@@ -222,7 +222,7 @@ isAdult''';
     );
     await collectChunks(nativeIds, argument: 'id_in');
 
-    if (collected.isEmpty && failures.isNotEmpty) {
+    if (failures.isNotEmpty) {
       return FailureResult<List<Anime>>(failures.first);
     }
     return Success<List<Anime>>(List<Anime>.unmodifiable(collected));
