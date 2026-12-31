@@ -76,9 +76,6 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
       Future<void>.microtask(() => feed.load(animeId: widget.animeId));
     }
     final groups = _animeLinkedGroups(context);
-    if (groups != null) {
-      Future<void>.microtask(() => _loadRelatedGroups(groups));
-    }
     final eventRepo = _eventRepository(context);
     if (eventRepo != null) {
       Future<void>.microtask(() => _loadRelatedEvents(eventRepo));
@@ -89,19 +86,41 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     }
     Future<void>.microtask(() async {
       await details.load(widget.animeId);
+      if (groups != null) {
+        final anime = details.anime;
+        final ids = <String>{
+          widget.animeId,
+          if (anime != null) anime.id,
+          ...?anime?.providerIds,
+        }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+        await _loadRelatedGroups(groups, ids);
+      }
       await library?.load();
       await social?.loadAnime(widget.animeId);
       await library?.loadCustomListMembership(widget.animeId);
     });
   }
 
-  Future<void> _loadRelatedGroups(AnimeLinkedGroupRepository repository) async {
+  Future<void> _loadRelatedGroups(
+    AnimeLinkedGroupRepository repository,
+    List<String> animeIds,
+  ) async {
     try {
-      final result = await repository.listGroupsByAnime(widget.animeId);
+      final results = await Future.wait(
+        animeIds.map(repository.listGroupsByAnime),
+      );
       if (!mounted) return;
+      final groups = <String, Group>{};
+      var failed = false;
+      for (final result in results) {
+        failed = failed || result.failureOrNull != null;
+        for (final group in result.valueOrNull ?? const <Group>[]) {
+          groups[group.id] = group;
+        }
+      }
       setState(() {
-        _relatedGroups = result.valueOrNull ?? const <Group>[];
-        _relatedGroupsFailed = result.failureOrNull != null;
+        _relatedGroups = List<Group>.unmodifiable(groups.values);
+        _relatedGroupsFailed = failed;
       });
     } catch (_) {
       if (!mounted) return;
