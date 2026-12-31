@@ -747,6 +747,8 @@ query Media(\$_id: Int, \$_idMal: Int) {
     return <String, Object?>{
       if (filter.type != null)
         'format_in': <String>[_anilistFormat(filter.type!)],
+      if (filter.season != null) 'season': filter.season!.name.toUpperCase(),
+      if (filter.year != null) 'seasonYear': filter.year,
       if (filter.airing != null) 'status': _anilistStatus(filter.airing!),
       if (filter.ageRating != null)
         'isAdult': filter.ageRating == AnimeAgeFilter.adult,
