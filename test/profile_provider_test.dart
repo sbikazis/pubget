@@ -39,7 +39,6 @@ void main() {
       'user-1',
       const ProfileUpdate(
         bio: 'Updated',
-        favoriteAnimeIds: <String>['frieren'],
         profileVisibility: 'private',
         activityVisibility: 'private',
       ),
@@ -47,7 +46,6 @@ void main() {
 
     expect(repository.lastUpdate?.toMap().keys, <String>[
       'bio',
-      'favoriteAnimeIds',
       'profileVisibility',
       'activityVisibility',
     ]);
