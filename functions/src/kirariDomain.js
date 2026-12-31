@@ -55,9 +55,10 @@ const TRANSITIONS = Object.freeze({
   uploading: new Set(["processing", "failed", "rejected", "deleted"]),
   processing: new Set(["preparing", "failed", "rejected", "deleted"]),
   preparing: new Set(["published", "failed", "rejected", "deleted"]),
-  published: new Set(["deleted"]),
+  published: new Set(["rejected", "deleted"]),
   failed: new Set(["uploading", "processing", "deleted"]),
-  rejected: new Set(["deleted"]),
+  // A moderator-approved appeal may restore a rejected publication.
+  rejected: new Set(["published", "deleted"]),
   deleted: new Set(),
 });
 
@@ -2078,35 +2079,44 @@ async function getSavedReels(request) {
     }
     const note = inputString(request.data?.note || "", 1000, "note");
     const ref = db.collection("kirariAppeals").doc(appealId);
-    const snap = await ref.get();
-    if (!snap.exists || snap.data()?.status !== "pending") {
-      fail("failed-precondition", "This appeal is not pending.");
-    }
-    const appeal = snap.data();
-    if (decision === "approved") {
+    const appealResult = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.data()?.status !== "pending") {
+        fail("failed-precondition", "This appeal is not pending.");
+      }
+      const appeal = snap.data();
       const reel = reelRef(appeal.reelId);
-      const reelSnap = await reel.get();
-      if (reelSnap.exists) {
-        await reel.update({
+      const queueRef = db.collection("kirariModerationQueue").doc("reel_" + appeal.reelId);
+      let restored = false;
+      if (decision === "approved") {
+        const reelSnap = await tx.get(reel);
+        if (!reelSnap.exists) fail("not-found", "The appealed reel no longer exists.");
+        const currentStatus = reelSnap.data()?.status;
+        assertTransition(currentStatus, "published");
+        tx.update(reel, {
+          status: "published",
           moderationStatus: "approved",
           moderationReason: FieldValue.delete(),
-          state: "published",
+          moderationReviewedBy: request.auth.uid,
+          moderationReviewedAt: FieldValue.serverTimestamp(),
         });
+        restored = true;
       }
-    }
-    await ref.update({
-      status: decision,
-      reviewNote: note,
-      resolvedAt: FieldValue.serverTimestamp(),
-      resolvedBy: request.auth.uid,
+      tx.update(ref, {
+        status: decision,
+        reviewNote: note,
+        resolvedAt: FieldValue.serverTimestamp(),
+        resolvedBy: request.auth.uid,
+      });
+      tx.set(queueRef, {
+        status: decision === "approved" ? "resolved" : "rejected",
+        appealId,
+        reviewedAt: FieldValue.serverTimestamp(),
+        reviewNote: note,
+      }, { merge: true });
+      return { reelId: appeal.reelId, restored };
     });
-    await db.collection("kirariModerationQueue").doc("reel_" + appeal.reelId).set({
-      status: decision === "approved" ? "resolved" : "rejected",
-      appealId,
-      reviewedAt: FieldValue.serverTimestamp(),
-      reviewNote: note,
-    }, { merge: true });
-    return { appealId, status: decision };
+    return { appealId, status: decision, reelId: appealResult.reelId };
   }
 
   async function getHashtagFeed(request) {
