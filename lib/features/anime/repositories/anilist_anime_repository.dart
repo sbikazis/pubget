@@ -642,11 +642,21 @@ query Media(\$_id: Int, \$_idMal: Int) {
       final decoded = result.fold<Result<Anime?>>(
         onSuccess: (json) {
           try {
-            final map = _map(_map(json['data'])?['Media']);
+            final raw = _map(json['data'])?['Media'];
+            final map = _map(raw);
             if (map == null) {
-              return const Success<Anime?>(null);
+              if (raw == null) return const Success<Anime?>(null);
+              return const FailureResult<Anime?>(
+                MalformedDataError('AniList returned an invalid detail record.'),
+              );
             }
-            return Success<Anime?>(mapAniListAnime(map));
+            final anime = mapAniListAnime(map);
+            if (anime == null) {
+              return const FailureResult<Anime?>(
+                MalformedDataError('AniList detail is missing a valid identity or title.'),
+              );
+            }
+            return Success<Anime?>(anime);
           } on Object catch (error) {
             return FailureResult<Anime?>(animeFailureFromError(error));
           }
