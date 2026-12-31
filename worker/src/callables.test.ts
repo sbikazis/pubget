@@ -570,7 +570,7 @@ describe("authenticated callable bridge", () => {
       "setKirariCreatorMute",
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
       "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
-      "getAnimeList", "setAnimeListEntry", "removeAnimeListEntry",
+      "getAnimeList", "setAnimeListEntry", "syncAnimeFavorites", "removeAnimeListEntry",
       "getCharacterFavorites", "setCharacterFavorite",
       "getCustomAnimeLists", "getCustomAnimeList", "createCustomAnimeList",
       "updateCustomAnimeList", "deleteCustomAnimeList", "addAnimeToCustomList",
