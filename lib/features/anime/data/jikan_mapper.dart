@@ -205,6 +205,7 @@ List<AnimeStudio> mapJikanStudios(Object? raw) {
 List<AnimeRelated> mapJikanRelations(Object? raw) {
   if (raw is! List) return const <AnimeRelated>[];
   final items = <AnimeRelated>[];
+  final seen = <String>{};
   for (final group in raw) {
     if (group is! Map) continue;
     final map = Map<String, dynamic>.from(group);
@@ -216,7 +217,8 @@ List<AnimeRelated> mapJikanRelations(Object? raw) {
       final item = Map<String, dynamic>.from(entry);
       final id = _idOf(item['mal_id']);
       final title = _string(item['name']) ?? _string(item['title']);
-      if (id == null || title == null || title.isEmpty) continue;
+      if (id == null || title == null || title.isEmpty ||
+          !seen.add(id + '|' + relation)) continue;
       items.add(
         AnimeRelated(
           id: id,
