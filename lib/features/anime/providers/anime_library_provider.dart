@@ -93,6 +93,7 @@ final class AnimeLibraryProvider extends ChangeNotifier {
     if (userId == _userId) return;
     _userId = userId;
     _userGeneration += 1;
+    _saving = false;
     _entries.clear();
     _characterFavorites.clear();
     _customListsById.clear();
