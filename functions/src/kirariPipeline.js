@@ -133,9 +133,11 @@ function escapeDrawtext(value) {
 }
 
 function editorVideoFilter(width, height, settings) {
+  const cropX = Math.max(0, Math.min(1, Number(settings.cropX ?? 0.5)));
+  const cropY = Math.max(0, Math.min(1, Number(settings.cropY ?? 0.5)));
   const filters = [
     "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase",
-    "crop=" + width + ":" + height,
+    "crop=" + width + ":" + height + ":(iw-" + width + ")*" + cropX + ":(ih-" + height + ")*" + cropY,
   ];
   switch (settings.filter) {
     case "warm": filters.push("eq=saturation=1.15:contrast=1.05", "colorbalance=rs=.08:gs=.02"); break;
