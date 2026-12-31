@@ -52,6 +52,23 @@ void main() {
     expect(result.valueOrNull!.fromCache, isTrue);
   });
 
+  test('current-season cache key changes when the calendar season changes', () async {
+    final inner = FakeAnimeRepository();
+    var now = DateTime(2026, 3, 31, 23, 59);
+    final cache = CachedAnimeRepository(
+      inner: inner,
+      cache: MemoryTtlCache(clock: () => now),
+      clock: () => now,
+      isOnline: () => true,
+    );
+
+    await cache.getThisSeason();
+    now = DateTime(2026, 4, 1, 0, 1);
+    await cache.getThisSeason();
+
+    expect(inner.thisSeasonCalls, 2);
+  });
+
   test('offline without cache returns a network failure', () async {
     final inner = FakeAnimeRepository();
     final cache = CachedAnimeRepository(
