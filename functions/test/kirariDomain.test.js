@@ -277,6 +277,37 @@ test("Kirari upload rejects unknown canonical Anime and Character IDs before wri
   assert.equal(transactionStarted, false, "invalid catalog metadata must not reserve quota or create a reel");
 });
 
+test("Kirari idempotency keys cannot be reused for a different upload payload", async () => {
+  const keyPath = "kirariUploadKeys/creator_same-key-123";
+  const makeRef = (path) => ({
+    path,
+    collection: (name) => ({ doc: (id) => makeRef(path + "/" + name + "/" + id) }),
+  });
+  const db = {
+    collection: (name) => ({ doc: (id) => makeRef(name + "/" + id) }),
+    runTransaction: async (work) => work({
+      get: async (ref) => ({
+        exists: ref.path === keyPath,
+        data: () => ref.path === keyPath ? {
+          reelId: "existing-reel",
+          storagePath: "kirari/creator/existing-reel/source.mp4",
+          requestFingerprint: "different-payload-fingerprint",
+        } : {},
+      }),
+      create: () => { throw new Error("a mismatched idempotency key must not create a reel"); },
+      set: () => { throw new Error("a mismatched idempotency key must not write"); },
+    }),
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: { serverTimestamp: () => "now" },
+    HttpsError: TestHttpsError, bucket: {},
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: { caption: "A different reel", hashtags: [], idempotencyKey: "same-key-123" },
+  }), (error) => error.code === "already-exists");
+});
+
 test("Kirari upload requires group membership and event participation for context references", async () => {
   async function runCase({ groupId = null, eventId = null, documents }) {
     let writes = 0;
