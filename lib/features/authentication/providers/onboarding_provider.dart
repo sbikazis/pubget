@@ -62,7 +62,6 @@ final class OnboardingProvider extends ChangeNotifier {
   }) async {
     _failure = null;
     _setState(LoadingState.loading);
-    final previousFavoriteIds = _profile?.favoriteAnimeIds ?? const <String>[];
     final cleanUsername = _clean(username) ?? _profile?.username;
     final cleanDisplayName =
         _clean(displayName) ?? _clean(authUser.displayName) ?? _profile?.displayName;
@@ -126,9 +125,17 @@ final class OnboardingProvider extends ChangeNotifier {
     final requestedIds = List<String>.unmodifiable(
       favoriteAnimeIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet(),
     );
+    final titlesById = <String, String>{};
+    for (var index = 0;
+        index < favoriteAnimeIds.length && index < favoriteAnimes.length;
+        index += 1) {
+      final id = favoriteAnimeIds[index].trim();
+      final title = favoriteAnimes[index].trim();
+      if (id.isNotEmpty && title.isNotEmpty) titlesById[id] = title;
+    }
     final favoriteFailure = await _syncAnimeFavorites(
-      previousFavoriteIds: previousFavoriteIds,
       favoriteIds: requestedIds,
+      titles: titlesById,
     );
     if (favoriteFailure != null) {
       _setFailure(favoriteFailure);
@@ -140,34 +147,16 @@ final class OnboardingProvider extends ChangeNotifier {
   }
 
   Future<Failure?> _syncAnimeFavorites({
-    required List<String> previousFavoriteIds,
     required List<String> favoriteIds,
+    required Map<String, String> titles,
   }) async {
     final library = _animeLibraryRepository;
     if (library == null) return null;
-    final requested = favoriteIds.toSet();
-    // Remove old favorites first so replacing a full 50-title set never
-    // transiently exceeds the server-side limit.
-    for (final id in previousFavoriteIds) {
-      if (requested.contains(id)) continue;
-      final result = await library.setFavorite(
-        animeId: id,
-        favorite: false,
-      );
-      final failure = result.failureOrNull;
-      if (failure != null) return failure;
-    }
-    // Reassert every selected title idempotently. This repairs a partial
-    // previous sync without treating the profile projection as a writer.
-    for (final id in favoriteIds) {
-      final result = await library.setFavorite(
-        animeId: id,
-        favorite: true,
-      );
-      final failure = result.failureOrNull;
-      if (failure != null) return failure;
-    }
-    return null;
+    final result = await library.syncFavorites(
+      favoriteAnimeIds: favoriteIds,
+      titles: titles,
+    );
+    return result.failureOrNull;
   }
 
   Future<Result<PubgetUser>> saveProfileWithAvatar({
