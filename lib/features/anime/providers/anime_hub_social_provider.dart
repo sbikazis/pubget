@@ -50,6 +50,14 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   List<CharacterFavorite> _userCharacters = const <CharacterFavorite>[];
   LoadingState _userState = LoadingState.initial;
   Failure? _userFailure;
+  LoadingState _userRatingsState = LoadingState.initial;
+  Failure? _userRatingsFailure;
+  LoadingState _userListState = LoadingState.initial;
+  Failure? _userListFailure;
+  LoadingState _userCustomListsState = LoadingState.initial;
+  Failure? _userCustomListsFailure;
+  LoadingState _userCharactersState = LoadingState.initial;
+  Failure? _userCharactersFailure;
   String? _userId;
 
   final Map<String, List<CharacterDiscussion>> _discussions =
@@ -91,6 +99,14 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   List<CharacterFavorite> get userCharacters => _userCharacters;
   LoadingState get userState => _userState;
   Failure? get userFailure => _userFailure;
+  LoadingState get userRatingsState => _userRatingsState;
+  Failure? get userRatingsFailure => _userRatingsFailure;
+  LoadingState get userListState => _userListState;
+  Failure? get userListFailure => _userListFailure;
+  LoadingState get userCustomListsState => _userCustomListsState;
+  Failure? get userCustomListsFailure => _userCustomListsFailure;
+  LoadingState get userCharactersState => _userCharactersState;
+  Failure? get userCharactersFailure => _userCharactersFailure;
 
   List<CharacterDiscussion> get discussions =>
       _discussions[_discussionCharacterId] ?? const <CharacterDiscussion>[];
@@ -382,7 +398,15 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     }
     _userId = userId;
     _userState = LoadingState.loading;
+    _userRatingsState = LoadingState.loading;
+    _userListState = LoadingState.loading;
+    _userCustomListsState = LoadingState.loading;
+    _userCharactersState = LoadingState.loading;
     _userFailure = null;
+    _userRatingsFailure = null;
+    _userListFailure = null;
+    _userCustomListsFailure = null;
+    _userCharactersFailure = null;
     _safeNotify();
     try {
       final values = await Future.wait<Object>([
@@ -402,22 +426,68 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       _userList = list.valueOrNull ?? const <AnimeListEntry>[];
       _userCustomLists = customs.valueOrNull ?? const <AnimeCustomList>[];
       _userCharacters = characters.valueOrNull ?? const <CharacterFavorite>[];
-      _userFailure =
-          ratings.failureOrNull ??
-          list.failureOrNull ??
-          customs.failureOrNull ??
-          characters.failureOrNull;
-      _userState = LoadingState.loaded;
+      _userRatingsFailure = ratings.failureOrNull;
+      _userListFailure = list.failureOrNull;
+      _userCustomListsFailure = customs.failureOrNull;
+      _userCharactersFailure = characters.failureOrNull;
+      _userRatingsState = _userResourceState(
+        _userRatingsFailure,
+        _userRatings.isNotEmpty,
+      );
+      _userListState = _userResourceState(
+        _userListFailure,
+        _userList.isNotEmpty,
+      );
+      _userCustomListsState = _userResourceState(
+        _userCustomListsFailure,
+        _userCustomLists.isNotEmpty,
+      );
+      _userCharactersState = _userResourceState(
+        _userCharactersFailure,
+        _userCharacters.isNotEmpty,
+      );
+      _userFailure = _userRatingsFailure ??
+          _userListFailure ??
+          _userCustomListsFailure ??
+          _userCharactersFailure;
+      final failures = <Failure?>[
+        _userRatingsFailure,
+        _userListFailure,
+        _userCustomListsFailure,
+        _userCharactersFailure,
+      ];
+      _userState = failures.every((failure) => failure != null)
+          ? (_userFailure is NetworkError
+                ? LoadingState.offline
+                : LoadingState.error)
+          : LoadingState.loaded;
     } on Object catch (error) {
       if (_disposed || generation != _userGeneration || _userId != userId) {
         return;
       }
-      _userFailure = mapFirebaseFailure(error);
-      _userState = _userList.isEmpty && _userRatings.isEmpty
-          ? LoadingState.error
-          : LoadingState.loaded;
+      final failure = mapFirebaseFailure(error);
+      _userFailure = failure;
+      _userRatingsFailure = failure;
+      _userListFailure = failure;
+      _userCustomListsFailure = failure;
+      _userCharactersFailure = failure;
+      _userState = failure is NetworkError
+          ? LoadingState.offline
+          : LoadingState.error;
+      _userRatingsState = _userState;
+      _userListState = _userState;
+      _userCustomListsState = _userState;
+      _userCharactersState = _userState;
     }
     if (!_disposed && generation == _userGeneration) _safeNotify();
+  }
+
+  LoadingState _userResourceState(Failure? failure, bool hasContent) {
+    if (failure == null) {
+      return hasContent ? LoadingState.loaded : LoadingState.empty;
+    }
+    if (failure is NetworkError) return LoadingState.offline;
+    return hasContent ? LoadingState.loaded : LoadingState.error;
   }
 
   Future<void> loadCharacterDiscussion(
