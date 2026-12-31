@@ -739,7 +739,7 @@ function createKirariDomain({
         );
       }
 
-      const claim = await claimProcessing(reelId, uid);
+      const claim = await claimProcessing(reelId, uid, ["uploading", "failed"], { sourceBytes: size });
       if (!claim.claimed) return { status: claim.status, reelId };
       const coverPath = `kirari/${uid}/${reelId}/cover-source.jpg`;
       const [hasCustomCover] = await bucket.file(coverPath).exists();
@@ -796,9 +796,8 @@ function createKirariDomain({
       };
     }
 
-    const claim = await claimProcessing(reelId, uid);
+    const claim = await claimProcessing(reelId, uid, ["uploading", "failed"], { sourceBytes: size });
     if (!claim.claimed) return { status: claim.status, reelId };
-    await ref.update({ sourceBytes: size });
     return { status: "processing", reelId };
   }
 
@@ -818,7 +817,7 @@ function createKirariDomain({
   // Claim an upload transition transactionally. Two finalize/retry requests
   // may observe the same pre-transition snapshot; only one may own the
   // transition into processing and wake the pipeline.
-  async function claimProcessing(reelId, uid, allowed = ["uploading", "failed"]) {
+  async function claimProcessing(reelId, uid, allowed = ["uploading", "failed"], patch = {}) {
     const ref = reelRef(reelId);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -834,6 +833,7 @@ function createKirariDomain({
       }
       assertTransition(current, "processing");
       tx.update(ref, {
+        ...patch,
         status: "processing",
         processingStartedAt: FieldValue.serverTimestamp(),
         failureReason: FieldValue.delete(),
@@ -903,14 +903,21 @@ function createKirariDomain({
     if (!snap.exists) fail("not-found", "Kirari video not found.");
     const reel = snap.data();
     if (reel.creatorId !== uid) fail("permission-denied", "You do not own this video.");
-    if (reel.status === "published") return { status: "published", reelId };
+    if (["published", "processing", "preparing"].includes(reel.status)) {
+      return { status: reel.status, reelId };
+    }
     if (reel.status !== "failed") fail("failed-precondition", "Only failed videos can be retried.");
     const storagePath = reel.originalStoragePath || reel.storagePath;
     const file = bucket.file(storagePath);
     const [exists] = await file.exists();
     if (!exists) fail("failed-precondition", "The original video is missing. Upload it again.");
     const [metadata] = await file.getMetadata();
-    const claim = await claimProcessing(reelId, uid, ["failed"]);
+    const size = Number(metadata.size || 0);
+    const type = String(metadata.contentType || "");
+    if (size <= 0 || size > KIRARI.maxBytes || !type.startsWith("video/")) {
+      fail("failed-precondition", "The original video is no longer a valid Kirari source.");
+    }
+    const claim = await claimProcessing(reelId, uid, ["failed"], { sourceBytes: size });
     // The Firestore trigger wakes the R2 pipeline on the transition to
     // `processing`; invoking it here as well would process the reel twice.
     return { status: claim.status, reelId };
