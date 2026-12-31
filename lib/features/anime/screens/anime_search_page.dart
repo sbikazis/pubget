@@ -485,6 +485,16 @@ class _SearchFilterSheetState extends State<_SearchFilterSheet> {
     );
   }
 
+  String _sortLabel(AnimeSearchSort sort) {
+    final copy = AnimeCopy.of(context);
+    return switch (sort) {
+      AnimeSearchSort.members => copy.sortMembers,
+      AnimeSearchSort.title => copy.sortTitle,
+      AnimeSearchSort.newest => copy.sortRecentlyUpdated,
+      AnimeSearchSort.favorites => copy.sortFavorites,
+    };
+  }
+
   Widget _scoreSection(AnimeCopy copy) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
