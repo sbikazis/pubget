@@ -188,6 +188,20 @@ void main() {
     expect(query['sort'], 'asc');
   });
 
+  test('text search forwards season and year as date bounds', () async {
+    await repository.searchAnime(
+      'frieren',
+      filter: const AnimeSearchFilter(
+        season: AnimeSeason.fall,
+        year: 2023,
+      ),
+    );
+    final query = http.calls.single.queryParameters;
+    expect(query['q'], 'frieren');
+    expect(query['start_date'], '2023-10-01');
+    expect(query['end_date'], '2023-12-31');
+  });
+
   test('season-only search uses the seasons endpoint', () async {
     final result = await repository.searchAnime(
       '',
