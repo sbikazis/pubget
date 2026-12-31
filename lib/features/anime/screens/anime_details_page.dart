@@ -107,7 +107,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
   ) async {
     try {
       final results = await Future.wait(
-        animeIds.map(repository.listGroupsByAnime),
+        animeIds.map((id) => repository.listGroupsByAnime(id)),
       );
       if (!mounted) return;
       final groups = <String, Group>{};
