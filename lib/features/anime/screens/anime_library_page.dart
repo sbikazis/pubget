@@ -257,6 +257,12 @@ class _AnimeLibraryPageState extends State<AnimeLibraryPage>
         onRetry: library.load,
       );
     }
+    if (library.state == LoadingState.offline && library.entries.isEmpty) {
+      return PubgetOfflineState(
+        message: copy.offlineCached,
+        onRetry: library.load,
+      );
+    }
     if (library.state == LoadingState.loading && library.entries.isEmpty) {
       return const AnimeHubGridSkeleton();
     }
