@@ -266,4 +266,42 @@ void main() {
       client.close();
     },
   );
+
+  test('retries transient HTTP and transport failures with the same part number', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final file = await sourceFile();
+    var attempts = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'POST' && request.url.path == '/kirari/multipart/reel-1') {
+        return http.Response(jsonEncode({'uploadId': 'retry-upload', 'key': storagePath}), 201);
+      }
+      if (request.method == 'PUT' && request.url.path.endsWith('/1')) {
+        attempts++;
+        if (attempts == 1) throw http.ClientException('connection reset');
+        if (attempts == 2) return http.Response('temporary overload', 503);
+        if (attempts == 3) return http.Response('rate limited', 429);
+        return http.Response(jsonEncode({'partNumber': 1, 'etag': 'retry-etag'}), 201);
+      }
+      if (request.method == 'PUT' && request.url.path.endsWith('/2')) {
+        return http.Response(jsonEncode({'partNumber': 2, 'etag': 'second-etag'}), 201);
+      }
+      if (request.method == 'POST' && request.url.path.endsWith('/complete')) {
+        return http.Response(jsonEncode({'key': storagePath, 'sizeBytes': 16}), 201);
+      }
+      throw StateError('Unexpected retry request: ${request.method} ${request.url.path}');
+    });
+
+    await uploader(client, prefs).upload(
+      file: file,
+      storagePath: storagePath,
+      contentType: 'video/mp4',
+      onProgress: (_) {},
+    );
+
+    expect(attempts, 4);
+    expect(prefs.getString('kirari_r2_multipart_session:$storagePath'), isNull);
+    await file.parent.delete(recursive: true);
+    client.close();
+  });
 }
