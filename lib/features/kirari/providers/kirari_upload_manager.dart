@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,6 +15,7 @@ class KirariUploadJob {
   KirariUploadJob({
     required this.id,
     required this.idempotencyKey,
+    required this.ownerUid,
     required this.sourcePath,
     required this.payload,
     this.coverPath,
@@ -27,6 +29,7 @@ class KirariUploadJob {
 
   final String id;
   final String idempotencyKey;
+  final String ownerUid;
   final String sourcePath;
   final String? coverPath;
   final Map<String, dynamic> payload;
@@ -43,7 +46,7 @@ class KirariUploadJob {
       phase == KirariUploadPhase.preparing;
 
   Map<String, dynamic> toJson() => {
-    'id': id, 'idempotencyKey': idempotencyKey, 'sourcePath': sourcePath,
+    'id': id, 'idempotencyKey': idempotencyKey, 'ownerUid': ownerUid, 'sourcePath': sourcePath,
     'coverPath': coverPath, 'payload': payload, 'reelId': reelId,
     'storagePath': storagePath, 'phase': phase.name, 'progress': progress,
     'error': error, 'updatedAt': updatedAt?.toIso8601String(),
@@ -57,6 +60,7 @@ class KirariUploadJob {
     return KirariUploadJob(
       id: value['id'] as String? ?? '',
       idempotencyKey: value['idempotencyKey'] as String? ?? '',
+      ownerUid: value['ownerUid'] as String? ?? '',
       sourcePath: value['sourcePath'] as String? ?? '',
       coverPath: value['coverPath'] as String?,
       payload: value['payload'] is Map
@@ -78,11 +82,19 @@ class KirariUploadJob {
 class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   KirariUploadManager({
     required KirariRepository repository,
+    required String Function() uidProvider,
+    Stream<String?> Function()? authChanges,
     SharedPreferences? preferences,
-  }) : _repository = repository, _preferences = preferences;
+  }) : _repository = repository,
+       _uidProvider = uidProvider,
+       _authChanges = authChanges,
+       _preferences = preferences;
 
   static const queueKey = 'kirari_upload_queue_v1';
   final KirariRepository _repository;
+  final String Function() _uidProvider;
+  final Stream<String?> Function()? _authChanges;
+  StreamSubscription<String?>? _authSubscription;
   SharedPreferences? _preferences;
   final List<KirariUploadJob> _jobs = [];
   bool _restored = false;
@@ -109,6 +121,21 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> attachLifecycle() async {
     WidgetsBinding.instance.addObserver(this);
+    _authSubscription ??= _authChanges?.call().listen((uid) {
+      for (final job in _jobs) {
+        if (job.ownerUid == uid && job.error == 'Sign in with the account that created this upload to resume it.') {
+          job.phase = KirariUploadPhase.queued;
+          job.error = null;
+        } else if (uid != null && uid.isNotEmpty && job.ownerUid != uid && job.active) {
+          job.phase = KirariUploadPhase.failed;
+          job.error = 'Sign in with the account that created this upload to resume it.';
+        }
+      }
+      unawaited(_persist());
+      _notify();
+      unawaited(_reconcile());
+      unawaited(_pump());
+    });
     await restore();
   }
 
@@ -131,7 +158,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
         if (decoded is List) {
           for (final item in decoded.whereType<Map>()) {
             final job = KirariUploadJob.fromJson(Map<String, dynamic>.from(item));
-            if (job.id.isEmpty || job.idempotencyKey.isEmpty) continue;
+            if (job.id.isEmpty || job.idempotencyKey.isEmpty || job.ownerUid.isEmpty) continue;
             if (job.phase == KirariUploadPhase.uploading) {
               job.phase = KirariUploadPhase.queued;
             }
@@ -173,9 +200,11 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     for (final existing in _jobs) {
       if (existing.idempotencyKey == idempotencyKey) return existing.id;
     }
+    final ownerUid = _uidProvider();
+    if (ownerUid.isEmpty) throw StateError('Sign in before publishing a Kirari video.');
     final id = 'kirari-job-${DateTime.now().microsecondsSinceEpoch}';
     final job = KirariUploadJob(
-      id: id, idempotencyKey: idempotencyKey, sourcePath: video.path,
+      id: id, idempotencyKey: idempotencyKey, ownerUid: ownerUid, sourcePath: video.path,
       coverPath: cover?.path, payload: Map<String, dynamic>.from(payload),
     );
     _jobs.add(job);
@@ -190,6 +219,13 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> retry(String id) async {
     final job = _find(id);
     if (job == null) return;
+    if (job.ownerUid != _uidProvider()) {
+      job.phase = KirariUploadPhase.failed;
+      job.error = 'Sign in with the account that created this upload to resume it.';
+      await _persist();
+      _notify();
+      return;
+    }
     if (job.phase == KirariUploadPhase.failed && job.reelId != null &&
         !await File(job.sourcePath).exists()) {
       try {
@@ -239,7 +275,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     final job = _find(id);
     if (job == null) return;
     final reelId = job.reelId;
-    if (reelId != null) await _repository.cancelUpload(reelId);
+    if (reelId != null && job.ownerUid == _uidProvider()) await _repository.cancelUpload(reelId);
     _jobs.removeWhere((item) => item.id == id);
     await _persist();
     _notify();
@@ -258,7 +294,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _reconcile() async {
     for (final job in _jobs.where((j) =>
-        j.reelId != null &&
+        j.ownerUid == _uidProvider() && j.reelId != null &&
         (j.phase == KirariUploadPhase.processing || j.phase == KirariUploadPhase.preparing))) {
       await _poll(job, maxChecks: 300);
     }
@@ -267,12 +303,14 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _pump() async {
     if (_pumping || _disposed || _jobs.any((job) =>
+        job.ownerUid == _uidProvider() && (
         job.phase == KirariUploadPhase.processing ||
-        job.phase == KirariUploadPhase.preparing)) return;
+        job.phase == KirariUploadPhase.preparing))) return;
     _pumping = true;
     try {
       for (final job in _jobs) {
         if (_disposed) break;
+        if (job.ownerUid != _uidProvider()) continue;
         if (job.phase == KirariUploadPhase.processing ||
             job.phase == KirariUploadPhase.preparing) break;
         if (job.phase == KirariUploadPhase.queued) {
@@ -286,6 +324,9 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _run(KirariUploadJob job) async {
     try {
+      if (job.ownerUid != _uidProvider()) {
+        throw StateError('Sign in with the account that created this upload to resume it.');
+      }
       final source = File(job.sourcePath);
       if (!await source.exists()) throw StateError('Saved source video is missing.');
       if (job.reelId == null || job.storagePath == null) {
@@ -437,6 +478,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _authSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
