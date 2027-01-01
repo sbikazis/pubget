@@ -380,6 +380,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
           storagePath: storagePath.replaceFirst('/source.mp4', '/cover-source.jpg'),
           image: XFile(coverPath),
         );
+        if (job.phase == KirariUploadPhase.cancelled) return;
       }
       await _repository.uploadSource(
         storagePath: storagePath,
@@ -391,6 +392,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
           unawaited(_persist());
         },
       );
+      if (job.phase == KirariUploadPhase.cancelled) return;
       job.phase = KirariUploadPhase.processing;
       job.progress = 1;
       job.updatedAt = DateTime.now();
