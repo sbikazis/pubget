@@ -109,6 +109,10 @@ class _CastBody extends StatelessWidget {
         failure: provider.failure,
         onRetry: provider.retry,
       ),
+      offline: PubgetOfflineState(
+        message: copy.offlineCached,
+        onRetry: provider.retry,
+      ),
       child: provider.visible.isEmpty
           ? PubgetEmptyState(
               title: copy.charactersSearchEmpty,
