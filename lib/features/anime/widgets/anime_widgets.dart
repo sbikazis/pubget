@@ -646,11 +646,13 @@ class AnimePaginatedList extends StatefulWidget {
     required this.list,
     this.header,
     this.itemBuilder,
+    this.alwaysScrollable = false,
     super.key,
   });
 
   final AnimeListProvider list;
   final Widget? header;
+  final bool alwaysScrollable;
 
   /// Overrides the default poster-wall tile. Ranking pages pass a list-shaped
   /// card here instead of forking the whole paginated scroller.
@@ -742,6 +744,9 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
       // banner and the footer states stay full width above and below the grid.
       child: CustomScrollView(
         controller: _controller,
+        physics: widget.alwaysScrollable
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
         slivers: <Widget>[
           if (widget.header != null) SliverToBoxAdapter(child: widget.header!),
           if (list.fromCache)
