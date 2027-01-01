@@ -133,7 +133,10 @@ class _AnimeBrowsePageState extends State<AnimeBrowsePage> {
           message: copy.checkConnection,
           onRetry: list.retry,
         ),
-        child: AnimePaginatedList(list: list),
+        child: RefreshIndicator(
+          onRefresh: list.retry,
+          child: AnimePaginatedList(list: list, alwaysScrollable: true),
+        ),
       ),
     );
   }
