@@ -189,7 +189,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('empty library tabs remain pull-to-refreshable', (
+  testWidgets('empty library tab remains pull-to-refreshable', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -200,7 +200,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(RefreshIndicator), findsNWidgets(5));
+    expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -524,6 +524,13 @@ void main() {
   });
 }
 
+bool _containsAnimeHubPage(Widget widget) {
+  if (widget is AnimeHubPage) return true;
+  if (widget is MediaQuery) return _containsAnimeHubPage(widget.child);
+  if (widget is Directionality) return _containsAnimeHubPage(widget.child);
+  return false;
+}
+
 Widget _harness({
   required FakeAnimeRepository repository,
   required Widget child,
@@ -576,7 +583,7 @@ Widget _harness({
           ),
         ),
       ],
-      if (child is AnimeHubPage) ...<SingleChildWidget>[
+      if (_containsAnimeHubPage(child)) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
         Provider<Analytics>.value(value: const _NoopAnalytics()),
         ChangeNotifierProvider<AnimeHubSocialProvider>(
