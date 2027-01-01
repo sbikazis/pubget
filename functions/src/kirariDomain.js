@@ -2413,7 +2413,8 @@ async function getSavedReels(request) {
         db.collection("friendships").where("userA", "==", uid).limit(1000).get(),
         db.collection("friendships").where("userB", "==", uid).limit(1000).get(),
         db.collection("friendships").where("userIds", "array-contains", uid).limit(1000).get(),
-        userRef.collection("kirariInterests").limit(500).get(),
+        userRef.collection("kirariInterests")
+          .orderBy("signalCount", "desc").limit(500).get(),
         db.collection("respects").where("fromUserId", "==", uid).limit(1000).get(),
         userRef.collection("kirariMutedCreators").limit(1000).get(),
         userRef.collection("kirariNotInterested").limit(1000).get(),
@@ -2421,9 +2422,11 @@ async function getSavedReels(request) {
 
     // Never silently truncate a privacy or relationship source: doing so can
     // expose blocked/muted creators or omit followed creators from the feed.
+    // Learned interests are intentionally capped to the 500 most frequently
+    // signalled keys; unlike privacy relationships, this is a safe ranker cap.
     const boundedSources = [
       [blockedByA, 1000], [blockedByB, 1000], [blockedByLegacy, 1000],
-      [interests, 500], [follows, 1000], [muted, 1000], [notInterested, 1000],
+      [follows, 1000], [muted, 1000], [notInterested, 1000],
     ];
     if (boundedSources.some(([snap, cap]) => (snap.docs || []).length >= cap)) {
       fail("resource-exhausted",
