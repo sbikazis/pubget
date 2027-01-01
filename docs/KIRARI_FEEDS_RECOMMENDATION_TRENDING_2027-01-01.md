@@ -12,7 +12,7 @@ Branch: `audit/kirari-complete-system-rebuild`
 - Server-verified playback heartbeats contribute watch-time signals. Completion and replay contribute stronger positive signals; a server-observed early skip and explicit Not Interested action contribute negative signals.
 - Like, save, share, comment and creator-profile visits contribute bounded interest updates. Client-supplied watch percentages and scores are never accepted as ranking evidence.
 - Exploration remains in the locked 10–30% band (default 20%). Diversity caps remain creator 2, Anime 2, Character 3, Audio 2 and Hashtag 3 per selected page.
-- Seen history is written only after server-credited qualified playback, not on feed fetch or prefetch.
+- Seen history is written only after server-credited qualified playback, not on feed fetch or prefetch. Entries expire after 30 days; an expired entry is treated as unseen and refreshed on the next qualified view. Reset clears the full seen history.
 
 ### Following
 - Uses the server-side Respect/follow relationship graph and queries followed creators in Firestore-sized chunks.
