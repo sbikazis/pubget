@@ -2181,6 +2181,23 @@ test("For You diversity caps character, audio and hashtag runs as well as creato
   assert.ok(page.filter((item) => (item.hashtags || []).includes("same-tag")).length <= 3);
 });
 
+test("For You diversity caps every Anime, Character and Hashtag tag, not only the first", () => {
+  const candidates = Array.from({ length: 6 }, (_, index) => ({
+    id: "multi-" + index,
+    creatorId: "creator-" + index,
+    animeIds: ["shared-anime", "anime-" + index],
+    characterIds: ["shared-character", "character-" + index],
+    hashtags: ["shared-tag", "tag-" + index],
+    audioId: "audio-" + index,
+    _rank: 100 - index,
+    _relevant: true,
+  }));
+  const page = diversifyKirari(candidates, 6, 0.2);
+  assert.ok(page.length <= 2, "the shared Anime cap applies even when it is not the first animeId");
+  assert.ok(page.every((item) => item.characterIds.includes("shared-character")));
+  assert.ok(page.every((item) => item.hashtags.includes("shared-tag")));
+});
+
 test("canonical Kirari state projects the locked state names", () => {
   assert.equal(kirariState({ status: "published", moderationStatus: "approved" }), "published");
   assert.equal(kirariState({ status: "published", moderationStatus: "review_pending" }), "moderation_pending");
