@@ -34,7 +34,6 @@ import 'package:pubget/features/authentication/providers/onboarding_provider.dar
 
 import 'anime_test_support.dart';
 import 'authentication_test_support.dart';
-import 'social_test_support.dart';
 
 void main() {
   testWidgets('community tab has its production recommendation provider', (
