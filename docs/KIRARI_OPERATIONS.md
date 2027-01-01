@@ -51,6 +51,7 @@ The app now registers an app-scoped `KirariUploadManager` and a global status ba
 - Feed playback measures a small HTTP byte-range sample, chooses 360p/540p/720p using measured throughput, and caches the estimate for five minutes. The chosen source must be a published rendition; the Worker signs short-lived URLs without exposing the R2 bucket.
 - At most one next-video controller is prefetched; it is disposed when the active item changes.
 - Source bytes are uploaded to R2 through authenticated Worker multipart endpoints. The client persists the upload ID, confirmed part numbers/ETags, local source fingerprint, reel ID, idempotency key and editor settings. After process death it resumes from the first unconfirmed part.
+- Worker multipart-session creation is idempotent per owner/reel and declared size; a lost create response returns the same upload ID. Expired sessions are explicitly replaced, and stale session records are removed by the scheduled Worker cleanup.
 - A `HEAD /kirari/multipart/:reelId` check detects an already-completed object so a crash between transfer completion and callable finalization does not duplicate the media transfer.
 - A changed/missing source file or an expired multipart upload cannot safely continue; the client aborts and starts a fresh session for the same reel ID and object path. This is foreground-resumable recovery, not an OS-managed background transfer while the app is terminated.
 
