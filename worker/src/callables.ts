@@ -813,6 +813,12 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
  * scheduled handler calls this so expired lobbies/games and Mafia phases keep
  * advancing without a billable Firebase Functions schedule.
  */
+export async function runKirariTrendingRefresh(env: CallableEnv) {
+  const db = await createFirestoreGateway(env);
+  const domains = defaultDomains(db, env) as any;
+  return await domains.kirari.refreshTrendingVelocity();
+}
+
 export async function runGameSchedulers(env: CallableEnv) {
   const db = await createFirestoreGateway(env);
   const domains = defaultDomains(db, env);
