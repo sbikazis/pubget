@@ -2172,15 +2172,23 @@ async function getSavedReels(request) {
   }
 
   async function refreshTrendingVelocity() {
-    const snapshot = await reels()
+    const stateRef = db.collection("kirariSystem").doc("velocityRefresh");
+    const state = await stateRef.get();
+    const cursorId = state.exists ? state.data()?.cursorId : null;
+    let cursor = null;
+    if (cursorId) {
+      const candidate = await reels().doc(cursorId).get();
+      if (candidate.exists) cursor = candidate;
+    }
+    let query = reels()
       .where("status", "==", "published")
       .where("moderationStatus", "==", "approved")
-      .where("velocityScore", ">", 0)
-      .orderBy("velocityScore", "desc")
-      .limit(500)
-      .get();
-    const now = Date.now();
+      .orderBy("publishedAt", "desc")
+      .orderBy("__name__", "asc");
+    if (cursor) query = query.startAfter(cursor);
+    const snapshot = await query.limit(500).get();
     const docs = snapshot.docs || [];
+    const now = Date.now();
     for (let offset = 0; offset < docs.length; offset += 450) {
       const batch = db.batch();
       for (const doc of docs.slice(offset, offset + 450)) {
@@ -2188,7 +2196,15 @@ async function getSavedReels(request) {
       }
       await batch.commit();
     }
-    return { processed: docs.length, refreshedAt: now };
+    await stateRef.set({
+      cursorId: docs.length === 500 ? docs[docs.length - 1].id : null,
+      refreshedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return {
+      processed: docs.length,
+      hasMore: docs.length === 500,
+      refreshedAt: now,
+    };
   }
 
   async function resetRecommendationProfile(request) {
