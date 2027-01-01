@@ -109,6 +109,7 @@ test("private Kirari callables reject unauthenticated requests before touching F
     ["cancelUpload", { reelId: "r1" }],
     ["deleteReel", { reelId: "r1" }],
     ["setCreatorMute", { creatorId: "bob" }],
+    ["resetRecommendationProfile", {}],
     ["getCreatorAnalytics", {}],
     ["getSavedReels", {}],
     ["action", { reelId: "r1", kind: "like" }],
@@ -2163,6 +2164,56 @@ test("Kirari upload enforces the ten-per-UTC-day quota transactionally", async (
     data: { caption: "", hashtags: [], idempotencyKey: "daily-quota-test-1" },
   }), (error) => error.code === "resource-exhausted");
   assert.equal(writes, 0);
+});
+
+test("scheduled Trending refresh prunes expired buckets and updates indexed velocity scores", async () => {
+  const now = Date.now();
+  const bucket = 15 * 60 * 1000;
+  const staleKey = String(Math.floor((now - 26 * 60 * 60 * 1000) / bucket) * bucket);
+  const activeKey = String(Math.floor((now - 15 * 60 * 1000) / bucket) * bucket);
+  const rows = [
+    {
+      id: "stale",
+      ref: { id: "stale" },
+      data: () => ({ velocityScore: 99, velocityBuckets: { [staleKey]: 99 } }),
+    },
+    {
+      id: "active",
+      ref: { id: "active" },
+      data: () => ({ velocityScore: 4, velocityBuckets: { [activeKey]: 4 } }),
+    },
+  ];
+  const updates = [];
+  const query = {
+    where() { return this; },
+    orderBy() { return this; },
+    limit() { return this; },
+    async get() { return { docs: rows }; },
+  };
+  const db = {
+    collection(name) {
+      assert.equal(name, "kirari");
+      return query;
+    },
+    batch() {
+      const pending = [];
+      return {
+        update(ref, value) { pending.push({ id: ref.id, value }); },
+        async commit() { updates.push(...pending); },
+      };
+    },
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+  });
+  const result = await domain.refreshTrendingVelocity();
+  assert.equal(result.processed, 2);
+  const stale = updates.find((item) => item.id === "stale");
+  const active = updates.find((item) => item.id === "active");
+  assert.equal(stale.value.velocityScore, 0);
+  assert.deepEqual(stale.value.velocityBuckets, {});
+  assert.ok(active.value.velocityScore > 0);
+  assert.equal(active.value.velocity24hScore, 4);
 });
 
 test("recommendation profile reset deletes learned interests and seen history but preserves explicit controls", async () => {
