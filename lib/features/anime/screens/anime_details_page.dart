@@ -22,6 +22,7 @@ import '../../groups/models/group_models.dart';
 import '../../groups/repositories/group_repository.dart';
 import '../../groups/widgets/group_list_card.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
 import '../theme/anime_hub_colors.dart';
@@ -1389,7 +1390,7 @@ class _CharactersSection extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: PubgetErrorState(
                 title: copy.unableToLoad,
-                message: details.charactersFailure?.message ?? copy.checkConnection,
+                message: animeFailureMessage(copy, details.charactersFailure),
                 failure: details.charactersFailure,
                 onRetry: details.retryCharacters,
                 retryLabel: copy.retry,
@@ -1497,7 +1498,7 @@ class _CharactersSection extends StatelessWidget {
               ),
               child: PubgetErrorState(
                 title: copy.unableToLoad,
-                message: details.staffFailure?.message ?? copy.checkConnection,
+                message: animeFailureMessage(copy, details.staffFailure),
                 failure: details.staffFailure,
                 onRetry: details.retryStaff,
                 retryLabel: copy.retry,
