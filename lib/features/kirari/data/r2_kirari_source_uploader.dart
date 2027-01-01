@@ -240,7 +240,7 @@ class R2KirariSourceUploader {
     for (var attempt = 0; attempt < 2; attempt++) {
       var session = await _loadSession(storagePath, fingerprint, total);
       if (session == null) {
-        session = await _startSession(storagePath, reelId, total);
+        session = await _startSession(storagePath, reelId, total, restart: attempt > 0);
         await _saveSession(storagePath, fingerprint, session);
       }
       try {
@@ -345,9 +345,13 @@ class R2KirariSourceUploader {
   Future<Map<String, dynamic>> _startSession(
     String storagePath,
     String reelId,
-    int total,
-  ) async {
-    final request = http.Request('POST', _uri('/kirari/multipart/$reelId'))
+    int total, {
+    bool restart = false,
+  }) async {
+    final request = http.Request(
+      'POST',
+      _uri('/kirari/multipart/$reelId', restart ? const {'restart': '1'} : null),
+    )
       ..headers.addAll(
         await _authHeaders(<String, String>{'X-Kirari-Size': total.toString()}),
       )
