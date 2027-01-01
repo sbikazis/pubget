@@ -22,6 +22,7 @@ const KIRARI = Object.freeze({
   hashtagContextScan: 100,
   feedScanLimit: 1000,
   maxFeedScanLimit: 5000,
+  seenRetentionMs: 30 * 24 * 60 * 60 * 1000,
 });
 
 const PINNED_COMMENT_LIMIT = 3;
@@ -441,6 +442,15 @@ function calculateVerifiedPlayback({
     creditedDelta: Math.max(0, creditedSeconds - previousCredited),
     verifiedPercent: creditedSeconds / duration * 100,
   };
+}
+
+function isKirariSeenActive(snapshot, now = Date.now()) {
+  if (!snapshot?.exists) return false;
+  const data = snapshot.data?.() || {};
+  const seenAt = typeof data.seenAt?.toMillis === "function"
+    ? data.seenAt.toMillis()
+    : Number(data.seenAt) || 0;
+  return seenAt > 0 && seenAt <= now && now - seenAt < KIRARI.seenRetentionMs;
 }
 
 function isFeedCursorAfter(score, id, afterScore, afterId) {
@@ -1595,7 +1605,9 @@ function createKirariDomain({
       }
       // A reel becomes "seen" only after server-credited qualified playback,
       // never merely because the feed response was fetched or prefetched.
-      if (qualified && !seen.exists) {
+      if (qualified && !isKirariSeenActive(seen)) {
+        // Seen history expires after 30 days. Rewatching an expired reel
+        // refreshes the same document instead of growing duplicate history.
         tx.set(seenRef, { seenAt: FieldValue.serverTimestamp() }, { merge: true });
       }
       const playbackSignal = Math.min(0.5, creditedDelta / 20) +
@@ -2614,7 +2626,9 @@ async function getSavedReels(request) {
       if (type === "forYou" && uid && candidates.length) {
         const seenSnaps = await Promise.all(candidates.map(({ item }) =>
           userRef.collection("kirariSeen").doc(item.id).get()));
-        for (const seen of seenSnaps) if (seen.exists) seenIds.add(seen.id);
+        for (const seen of seenSnaps) {
+          if (isKirariSeenActive(seen, now)) seenIds.add(seen.id);
+        }
       }
       let stopScanning = false;
       let processedInBatch = 0;
@@ -2707,6 +2721,6 @@ module.exports = {
   KIRARI, KIRARI_PUBLIC_READS, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings,
   normalizeEntityIds, normalizeMentions, normalizeCatalogMetadata, rankKirari,
   normalizeKirariStickerKey, KIRARI_STICKER_KEYS, KIRARI_APPEALABLE_MODERATION,
-  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
+  isFeedCursorAfter, isKirariSeenActive, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
   trendingScore, velocityWindowPatch, kirariState, hashtagContextFromReels, createKirariDomain,
 };
