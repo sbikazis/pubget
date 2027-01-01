@@ -248,12 +248,14 @@ function rankKirari(item, profile, now = Date.now()) {
 }
 
 function diversityKeys(item) {
+  const unique = (values) => [...new Set((values || [])
+    .filter((value) => typeof value === "string" && value.length > 0))];
   return {
-    creator: item.creatorId || item.id,
-    anime: item.animeId || (item.animeIds || [])[0] || null,
-    character: (item.characterIds || [])[0] || null,
-    audio: item.audioId || null,
-    hashtag: (item.hashtags || [])[0] || null,
+    creator: unique([item.creatorId || item.id]),
+    anime: unique([item.animeId, ...(item.animeIds || [])]),
+    character: unique(item.characterIds || []),
+    audio: unique([item.audioId]),
+    hashtag: unique(item.hashtags || []),
   };
 }
 
@@ -274,15 +276,17 @@ function diversifyKirari(items, limit, explorationRatio = KIRARI.explorationRati
   const counts = new Map();
   const selectedIds = new Set();
 
-  const canAdd = (item) => Object.entries(diversityKeys(item)).every(([dimension, value]) =>
-    !value || (counts.get(`${dimension}:${value}`) || 0) < DIVERSITY_CAPS[dimension]);
+  const canAdd = (item) => Object.entries(diversityKeys(item)).every(([dimension, values]) =>
+    values.every((value) =>
+      (counts.get(`${dimension}:${value}`) || 0) < DIVERSITY_CAPS[dimension]));
   const add = (item) => {
     selected.push(item);
     selectedIds.add(item.id);
-    for (const [dimension, value] of Object.entries(diversityKeys(item))) {
-      if (!value) continue;
-      const key = `${dimension}:${value}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
+    for (const [dimension, values] of Object.entries(diversityKeys(item))) {
+      for (const value of values) {
+        const key = `${dimension}:${value}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
     }
   };
   const fill = (pool, target) => {
