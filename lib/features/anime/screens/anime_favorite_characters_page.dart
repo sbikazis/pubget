@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_library_provider.dart';
@@ -112,7 +113,7 @@ class _AnimeFavoriteCharactersPageState
                 ),
                 error: PubgetErrorState(
                   title: copy.unableToLoad,
-                  message: social?.userFailure?.message ?? copy.checkConnection,
+                  message: animeFailureMessage(copy, social?.userFailure),
                   onRetry: _load,
                 ),
                 offline: PubgetOfflineState(
