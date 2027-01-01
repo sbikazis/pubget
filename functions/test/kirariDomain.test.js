@@ -2005,6 +2005,50 @@ test("guest For You feed reads only the public reel stream", async () => {
   assert.deepEqual(page, { items: [], hasMore: false, nextCursor: null });
 });
 
+test("For You keeps a bounded top-signal interest profile without failing at 500 interests", async () => {
+  const interestDocs = Array.from({ length: 500 }, (_, index) => ({
+    id: "hashtag:tag-" + index,
+    data: () => ({ score: 2, signalCount: 5 }),
+  }));
+  const emptyQuery = {
+    where() { return this; },
+    orderBy() { return this; },
+    limit() { return this; },
+    async get() { return { docs: [] }; },
+  };
+  const interestsQuery = {
+    orderBy() { return this; },
+    limit() { return this; },
+    async get() { return { docs: interestDocs }; },
+  };
+  const db = {
+    collection(name) {
+      if (name === "users") return {
+        doc() {
+          return {
+            async get() { return { data: () => ({}) }; },
+            collection(sub) {
+              return sub === "kirariInterests" ? interestsQuery : emptyQuery;
+            },
+          };
+        },
+      };
+      if (name === "friendships" || name === "respects") return {
+        where() { return emptyQuery; },
+      };
+      if (name === "kirari") return emptyQuery;
+      throw new Error("unexpected collection " + name);
+    },
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+  });
+  const result = await domain.getFeed({
+    auth: { uid: "viewer" }, data: { type: "forYou", limit: 8 },
+  });
+  assert.deepEqual(result, { items: [], hasMore: false, nextCursor: null });
+});
+
 test("Trending uses real rolling 1-hour and 24-hour velocity buckets", () => {
   const now = Date.now();
   const bucket = 15 * 60 * 1000;
