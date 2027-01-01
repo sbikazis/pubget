@@ -240,6 +240,8 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     try {
       for (final job in _jobs) {
         if (_disposed) break;
+        if (job.phase == KirariUploadPhase.processing ||
+            job.phase == KirariUploadPhase.preparing) break;
         if (job.phase == KirariUploadPhase.queued) {
           await _run(job);
         }
