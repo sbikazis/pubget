@@ -12,6 +12,7 @@ import '../../../core/links/pubget_links.dart';
 import '../../../core/widgets/app_image_loader.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../data/kirari_repository.dart';
+import '../data/kirari_playback_coordinator.dart';
 import '../data/kirari_video_cache.dart';
 import '../l10n/kirari_copy.dart';
 import 'kirari_feed_page.dart';
@@ -137,10 +138,16 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
         _loading = false;
         _error = null;
       });
-      if (_isForeground) await controller?.play();
+      if (_isForeground && controller != null) {
+        KirariPlaybackCoordinator.claim(controller);
+        await controller.play();
+      }
       else _resumeAfterLifecycle = true;
     } catch (error) {
-      await controller?.dispose();
+      if (controller != null) {
+        KirariPlaybackCoordinator.release(controller);
+        await controller.dispose();
+      }
       if (!mounted || generation != _loadGeneration) return;
       final copy = KirariCopy.of(context);
       final unavailable = error is FirebaseFunctionsException &&
@@ -301,7 +308,10 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
     _loadGeneration++;
     final controller = _controller;
     _controller = null;
-    if (controller != null) unawaited(controller.dispose());
+    if (controller != null) {
+      KirariPlaybackCoordinator.release(controller);
+      unawaited(controller.dispose());
+    }
     super.dispose();
   }
 
