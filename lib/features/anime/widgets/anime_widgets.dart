@@ -7,6 +7,7 @@ import '../../../app/app_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/links/pubget_links.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -594,7 +595,7 @@ class AnimeHomeStrip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: PubgetErrorState(
                 title: copy.unableToLoad,
-                message: copy.checkConnection,
+                message: animeFailureMessage(copy, seasonal.failure),
                 failure: seasonal.failure,
                 onRetry: () => hub.ensureSectionLoaded(
                   AnimeCatalogKind.thisSeason,
