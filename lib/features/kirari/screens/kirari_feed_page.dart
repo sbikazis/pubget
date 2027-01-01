@@ -14,6 +14,7 @@ import '../../groups/data/sticker_catalog.dart';
 import '../../groups/widgets/sticker_picker_sheet.dart';
 
 import '../data/kirari_repository.dart';
+import '../data/kirari_playback_coordinator.dart';
 import '../data/kirari_video_cache.dart';
 import '../l10n/kirari_copy.dart';
 import 'kirari_upload_page.dart';
@@ -113,7 +114,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     final controller = _controller;
     _controller = null;
     controller?.removeListener(_onPlaybackValueChanged);
-    if (controller != null) unawaited(controller.dispose());
+    if (controller != null) {
+      KirariPlaybackCoordinator.release(controller);
+      unawaited(controller.dispose());
+    }
     final prefetch = _prefetchController;
     _prefetchController = null;
     if (prefetch != null) unawaited(prefetch.dispose());
@@ -281,6 +285,9 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _reportTimer?.cancel();
     final previous = _controller;
     previous?.removeListener(_onPlaybackValueChanged);
+    if (previous != null) {
+      KirariPlaybackCoordinator.release(previous, resumePrevious: false);
+    }
     _controller = null;
     _reporter = null;
     if (previous != null) await previous.dispose();
@@ -316,6 +323,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       }
       await controller.setLooping(true);
       if (_isAppForeground) {
+        KirariPlaybackCoordinator.claim(controller);
         await controller.play();
         _resumeAfterLifecycle = false;
       } else {
@@ -347,6 +355,9 @@ class _KirariFeedPageState extends State<KirariFeedPage>
           identical(_controller, controller)) {
         _playbackWatchdog?.cancel();
         controller?.removeListener(_onPlaybackValueChanged);
+        if (controller != null) {
+          KirariPlaybackCoordinator.release(controller, resumePrevious: false);
+        }
         _controller = null;
         setState(() => _playbackError = KirariCopy.of(context).playbackError);
       }
@@ -462,7 +473,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _reportTimer?.cancel();
     _playbackWatchdog?.cancel();
     current?.removeListener(_onPlaybackValueChanged);
-    if (current != null) await current.dispose();
+    if (current != null) {
+      KirariPlaybackCoordinator.release(current, resumePrevious: false);
+      await current.dispose();
+    }
     final prefetch = _prefetchController;
     _prefetchController = null;
     _prefetchIndex = null;
