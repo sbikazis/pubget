@@ -59,6 +59,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   LoadingState _userCharactersState = LoadingState.initial;
   Failure? _userCharactersFailure;
   String? _userId;
+  String? _boundUserId;
 
   final Map<String, List<CharacterDiscussion>> _discussions =
       <String, List<CharacterDiscussion>>{};
