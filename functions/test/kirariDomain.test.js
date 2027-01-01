@@ -890,17 +890,14 @@ test("Following feed queries followed creators in bounded chunks and paginates w
                 return row.data[key] === expected;
               }));
               selected.sort((a, b) =>
-                b.data.rankingScore - a.data.rankingScore ||
                 b.data.publishedAt - a.data.publishedAt ||
                 a.id.localeCompare(b.id));
               if (cursor) {
                 const cursorRow = byId.get(cursor.id);
                 selected = selected.filter((row) =>
-                  row.data.rankingScore < cursorRow.data.rankingScore ||
-                  (row.data.rankingScore === cursorRow.data.rankingScore &&
-                    (row.data.publishedAt < cursorRow.data.publishedAt ||
-                      (row.data.publishedAt === cursorRow.data.publishedAt &&
-                        row.id.localeCompare(cursor.id) > 0))));
+                  row.data.publishedAt < cursorRow.data.publishedAt ||
+                  (row.data.publishedAt === cursorRow.data.publishedAt &&
+                    row.id.localeCompare(cursor.id) > 0));
               }
               return {
                 docs: selected.slice(0, pageSize).map((row) => ({
