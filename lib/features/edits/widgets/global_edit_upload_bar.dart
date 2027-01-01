@@ -354,6 +354,7 @@ class GlobalKirariUploadBar extends StatelessWidget {
       KirariUploadPhase.preparing => 'Kirari · Preparing',
       KirariUploadPhase.published => 'Kirari · Published',
       KirariUploadPhase.failed => 'Kirari · Failed',
+      KirariUploadPhase.cancelled => 'Kirari · Cancelled',
     };
     return Material(
       color: scheme.surface,
