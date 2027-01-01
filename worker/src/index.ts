@@ -947,9 +947,15 @@ export default {
           httpMetadata: { contentType: "video/mp4", cacheControl: "private, no-store" },
           customMetadata: { uploadedBy: uid, reelId, mediaKind: "kirari-source", declaredSizeBytes: String(size) },
         });
-        await env.MEDIA_BUCKET.put(sessionKey, JSON.stringify({
-          uploadId: upload.uploadId, declaredSizeBytes: size, createdAt: Date.now(),
-        }), { httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" } });
+        try {
+          await env.MEDIA_BUCKET.put(sessionKey, JSON.stringify({
+            uploadId: upload.uploadId, key, declaredSizeBytes: size, createdAt: Date.now(),
+          }), { httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" } });
+        } catch (error) {
+          try { await upload.abort(); }
+          catch { /* R2 will expire the orphaned handle if abort is unavailable. */ }
+          throw error;
+        }
         return json({ uploadId: upload.uploadId, key }, 201);
       }
 
