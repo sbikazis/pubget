@@ -2168,6 +2168,26 @@ async function getSavedReels(request) {
     };
   }
 
+  async function refreshTrendingVelocity() {
+    const snapshot = await reels()
+      .where("status", "==", "published")
+      .where("moderationStatus", "==", "approved")
+      .where("velocityScore", ">", 0)
+      .orderBy("velocityScore", "desc")
+      .limit(500)
+      .get();
+    const now = Date.now();
+    const docs = snapshot.docs || [];
+    for (let offset = 0; offset < docs.length; offset += 450) {
+      const batch = db.batch();
+      for (const doc of docs.slice(offset, offset + 450)) {
+        batch.update(doc.ref, velocityWindowPatch(doc.data() || {}, 0, now));
+      }
+      await batch.commit();
+    }
+    return { processed: docs.length, refreshedAt: now };
+  }
+
   async function resetRecommendationProfile(request) {
     const uid = auth(request);
     const userRef = db.collection("users").doc(uid);
@@ -2513,7 +2533,13 @@ async function getSavedReels(request) {
     // The opaque scan cursor advances by the last scanned document, not by a
     // locally re-ranked item, preventing duplicates and gaps between pages.
     let query = reels().where("status", "==", "published")
-      .where("moderationStatus", "==", "approved")
+      .where("moderationStatus", "==", "approved");
+    if (type === "trending") {
+      // The scheduled rollup zeros scores once every 24-hour bucket expires;
+      // this filter prevents expired velocity from entering Trending.
+      query = query.where("velocityScore", ">", 0);
+    }
+    query = query
       .orderBy(type === "trending" ? "velocityScore" : "rankingScore", "desc")
       .orderBy("publishedAt", "desc").orderBy("__name__", "asc");
     if (cursorId) {
@@ -2636,6 +2662,7 @@ async function getSavedReels(request) {
     startUpload, finalizeUpload, retryProcessing, cancelUpload, deleteReel, action, addComment, commentAction,
     startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
     resetRecommendationProfile,
+    refreshTrendingVelocity,
     submitKirariAppeal: submitKirariAppeal,
     getKirariAppealStatus: getKirariAppealStatus,
     resolveKirariAppeal: resolveKirariAppeal,
