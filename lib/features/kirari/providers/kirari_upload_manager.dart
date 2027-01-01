@@ -439,7 +439,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _poll(KirariUploadJob job, {required int maxChecks}) async {
     final reelId = job.reelId;
     if (reelId == null) return;
-    for (var i = 0; i < maxChecks && !_disposed; i++) {
+    for (var i = 0; i < maxChecks && !_disposed && job.ownerUid == _uidProvider(); i++) {
       try {
         final reel = await _repository.getReel(reelId);
         switch (reel.state) {
