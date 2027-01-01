@@ -2191,13 +2191,35 @@ test("scheduled Trending refresh prunes expired buckets and updates indexed velo
   const query = {
     where() { return this; },
     orderBy() { return this; },
+    startAfter() { return this; },
     limit() { return this; },
     async get() { return { docs: rows }; },
   };
+  let refreshState = null;
   const db = {
     collection(name) {
-      assert.equal(name, "kirari");
-      return query;
+      if (name === "kirari") return {
+        ...query,
+        doc(id) {
+          const row = rows.find((item) => item.id === id);
+          return row
+            ? { exists: true, id, data: row.data }
+            : { exists: false, id };
+        },
+      };
+      if (name === "kirariSystem") return {
+        doc() {
+          return {
+            exists: refreshState != null,
+            data: () => refreshState || {},
+            async get() {
+              return { exists: refreshState != null, data: () => refreshState || {} };
+            },
+            async set(value) { refreshState = value; },
+          };
+        },
+      };
+      throw new Error("unexpected collection " + name);
     },
     batch() {
       const pending = [];
@@ -2212,6 +2234,8 @@ test("scheduled Trending refresh prunes expired buckets and updates indexed velo
   });
   const result = await domain.refreshTrendingVelocity();
   assert.equal(result.processed, 2);
+  assert.equal(result.hasMore, false);
+  assert.equal(refreshState.cursorId, null);
   const stale = updates.find((item) => item.id === "stale");
   const active = updates.find((item) => item.id === "active");
   assert.equal(stale.value.velocityScore, 0);
