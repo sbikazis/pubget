@@ -94,7 +94,9 @@ class _CastBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<AnimeCastProvider>();
     final copy = AnimeCopy.of(context);
-    return PubgetLoadingStateView(
+    return RefreshIndicator(
+      onRefresh: provider.retry,
+      child: PubgetLoadingStateView(
       state: provider.state,
       onRetry: provider.retry,
       empty: PubgetEmptyState(
@@ -113,6 +115,7 @@ class _CastBody extends StatelessWidget {
               icon: Icons.search_off,
             )
           : AnimeHubGrid(
+              physics: const AlwaysScrollableScrollPhysics(),
               itemCount: provider.visible.length,
               itemBuilder: (context, index) {
                 final item = provider.visible[index];
@@ -158,6 +161,7 @@ class _CastBody extends StatelessWidget {
                 );
               },
             ),
+      ),
     );
   }
 
