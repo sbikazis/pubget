@@ -10,11 +10,7 @@ import {
 } from "./achievementNotifications";
 import { handleGroupsRequest } from "./groups";
 import { handleCoreReadsRequest } from "./coreReads";
-import {
-  handleCallablesRequest,
-  runGameSchedulers,
-  runKirariTrendingRefresh,
-} from "./callables";
+import { handleCallablesRequest, runGameSchedulers } from "./callables";
 import { runChatMediaCleanupBatch } from "./chatMediaCleanup";
 import { cleanupExpiredMediaUploadSessions, handleMediaMultipart } from "./mediaMultipart";
 
@@ -616,18 +612,6 @@ export default {
       console.error("Kirari multipart session cleanup failed", error);
     }
 
-    // Cloudflare already runs this Worker every minute. Refresh rolling
-    // Trending buckets every 15 minutes without depending on Firebase
-    // scheduled Functions or the Firebase billing plan.
-    if (new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0) {
-      try {
-        const trending = await runKirariTrendingRefresh(env);
-        console.log("Kirari rolling Trending scores refreshed", trending);
-      } catch (error) {
-        console.error("Kirari rolling Trending refresh failed", error);
-      }
-    }
-
     const store = createFirestoreAchievementOutboxStore(env);
     const deliverCoins = createAchievementCoinRewardEffectHandler(env);
     const deliverNotification = createAchievementNotificationDelivery(env);
@@ -665,7 +649,9 @@ export default {
     // cannot deploy on the billing-free project. Run them here so expired
     // lobbies, game deadlines and Mafia phases keep advancing (§12.1/§13.4).
     try {
-      const games = await runGameSchedulers(env);
+      const refreshKirariTrending =
+        new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0;
+      const games = await runGameSchedulers(env, { refreshKirariTrending });
       console.log("Game schedulers completed", games);
     } catch (error) {
       console.error("Game schedulers failed", error);
