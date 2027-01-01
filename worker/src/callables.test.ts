@@ -567,7 +567,7 @@ describe("authenticated callable bridge", () => {
       "publishKirariAudioTrack", "getKirariComments", "getKirariReelsByAudio",
       "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
       "getKirariReel", "reviewKirariContent", "getKirariModerationQueue",
-      "setKirariCreatorMute",
+      "setKirariCreatorMute", "resetKirariRecommendationProfile",
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
       "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
       "getAnimeList", "setAnimeListEntry", "removeAnimeListEntry",
