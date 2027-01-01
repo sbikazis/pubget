@@ -495,6 +495,7 @@ function createKirariDomain({
     add(reel.creatorId ? `creator:${reel.creatorId}` : null);
     add(reel.contentCategory ? `category:${reel.contentCategory}` : null);
     for (const id of reel.animeIds || []) add(`anime:${id}`);
+    add(reel.animeId ? `anime:${reel.animeId}` : null);
     for (const id of reel.characterIds || []) add(`character:${id}`);
     for (const tag of reel.hashtags || []) add(`hashtag:${tag}`);
     add(reel.audioId ? `audio:${reel.audioId}` : null);
