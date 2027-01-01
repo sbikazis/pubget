@@ -173,6 +173,7 @@ class AnimeRankedPaginatedGrid extends StatelessWidget {
       header: null,
       // The ranked list is a list, not a poster wall, so the shared paginated
       // scroller is reused with a list-shaped grid delegate.
+      alwaysScrollable: true,
       itemBuilder: (context, index) {
         final anime = list.items[index];
         return AnimeRankedCard(
@@ -199,6 +200,7 @@ class AnimeCommunityRankedList extends StatelessWidget {
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.sm,
