@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +145,49 @@ void main() {
     expect(manager.jobs.single.error, isNull);
 
     manager.dispose();
+    await directory.delete(recursive: true);
+  });
+
+  test('does not resume a queued upload under another signed-in account', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final directory = await Directory.systemTemp.createTemp('kirari-owner-');
+    final source = File('${directory.path}/source.mp4');
+    await source.writeAsBytes([0, 1, 2, 3]);
+    await prefs.setString(KirariUploadManager.queueKey, '''
+      [{
+        "id":"job-owner",
+        "idempotencyKey":"kirari-owner-key-1",
+        "ownerUid":"owner-a",
+        "sourcePath":"${source.path}",
+        "payload":{"caption":"private draft","hashtags":[]},
+        "phase":"queued",
+        "progress":0
+      }]
+    ''');
+    var currentUid = 'owner-b';
+    final auth = StreamController<String?>.broadcast();
+    final repository = _FakeKirariRepository();
+    final manager = KirariUploadManager(
+      repository: repository,
+      uidProvider: () => currentUid,
+      authChanges: () => auth.stream,
+      preferences: prefs,
+    );
+    await manager.attachLifecycle();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(repository.starts, 0);
+    expect(manager.jobs.single.phase, KirariUploadPhase.failed);
+
+    currentUid = 'owner-a';
+    auth.add(currentUid);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(repository.starts, 1);
+    expect(manager.jobs.single.phase, KirariUploadPhase.published);
+
+    manager.dispose();
+    await auth.close();
     await directory.delete(recursive: true);
   });
 }
