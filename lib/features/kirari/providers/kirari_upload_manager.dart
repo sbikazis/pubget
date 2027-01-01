@@ -205,6 +205,16 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_pump());
   }
 
+  Future<void> cancel(String id) async {
+    final job = _find(id);
+    if (job == null) return;
+    final reelId = job.reelId;
+    if (reelId != null) await _repository.cancelUpload(reelId);
+    _jobs.removeWhere((item) => item.id == id);
+    await _persist();
+    _notify();
+  }
+
   Future<void> dismiss(String id) async {
     _jobs.removeWhere((j) => j.id == id && !j.active);
     await _persist();
@@ -220,7 +230,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     for (final job in _jobs.where((j) =>
         j.reelId != null &&
         (j.phase == KirariUploadPhase.processing || j.phase == KirariUploadPhase.preparing))) {
-      await _poll(job, maxChecks: 1);
+      await _poll(job, maxChecks: 300);
     }
   }
 
