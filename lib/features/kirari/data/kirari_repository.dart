@@ -551,6 +551,7 @@ abstract interface class KirariRepository {
   });
   Future<void> commentAction(String reelId, String commentId, String kind);
   Future<void> setCreatorMute({required String creatorId, required bool muted});
+  Future<void> resetRecommendationProfile();
   Future<List<Map<String, dynamic>>> getModerationQueue({int limit = 50});
   Future<void> reviewContent({
     required String reelId,
@@ -1067,6 +1068,11 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
+  Future<void> resetRecommendationProfile() async {
+    await _call('resetKirariRecommendationProfile', const <String, dynamic>{});
+  }
+
+  @override
   Future<KirariUploadSession> startUpload({
     required String caption,
     required List<String> hashtags,
@@ -1382,6 +1388,8 @@ class UnavailableKirariRepository implements KirariRepository {
     required String creatorId,
     required bool muted,
   }) async => throw _unavailable();
+  @override
+  Future<void> resetRecommendationProfile() async => throw _unavailable();
   @override
   Future<KirariUploadSession> startUpload({
     required String caption,
