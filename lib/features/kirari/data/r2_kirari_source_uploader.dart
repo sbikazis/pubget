@@ -136,7 +136,7 @@ class R2KirariSourceUploader {
   /// Returns true when a completed source already exists in R2. Used to avoid
   /// re-uploading a durable local file after the app was killed before
   /// finalization.
-  Future<bool> sourceExists(String storagePath) async {
+  Future<bool> sourceExists(String storagePath, {int? expectedSize}) async {
     final reelId = reelIdFromPath(storagePath);
     final response = await _client.send(
       http.Request('HEAD', _uri('/kirari/multipart/$reelId'))
@@ -145,7 +145,10 @@ class R2KirariSourceUploader {
         ),
     ).timeout(const Duration(minutes: 2));
     final result = await http.Response.fromStream(response).timeout(const Duration(minutes: 2));
-    if (result.statusCode == 200) return true;
+    if (result.statusCode == 200) {
+      final remoteSize = int.tryParse(result.headers['content-length'] ?? '');
+      return expectedSize == null || remoteSize == expectedSize;
+    }
     if (result.statusCode == 404) return false;
     throw HttpException(
       'Unable to check the Kirari upload (${result.statusCode}): ${result.body}',
