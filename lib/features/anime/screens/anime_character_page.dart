@@ -12,6 +12,7 @@ import '../../fan_works/providers/fan_work_providers.dart';
 import '../../fan_works/repositories/fan_work_repository.dart';
 import '../../fan_works/widgets/fan_work_widgets.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../theme/anime_hub_colors.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
@@ -797,7 +798,7 @@ class _CharacterDiscussionSectionState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  failure.message,
+                  animeFailureMessage(copy, failure),
                   key: const Key('character-discussion-error'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.error,
