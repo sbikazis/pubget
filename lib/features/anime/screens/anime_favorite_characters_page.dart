@@ -104,7 +104,15 @@ class _AnimeFavoriteCharactersPageState
                 ),
               ),
             Expanded(
-              child: PubgetLoadingStateView(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  final userId = widget.userId ??
+                      context.read<AuthProvider>().currentUser?.id;
+                  if (social != null && userId != null && userId.isNotEmpty) {
+                    await social.loadUser(userId);
+                  }
+                },
+                child: PubgetLoadingStateView(
                 state: social?.userState ?? LoadingState.initial,
                 onRetry: _load,
                 empty: PubgetEmptyState(
@@ -131,6 +139,7 @@ class _AnimeFavoriteCharactersPageState
                         icon: Icons.search_off,
                       )
                     : AnimeHubGrid(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: items.length,
                         // The same ranked character card the popular-characters
                         // page uses, so favourites are visually identical.
@@ -155,6 +164,7 @@ class _AnimeFavoriteCharactersPageState
                                     ),
                             ),
                       ),
+                ),
               ),
             ),
           ],
