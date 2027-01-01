@@ -65,6 +65,7 @@ import '../features/edits/screens/edit_feed_page.dart';
 import '../features/kirari/data/kirari_repository.dart';
 import '../features/kirari/screens/kirari_analytics_page.dart';
 import '../features/kirari/screens/kirari_upload_page.dart';
+import '../features/kirari/providers/kirari_upload_manager.dart';
 import '../features/notifications/widgets/notification_deep_link_binder.dart';
 import '../features/edits/l10n/edit_copy.dart';
 import '../features/edits/widgets/global_edit_upload_bar.dart';
@@ -224,6 +225,15 @@ class PubgetApp extends StatelessWidget {
                   firebaseState.message ??
                       'Firebase is unavailable in this build.',
                 ),
+        ),
+        provider.ChangeNotifierProvider<KirariUploadManager>(
+          create: (context) {
+            final manager = KirariUploadManager(
+              repository: context.read<KirariRepository>(),
+            );
+            unawaited(manager.attachLifecycle());
+            return manager;
+          },
         ),
         provider.Provider<PrivateChatRepository>.value(value: repositories.$12),
         provider.Provider<EventRepository>.value(value: repositories.$13),
