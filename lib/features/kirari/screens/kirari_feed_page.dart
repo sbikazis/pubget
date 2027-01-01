@@ -97,6 +97,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       if (_resumeAfterLifecycle && controller != null &&
           controller.value.isInitialized) {
         _resumeAfterLifecycle = false;
+        KirariPlaybackCoordinator.claim(controller);
         unawaited(controller.play());
         _startPlaybackWatchdog(controller, _activeIndex, _activationGeneration);
         _startReporter();
