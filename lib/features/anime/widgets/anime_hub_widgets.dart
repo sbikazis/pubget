@@ -234,13 +234,17 @@ class AnimeHubGrid extends StatelessWidget {
         final cellWidth =
             (width - padding.horizontal - spacing * (columns - 1)) / columns;
         final posterHeight = cellWidth * 4 / 3;
+        final textScale = MediaQuery.textScalerOf(context)
+            .scale(1)
+            .clamp(1.0, 2.0)
+            .toDouble();
         return GridView.builder(
           padding: padding,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: spacing,
             crossAxisSpacing: spacing,
-            mainAxisExtent: posterHeight + _textBudget,
+            mainAxisExtent: posterHeight + (_textBudget * textScale),
           ),
           itemCount: itemCount,
           itemBuilder: itemBuilder,
