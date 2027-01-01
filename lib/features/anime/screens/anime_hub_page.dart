@@ -184,6 +184,7 @@ class _AnimeHubPageState extends State<AnimeHubPage>
           key: Key('hub-${destination.name}-grid'),
           list: catalog,
           header: _destinationHeader(destination, catalog),
+          alwaysScrollable: true,
         ),
       ),
     );
