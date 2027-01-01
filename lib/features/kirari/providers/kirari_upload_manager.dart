@@ -332,8 +332,41 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
       await _repository.finalizeUpload(job.reelId!);
       await _poll(job, maxChecks: 300);
     } catch (error) {
+      // Finalize may have succeeded server-side while its response was lost.
+      // Reconcile the authoritative reel before exposing a retryable failure.
+      final reelId = job.reelId;
+      if (reelId != null) {
+        try {
+          final reel = await _repository.getReel(reelId);
+          if (reel.state == 'published') {
+            job.phase = KirariUploadPhase.published;
+            job.error = null;
+            job.updatedAt = DateTime.now();
+            await _persist();
+            _notify();
+            return;
+          }
+          if (reel.state == 'processing' || reel.state == 'preparing') {
+            job.phase = reel.state == 'preparing'
+                ? KirariUploadPhase.preparing : KirariUploadPhase.processing;
+            job.error = null;
+            job.updatedAt = DateTime.now();
+            await _persist();
+            _notify();
+            await _poll(job, maxChecks: 300);
+            return;
+          }
+          if (reel.state == 'failed' || reel.state == 'rejected' ||
+              reel.state == 'deleted') {
+            job.error = reel.moderationReason.isNotEmpty
+                ? reel.moderationReason : error.toString();
+          }
+        } catch (_) {
+          // Preserve the original transport/processing failure below.
+        }
+      }
       job.phase = KirariUploadPhase.failed;
-      job.error = error.toString();
+      job.error ??= error.toString();
       job.updatedAt = DateTime.now();
       await _persist();
       _notify();
