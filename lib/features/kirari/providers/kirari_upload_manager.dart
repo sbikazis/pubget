@@ -291,6 +291,9 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     if (reelId != null && job.ownerUid == _uidProvider()) {
       try {
         await _repository.cancelUpload(reelId);
+        _jobs.remove(job);
+        await _persist();
+        _notify();
       } catch (error) {
         job.error = 'Cancellation will be retried when the connection returns: $error';
         await _persist();
@@ -382,6 +385,9 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
         await _persist();
         if (job.phase == KirariUploadPhase.cancelled) {
           await _repository.cancelUpload(session.reelId);
+          _jobs.remove(job);
+          await _persist();
+          _notify();
           return;
         }
       }
