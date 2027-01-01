@@ -81,6 +81,10 @@ class _PubgetRankingBody extends StatelessWidget {
           message: animeFailureMessage(copy, social?.topFailure),
           onRetry: onRetry,
         ),
+        offline: PubgetOfflineState(
+          message: copy.offlineCached,
+          onRetry: onRetry,
+        ),
         child: RefreshIndicator(
           onRefresh: () async {
             await social?.loadTopRated();
