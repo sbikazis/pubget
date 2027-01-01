@@ -342,9 +342,11 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
             return;
           case 'preparing':
             job.phase = KirariUploadPhase.preparing;
+            break;
           case 'processing':
           case 'uploading':
             job.phase = KirariUploadPhase.processing;
+            break;
           case 'failed':
           case 'rejected':
           case 'deleted':
@@ -357,6 +359,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
             return;
           default:
             job.phase = KirariUploadPhase.processing;
+            break;
         }
         job.updatedAt = DateTime.now();
         await _persist();
