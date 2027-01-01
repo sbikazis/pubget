@@ -22,7 +22,7 @@ Branch: `audit/kirari-complete-system-rebuild`
 ### Trending
 - Replaces the lifetime/cumulative engagement proxy with 15-minute velocity buckets.
 - The score uses a rolling 1-hour window and a rolling 24-hour window: recent-hour activity receives higher weight, while the 24-hour window smooths short bursts. Completion quality and negative feedback adjust the score.
-- A scheduled refresh runs every 15 minutes and walks published reels in bounded 500-document pages using a persisted cursor. It prunes expired buckets and refreshes the indexed score, so expired activity falls out of Trending.
+- The existing Cloudflare Worker minute cron invokes a refresh every 15 minutes (not a Firebase scheduled Function, so it does not depend on the Firebase billing plan). It walks published reels in bounded 500-document pages using a persisted cursor, prunes expired buckets and refreshes the indexed score, so expired activity falls out of Trending.
 - Feed reads only consider positive current velocity scores and recompute the score from the actual bucket timestamps.
 
 ### Recommendation profile reset
