@@ -2646,6 +2646,7 @@ async function getSavedReels(request) {
             const tags = [
               ...(item.hashtags || []), ...(item.animeIds || []),
               ...(item.characterIds || []), item.animeId, item.audioId,
+              ...recommendationSignalKeys(item).filter((key) => !key.startsWith("creator:")),
             ].filter(Boolean);
             const relevant = contentInterestIds.length > 0 &&
               tags.some((tag) => contentInterestIds.includes(tag));
@@ -2653,12 +2654,15 @@ async function getSavedReels(request) {
               ...item, _relevant: relevant, _rank: rankKirari(item, profileData, now),
             });
           } else {
-            accepted.push({
-              ...item,
-              _rank: type === "trending"
-                ? trendingScore(item, now)
-                : clamp(item.rankingScore, 0, 100),
-            });
+            const rank = type === "trending"
+              ? trendingScore(item, now)
+              : clamp(item.rankingScore, 0, 100);
+            // Legacy/stale velocity scores may remain indexed until the next
+            // Worker refresh page reaches them. Never surface a zero-window
+            // item as Trending while that bounded refresh is in progress.
+            if (type !== "trending" || rank > 0) {
+              accepted.push({ ...item, _rank: rank });
+            }
           }
           const enough = type === "forYou"
             ? diversifyKirari(
