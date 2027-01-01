@@ -385,6 +385,11 @@ class GlobalKirariUploadBar extends StatelessWidget {
                 TextButton(
                   onPressed: () => manager.retry(job.id),
                   child: const Text('Retry'),
+                )
+              else if (job.phase != KirariUploadPhase.published)
+                TextButton(
+                  onPressed: () => manager.cancel(job.id),
+                  child: const Text('Cancel'),
                 ),
               TextButton(
                 onPressed: () => manager.setExpanded(!manager.expanded),
