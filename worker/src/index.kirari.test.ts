@@ -84,6 +84,8 @@ function mockBucket() {
         body: new ReadableStream<Uint8Array>({
           start(controller) { controller.enqueue(object.bytes); controller.close(); },
         }),
+        async text() { return new TextDecoder().decode(object.bytes); },
+        async json() { return JSON.parse(new TextDecoder().decode(object.bytes)); },
         writeHttpMetadata() {},
       };
     },
