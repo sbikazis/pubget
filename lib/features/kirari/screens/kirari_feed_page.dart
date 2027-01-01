@@ -97,6 +97,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
           controller.value.isInitialized) {
         _resumeAfterLifecycle = false;
         unawaited(controller.play());
+        _startPlaybackWatchdog(controller, _activeIndex, _activationGeneration);
         _startReporter();
       }
     }
@@ -279,6 +280,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _playbackError = null;
     _reportTimer?.cancel();
     final previous = _controller;
+    previous?.removeListener(_onPlaybackValueChanged);
     _controller = null;
     _reporter = null;
     if (previous != null) await previous.dispose();
@@ -782,7 +784,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                           ),
                           const SizedBox(height: 12),
                           FilledButton(
-                            onPressed: () => _activate(index),
+                            onPressed: () {
+            _playbackRecoveryAttempts = 0;
+            _activate(index);
+          },
                             child: Text(copy.retry),
                           ),
                         ],
