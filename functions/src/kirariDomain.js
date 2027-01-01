@@ -201,12 +201,23 @@ function rankKirari(item, profile, now = Date.now()) {
   );
   const negative = clamp((Number(item.negativeFeedbackCount) || 0) * 5, 0, 40);
   const interests = new Set(profile.interests || []);
-  const tags = [...new Set([
-    ...(item.hashtags || []), ...(item.animeIds || []), ...(item.characterIds || []),
-    item.audioId, item.animeId,
-  ].filter(Boolean))];
-  const relevance = tags.length
-    ? tags.filter((tag) => interests.has(tag)).length / tags.length * 100 : 25;
+  const weights = profile.interestWeights || {};
+  const weightedTags = [
+    ...(item.hashtags || []).map((tag) => [tag, `hashtag:${tag}`]),
+    ...(item.animeIds || []).map((id) => [id, `anime:${id}`]),
+    ...(item.characterIds || []).map((id) => [id, `character:${id}`]),
+    ...(item.animeId ? [[item.animeId, `anime:${item.animeId}`]] : []),
+    ...(item.audioId ? [[item.audioId, `audio:${item.audioId}`]] : []),
+    ...(item.contentCategory ? [[item.contentCategory, `category:${item.contentCategory}`]] : []),
+  ];
+  const relevance = weightedTags.length
+    ? clamp(weightedTags.reduce((total, [legacyKey, key]) => total +
+      Math.max(
+        interests.has(legacyKey) ? 2 : 0,
+        clamp(Number(weights[key]) || 0, 0, 5),
+        clamp(Number(weights[legacyKey]) || 0, 0, 5),
+      ), 0) / weightedTags.length * 20, 0, 100)
+    : 25;
   const social = new Set(profile.creatorIds || []).has(item.creatorId) ? 100 : 0;
   const creatorQuality = clamp(item.creatorQuality || 0, 0, 100);
   // Only server-maintained aggregates are consumed here. Client-provided
@@ -290,15 +301,48 @@ function diversifyKirari(items, limit, explorationRatio = KIRARI.explorationRati
   return selected;
 }
 
+function velocityWindowPatch(item, amount, now = Date.now()) {
+  const bucketMs = 15 * 60 * 1000;
+  const currentBucket = Math.floor(now / bucketMs) * bucketMs;
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  const buckets = {};
+  for (const [rawKey, rawValue] of Object.entries(item.velocityBuckets || {})) {
+    const timestamp = Number(rawKey);
+    if (Number.isFinite(timestamp) && timestamp >= cutoff &&
+        timestamp <= currentBucket) {
+      buckets[String(timestamp)] = Math.max(0, Number(rawValue) || 0);
+    }
+  }
+  const key = String(currentBucket);
+  buckets[key] = Math.max(0, (Number(buckets[key]) || 0) + Number(amount || 0));
+  const entries = Object.entries(buckets);
+  const oneHour = entries.reduce((sum, [timestamp, value]) =>
+    Number(timestamp) >= now - 60 * 60 * 1000 ? sum + value : sum, 0);
+  const twentyFourHours = entries.reduce((sum, [, value]) => sum + value, 0);
+  return {
+    velocityBuckets: buckets,
+    velocity1hScore: oneHour,
+    velocity24hScore: twentyFourHours,
+    // A recent hour is weighted more heavily, while the 24-hour window
+    // prevents a single short burst from defining the whole trend.
+    velocityScore: oneHour * 2 + twentyFourHours / 24,
+  };
+}
+
 function trendingScore(item, now = Date.now()) {
-  const base = clamp(Number(item.velocityScore) || 0, 0, 1000000000);
-  const updated = typeof item.velocityUpdatedAt?.toMillis === "function"
-    ? item.velocityUpdatedAt.toMillis()
-    : Number(item.velocityUpdatedAt) || 0;
-  const ageHours = updated > 0 ? Math.max(0, (now - updated) / 3600000) : 0;
-  // 24-hour half-life: absolute lifetime engagement can no longer keep an old
-  // reel on Trending forever.
-  const decay = Math.pow(0.5, ageHours / 24);
+  const buckets = item.velocityBuckets;
+  if (!buckets || typeof buckets !== "object") return 0;
+  const cutoff = now - 24 * 60 * 60 * 1000;
+  let oneHour = 0;
+  let twentyFourHours = 0;
+  for (const [rawKey, rawValue] of Object.entries(buckets)) {
+    const timestamp = Number(rawKey);
+    if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp > now) continue;
+    const value = Math.max(0, Number(rawValue) || 0);
+    twentyFourHours += value;
+    if (timestamp >= now - 60 * 60 * 1000) oneHour += value;
+  }
+  const base = oneHour * 2 + twentyFourHours / 24;
   const views = Math.max(0, Number(item.qualifiedViewsCount) || 0);
   const completions = Math.max(0, Number(item.completionCount) || 0);
   const negatives = Math.max(0, Number(item.negativeFeedbackCount) || 0);
@@ -306,7 +350,7 @@ function trendingScore(item, now = Date.now()) {
     0.6 + 0.4 * (completions / Math.max(5, views)) - 0.5 * (negatives / Math.max(5, views)),
     0.2, 1,
   );
-  return base * decay * quality;
+  return base * quality;
 }
 
 // The locked state names are exposed as one canonical projection while the
@@ -417,11 +461,38 @@ function createKirariDomain({
     if (!isModerator(request)) fail("permission-denied", "Moderator access is required.");
     return request.auth.uid;
   }
-  function velocityPatch(amount) {
+  function velocityPatch(amount, reelData = {}) {
     return {
-      velocityScore: FieldValue.increment(amount),
+      ...velocityWindowPatch(reelData, amount),
       velocityUpdatedAt: FieldValue.serverTimestamp(),
     };
+  }
+
+  function recommendationSignalKeys(reel) {
+    const keys = new Set();
+    const add = (value) => {
+      if (typeof value === "string" && value.trim()) keys.add(value.trim());
+    };
+    add(reel.creatorId ? `creator:${reel.creatorId}` : null);
+    add(reel.contentCategory ? `category:${reel.contentCategory}` : null);
+    for (const id of reel.animeIds || []) add(`anime:${id}`);
+    for (const id of reel.characterIds || []) add(`character:${id}`);
+    for (const tag of reel.hashtags || []) add(`hashtag:${tag}`);
+    add(reel.audioId ? `audio:${reel.audioId}` : null);
+    return [...keys];
+  }
+
+  function writeRecommendationSignal(tx, uid, reel, amount, signalType) {
+    if (!Number.isFinite(amount) || amount === 0) return;
+    const userRef = db.collection("users").doc(uid);
+    for (const key of recommendationSignalKeys(reel || {})) {
+      tx.set(userRef.collection("kirariInterests").doc(key), {
+        score: FieldValue.increment(amount),
+        signalCount: FieldValue.increment(1),
+        lastSignalType: signalType,
+        lastSignalAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
   }
   function inputString(value, max, field) {
     try {
@@ -753,6 +824,8 @@ function createKirariDomain({
         commentsCount: 0, savesCount: 0, sharesCount: 0,
         negativeFeedbackCount: 0, earlySkipCount: 0,
         totalQualifiedWatchSeconds: 0, rankingScore: 0,
+        velocityBuckets: {}, velocity1hScore: 0, velocity24hScore: 0,
+        velocityScore: 0,
       });
       tx.set(lockRef, {
         reelId: ref.id, storagePath,
@@ -1141,6 +1214,7 @@ function createKirariDomain({
         if (!existing.exists) {
           tx.create(actionRef, { uid, kind, createdAt: FieldValue.serverTimestamp() });
           tx.update(ref, { negativeFeedbackCount: FieldValue.increment(1) });
+          writeRecommendationSignal(tx, uid, reel.data(), -2.5, "not_interested");
         }
         tx.set(db.collection("users").doc(uid).collection("kirariNotInterested").doc(reelId), {
           createdAt: FieldValue.serverTimestamp(),
@@ -1188,8 +1262,12 @@ function createKirariDomain({
         [counter]: FieldValue.increment(amount),
         [`counters.${counter.replace("Count", "").toLowerCase()}`]: FieldValue.increment(amount),
         rankingScore: FieldValue.increment(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2),
-        ...velocityPatch(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2),
+        ...velocityPatch(kind === "like" ? 2 : kind === "save" ? 4 : kind === "share" ? 3 : -2, reel.data()),
       });
+      if (positive) {
+        writeRecommendationSignal(tx, uid, reel.data(),
+          kind === "save" ? 2 : kind === "share" ? 1.5 : 1, kind);
+      }
     });
     if (kind === "report") {
       const updated = await ref.get();
@@ -1246,8 +1324,9 @@ function createKirariDomain({
         commentsCount: FieldValue.increment(1),
         "counters.comments": FieldValue.increment(1),
         rankingScore: FieldValue.increment(3),
-        ...velocityPatch(3),
+        ...velocityPatch(3, currentReel.data()),
       });
+      writeRecommendationSignal(tx, uid, currentReel.data(), 0.75, "comment");
       tx.set(rateRef, { lastCommentAt: FieldValue.serverTimestamp() }, { merge: true });
     });
     return { commentId: commentRef.id };
@@ -1375,8 +1454,9 @@ function createKirariDomain({
             });
             tx.update(previousRef, {
               earlySkipCount: FieldValue.increment(1),
-              ...velocityPatch(-0.25),
+              ...velocityPatch(-0.25, previousReel.data()),
             });
+            writeRecommendationSignal(tx, uid, previousReel.data(), -0.8, "early_skip");
           }
         }
       }
@@ -1475,7 +1555,7 @@ function createKirariDomain({
             viewsCount: FieldValue.increment(1),
             "counters.qualifiedViews": FieldValue.increment(1),
             "counters.views": FieldValue.increment(1),
-            ...velocityPatch(1),
+            ...velocityPatch(1, reel.data()),
           } : {}),
           totalQualifiedWatchSeconds: FieldValue.increment(creditedDelta),
         });
@@ -1484,7 +1564,7 @@ function createKirariDomain({
         tx.update(ref, {
           completionCount: FieldValue.increment(1),
           "counters.completions": FieldValue.increment(1),
-          ...velocityPatch(2),
+          ...velocityPatch(2, reel.data()),
         });
       }
       if (replayed) {
@@ -1505,6 +1585,12 @@ function createKirariDomain({
       // never merely because the feed response was fetched or prefetched.
       if (qualified && !seen.exists) {
         tx.set(seenRef, { seenAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
+      const playbackSignal = Math.min(0.5, creditedDelta / 20) +
+        (completed ? 1.5 : 0) + (replayed ? 0.8 : 0);
+      if (playbackSignal > 0) {
+        writeRecommendationSignal(tx, uid, reel.data(), playbackSignal,
+          replayed ? "replay" : completed ? "completion" : "watch");
       }
       tx.create(eventRef, {
         viewerId: uid, creditedSeconds: creditedDelta, verifiedPercent,
@@ -1633,7 +1719,13 @@ function createKirariDomain({
           const interest = await interestRef.get();
           const last = interest.data()?.createdAt?.toMillis?.() || 0;
           if (Date.now() - last >= 24 * 60 * 60 * 1000) {
-            await interestRef.set({ createdAt: FieldValue.serverTimestamp() }, { merge: true });
+            await interestRef.set({
+              createdAt: FieldValue.serverTimestamp(),
+              score: FieldValue.increment(0.5),
+              signalCount: FieldValue.increment(1),
+              lastSignalType: "creator_visit",
+              lastSignalAt: FieldValue.serverTimestamp(),
+            }, { merge: true });
           }
         } catch (_) {
           // Personalization is best-effort; it must never hide public works.
@@ -2074,6 +2166,34 @@ async function getSavedReels(request) {
     };
   }
 
+  async function resetRecommendationProfile(request) {
+    const uid = auth(request);
+    const userRef = db.collection("users").doc(uid);
+    let deletedInterests = 0;
+    let deletedSeen = 0;
+
+    // Keep explicit user controls (muted creators and not-interested reels).
+    // Reset only learned interests and qualified-playback seen history.
+    for (const collectionName of ["kirariInterests", "kirariSeen"]) {
+      const collection = userRef.collection(collectionName);
+      let deleted = 0;
+      while (true) {
+        const snapshot = await collection.limit(400).get();
+        const docs = snapshot.docs || [];
+        if (docs.length === 0) break;
+        const batch = db.batch();
+        for (const doc of docs) batch.delete(doc.ref);
+        await batch.commit();
+        deleted += docs.length;
+        if (docs.length < 400) break;
+      }
+      if (collectionName === "kirariInterests") deletedInterests = deleted;
+      else deletedSeen = deleted;
+    }
+    await userRef.collection("kirariPlaybackState").doc("active").delete();
+    return { ok: true, deletedInterests, deletedSeen };
+  }
+
   async function setCreatorMute(request) {
     const uid = auth(request);
     const creatorId = inputId(request.data?.creatorId, "creatorId");
@@ -2367,9 +2487,15 @@ async function getSavedReels(request) {
       };
     }
 
+    const interestDocs = interests.docs || [];
+    const interestWeights = Object.fromEntries(interestDocs.map((doc) => [
+      doc.id, clamp(Number(doc.data()?.score) || 0, 0, 5),
+    ]));
     const interestIds = [...new Set([
-      ...(interests.docs || []).map((doc) => doc.id),
-      ...(Array.isArray(profile.favoriteAnimeIds) ? profile.favoriteAnimeIds.slice(0, 500) : []),
+      ...interestDocs.map((doc) => doc.id),
+      ...(Array.isArray(profile.favoriteAnimeIds)
+        ? profile.favoriteAnimeIds.slice(0, 500).flatMap((id) => [id, `anime:${id}`])
+        : []),
     ])];
     // Profile visits are recorded server-side as `creator:<uid>` interest
     // markers. They influence relevance without turning a visit into a
@@ -2396,6 +2522,7 @@ async function getSavedReels(request) {
     const now = Date.now();
     const profileData = {
       interests: contentInterestIds,
+      interestWeights,
       creatorIds: [...creatorIds, ...visitedCreatorIds],
     };
     const accepted = [];
@@ -2506,6 +2633,7 @@ async function getSavedReels(request) {
   return {
     startUpload, finalizeUpload, retryProcessing, cancelUpload, deleteReel, action, addComment, commentAction,
     startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
+    resetRecommendationProfile,
     submitKirariAppeal: submitKirariAppeal,
     getKirariAppealStatus: getKirariAppealStatus,
     resolveKirariAppeal: resolveKirariAppeal,
@@ -2517,5 +2645,5 @@ module.exports = {
   normalizeEntityIds, normalizeMentions, normalizeCatalogMetadata, rankKirari,
   normalizeKirariStickerKey, KIRARI_STICKER_KEYS, KIRARI_APPEALABLE_MODERATION,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
-  trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
+  trendingScore, velocityWindowPatch, kirariState, hashtagContextFromReels, createKirariDomain,
 };
