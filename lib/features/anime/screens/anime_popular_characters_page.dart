@@ -84,11 +84,14 @@ class _AnimePopularCharactersPageState
               ),
               error: PubgetErrorState(
                 title: AnimeCopy.of(context).unableToLoad,
-                message:
-                    animeFailureMessage(
+                message: animeFailureMessage(
                   AnimeCopy.of(context),
                   social?.popularCharactersFailure,
                 ),
+                onRetry: social?.loadPopularCharacters,
+              ),
+              offline: PubgetOfflineState(
+                message: AnimeCopy.of(context).offlineCached,
                 onRetry: social?.loadPopularCharacters,
               ),
               child: items.isEmpty
