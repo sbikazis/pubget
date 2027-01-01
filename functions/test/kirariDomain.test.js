@@ -2117,4 +2117,3 @@ test("Kirari upload enforces the ten-per-UTC-day quota transactionally", async (
   }), (error) => error.code === "resource-exhausted");
   assert.equal(writes, 0);
 });
-});
