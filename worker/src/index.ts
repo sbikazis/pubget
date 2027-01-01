@@ -541,6 +541,44 @@ export function validKirariServiceKey(key: string): boolean {
   return /^(?:kirari\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/(?:source\.mp4|cover-source\.jpg)|kirari-processed\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/(?:360|540|720)\.mp4|kirari-processed\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/cover\.jpg|kirari-audio\/[A-Za-z0-9_-]{1,128}\/audio\.(?:mp3|m4a|aac|ogg))$/.test(key);
 }
 
+export async function cleanupExpiredKirariMultipartSessions(
+  env: Env,
+  now = Date.now(),
+): Promise<{ inspected: number; removed: number; aborted: number }> {
+  const listed = await env.MEDIA_BUCKET.list({
+    prefix: "_kirari-multipart-sessions/",
+    limit: 1000,
+  });
+  let inspected = 0;
+  let removed = 0;
+  let aborted = 0;
+  for (const item of listed.objects) {
+    inspected++;
+    const object = await env.MEDIA_BUCKET.get(item.key);
+    if (!object) continue;
+    let session: { uploadId?: string; key?: string; createdAt?: number };
+    try { session = await object.json(); }
+    catch {
+      await env.MEDIA_BUCKET.delete(item.key);
+      removed++;
+      continue;
+    }
+    if (!Number.isFinite(session.createdAt) ||
+        now - Number(session.createdAt) <= 7 * 24 * 60 * 60 * 1000) continue;
+    if (session.uploadId && session.key) {
+      try {
+        await env.MEDIA_BUCKET.resumeMultipartUpload(session.key, session.uploadId).abort();
+        aborted++;
+      } catch {
+        // R2 may already have expired the multipart handle.
+      }
+    }
+    await env.MEDIA_BUCKET.delete(item.key);
+    removed++;
+  }
+  return { inspected, removed, aborted };
+}
+
 function constantTimeEqual(left: string, right: string): boolean {
   if (!left || left.length !== right.length) return false;
   let difference = 0;
@@ -557,6 +595,13 @@ export default {
       console.log("Expired media upload sessions cleaned", mediaUploads);
     } catch (error) {
       console.error("Media upload session cleanup failed", error);
+    }
+
+    try {
+      const kirariUploads = await cleanupExpiredKirariMultipartSessions(env);
+      console.log("Expired Kirari multipart sessions cleaned", kirariUploads);
+    } catch (error) {
+      console.error("Kirari multipart session cleanup failed", error);
     }
 
     const store = createFirestoreAchievementOutboxStore(env);
