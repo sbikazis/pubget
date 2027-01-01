@@ -2448,7 +2448,9 @@ async function getSavedReels(request) {
           .where("creatorId", "in", creatorChunk)
           .where("status", "==", "published")
           .where("moderationStatus", "==", "approved")
-          .orderBy("rankingScore", "desc")
+          // Following is a social timeline: followed creators are selected
+          // from the relationship graph and their posts are ordered by
+          // publication time, not by the For You recommendation score.
           .orderBy("publishedAt", "desc")
           .orderBy("__name__", "asc");
         let streamCursor = cursorSnap?.exists ? cursorSnap : null;
@@ -2489,7 +2491,6 @@ async function getSavedReels(request) {
       }
 
       candidates.sort((a, b) =>
-        (Number(b.rankingScore) || 0) - (Number(a.rankingScore) || 0) ||
         ((b.publishedAt?.toMillis?.() ?? Number(b.publishedAt) ?? 0) -
           (a.publishedAt?.toMillis?.() ?? Number(a.publishedAt) ?? 0)) ||
         a.id.localeCompare(b.id));
