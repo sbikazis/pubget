@@ -1942,11 +1942,15 @@ test("rolling velocity updates prune expired buckets and maintain both windows",
   const bucket = 15 * 60 * 1000;
   const old = String(Math.floor((now - 26 * 60 * 60 * 1000) / bucket) * bucket);
   const recent = String(Math.floor((now - 30 * 60 * 1000) / bucket) * bucket);
-  const next = velocityWindowPatch({ velocityBuckets: { [old]: 99, [recent]: 4 } }, 2, now);
+  const next = velocityWindowPatch({
+    velocityBuckets: { [old]: 99, [recent]: 4 },
+    qualifiedViewsCount: 20,
+    completionCount: 15,
+  }, 2, now);
   assert.equal(Object.prototype.hasOwnProperty.call(next.velocityBuckets, old), false);
   assert.equal(next.velocity1hScore, 6);
   assert.equal(next.velocity24hScore, 6);
-  assert.equal(next.velocityScore, 12.25);
+  assert.equal(next.velocityScore, 11.025);
 });
 
 test("weighted recommendation interests respond to Anime, Character, Audio and category signals", () => {
