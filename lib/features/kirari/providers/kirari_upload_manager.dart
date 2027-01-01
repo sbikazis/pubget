@@ -161,6 +161,11 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
             if (job.phase == KirariUploadPhase.uploading) {
               job.phase = KirariUploadPhase.queued;
             }
+            final currentUid = _uidProvider();
+            if (currentUid.isNotEmpty && job.ownerUid != currentUid && job.active) {
+              job.phase = KirariUploadPhase.failed;
+              job.error = 'Sign in with the account that created this upload to resume it.';
+            }
             if (job.active && job.phase == KirariUploadPhase.queued &&
                 !await File(job.sourcePath).exists()) {
               job.phase = KirariUploadPhase.failed;
@@ -196,11 +201,13 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     required Map<String, dynamic> payload,
   }) async {
     await restore();
-    for (final existing in _jobs) {
-      if (existing.idempotencyKey == idempotencyKey) return existing.id;
-    }
     final ownerUid = _uidProvider();
     if (ownerUid.isEmpty) throw StateError('Sign in before publishing a Kirari video.');
+    for (final existing in _jobs) {
+      if (existing.ownerUid == ownerUid && existing.idempotencyKey == idempotencyKey) {
+        return existing.id;
+      }
+    }
     final id = 'kirari-job-${DateTime.now().microsecondsSinceEpoch}';
     final job = KirariUploadJob(
       id: id, idempotencyKey: idempotencyKey, ownerUid: ownerUid, sourcePath: video.path,
