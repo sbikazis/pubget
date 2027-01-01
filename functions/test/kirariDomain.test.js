@@ -603,7 +603,11 @@ test("Kirari feed fails closed when privacy-filter lookup fails", async () => {
         doc: () => ({
           get: async () => ({ data: () => ({}) }),
           collection: () => {
-            const query = { limit: () => query, get: async () => ({ docs: [] }) };
+            const query = {
+              orderBy: () => query,
+              limit: () => query,
+              get: async () => ({ docs: [] }),
+            };
             return query;
           },
         }),
@@ -939,6 +943,7 @@ test("Following feed queries followed creators in bounded chunks and paginates w
   const byId = new Map(rows.map((row) => [row.id, row]));
   const chunksSeen = [];
   const makeEmptyQuery = (docs = []) => ({
+    orderBy() { return this; },
     limit() { return this; },
     async get() { return { docs }; },
   });
