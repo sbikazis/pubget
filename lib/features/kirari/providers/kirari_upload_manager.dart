@@ -187,6 +187,10 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     if (job.phase == KirariUploadPhase.failed && job.reelId != null &&
         !await File(job.sourcePath).exists()) {
       try {
+        final reel = await _repository.getReel(job.reelId!);
+        if (reel.state != 'failed') {
+          throw StateError('The saved source video is missing. Select it again to resume this upload.');
+        }
         job.phase = KirariUploadPhase.processing;
         job.error = null;
         await _repository.retryProcessing(job.reelId!);
