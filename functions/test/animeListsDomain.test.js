@@ -691,7 +691,7 @@ test("favourite is a separate flag from the personal state", async () => {
   });
   stored = db.store.get("users/alice/anime_lists/21");
   assert.equal(stored.status, "completed");
-  assert.equal(stored.favorite, false);
+  assert.equal(stored.favorite, true);
 
   // Un-favouriting does not move the title out of its state.
   await lists.setAnimeListEntry({
