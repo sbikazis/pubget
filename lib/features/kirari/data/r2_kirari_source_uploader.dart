@@ -143,7 +143,7 @@ class R2KirariSourceUploader {
         ..headers.addAll(
           await _authHeaders(const <String, String>{}, withContentType: false),
         ),
-    );
+    ).timeout(const Duration(minutes: 2));
     final result = await http.Response.fromStream(response).timeout(const Duration(minutes: 2));
     if (result.statusCode == 200) return true;
     if (result.statusCode == 404) return false;
@@ -172,7 +172,7 @@ class R2KirariSourceUploader {
       ..bodyBytes = bytes;
     final response = await http.Response.fromStream(
       await _client.send(request).timeout(const Duration(minutes: 2)),
-    );
+    ).timeout(const Duration(minutes: 2));
     if (response.statusCode != 201) {
       throw HttpException(
         'Kirari cover upload failed (${response.statusCode}): ${response.body}',
