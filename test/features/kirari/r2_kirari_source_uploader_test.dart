@@ -304,4 +304,17 @@ void main() {
     await file.parent.delete(recursive: true);
     client.close();
   });
+
+  test('completed source reconciliation checks the expected byte length', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final client = MockClient((request) async {
+      expect(request.method, 'HEAD');
+      return http.Response('', 200, headers: {'content-length': '16'});
+    });
+    final sourceUploader = uploader(client, prefs);
+    expect(await sourceUploader.sourceExists(storagePath, expectedSize: 16), isTrue);
+    expect(await sourceUploader.sourceExists(storagePath, expectedSize: 15), isFalse);
+    client.close();
+  });
 }
