@@ -6,6 +6,7 @@ import '../../../app/app_router.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_models.dart';
 import '../providers/anime_providers.dart';
 import '../widgets/anime_hub_drawer.dart';
@@ -124,7 +125,7 @@ class _AnimeBrowsePageState extends State<AnimeBrowsePage> {
         ),
         error: PubgetErrorState(
           title: copy.unableToLoad,
-          message: copy.checkConnection,
+          message: animeFailureMessage(copy, list.failure),
           failure: list.failure,
           onRetry: list.retry,
           retryLabel: copy.retry,
