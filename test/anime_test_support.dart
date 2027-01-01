@@ -88,6 +88,7 @@ Anime sampleAnime({
 }) => Anime(
   id: id,
   title: title,
+  providerIds: <String>['jikan:$id'],
   alternativeTitles: const <String>["Frieren: Beyond Journey's End"],
   type: type,
   status: 'Finished Airing',
