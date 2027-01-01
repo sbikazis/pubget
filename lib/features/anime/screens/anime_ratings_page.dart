@@ -7,6 +7,7 @@ import '../../../core/widgets/pubget_design_system.dart';
 import '../models/anime_rating_models.dart';
 import '../widgets/anime_ranked_cards.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_models.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_providers.dart';
@@ -77,7 +78,7 @@ class _PubgetRankingBody extends StatelessWidget {
         ),
         error: PubgetErrorState(
           title: copy.unableToLoad,
-          message: social?.topFailure?.message ?? copy.checkConnection,
+          message: animeFailureMessage(copy, social?.topFailure),
           onRetry: onRetry,
         ),
         child: AnimeCommunityRankedList(
