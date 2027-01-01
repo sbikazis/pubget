@@ -282,9 +282,13 @@ class _AnimeSearchPageState extends State<AnimeSearchPage> {
         icon: Icons.movie_filter_outlined,
       );
     }
-    return AnimePaginatedList(
-      list: list,
-      header: _AggregatedSearchStrip(query: _search.text),
+    return RefreshIndicator(
+      onRefresh: list.retrySearch,
+      child: AnimePaginatedList(
+        list: list,
+        header: _AggregatedSearchStrip(query: _search.text),
+        alwaysScrollable: true,
+      ),
     );
   }
 }
