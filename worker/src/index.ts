@@ -557,13 +557,13 @@ export async function cleanupExpiredKirariMultipartSessions(
     const object = await env.MEDIA_BUCKET.get(item.key);
     if (!object) continue;
     let session: { uploadId?: string; key?: string; createdAt?: number };
-    try { session = await object.json(); }
+    try { session = await object.json<{ uploadId?: string; key?: string; createdAt?: number }>(); }
     catch {
       await env.MEDIA_BUCKET.delete(item.key);
       removed++;
       continue;
     }
-    if (!Number.isFinite(session.createdAt) ||
+    if (typeof session.createdAt !== "number" || !Number.isFinite(session.createdAt) ||
         now - Number(session.createdAt) <= 7 * 24 * 60 * 60 * 1000) continue;
     if (session.uploadId && session.key) {
       try {
