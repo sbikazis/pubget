@@ -493,6 +493,10 @@ exports.setKirariCreatorMute = onCall(
   { region: "us-central1" },
   kirariDomain.setCreatorMute,
 );
+exports.resetKirariRecommendationProfile = onCall(
+  { region: "us-central1", timeoutSeconds: 120 },
+  kirariDomain.resetRecommendationProfile,
+);
 exports.submitKirariAppeal = onCall(
   { region: "us-central1" },
   kirariDomain.submitKirariAppeal,
