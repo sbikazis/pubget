@@ -4,6 +4,7 @@ import '../../../app/app_back_button.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../widgets/anime_hub_drawer.dart';
 import '../widgets/anime_hub_widgets.dart';
@@ -79,8 +80,10 @@ class _AnimePopularCharactersPageState
               error: PubgetErrorState(
                 title: AnimeCopy.of(context).unableToLoad,
                 message:
-                    social?.popularCharactersFailure?.message ??
-                    AnimeCopy.of(context).checkConnection,
+                    animeFailureMessage(
+                  AnimeCopy.of(context),
+                  social?.popularCharactersFailure,
+                ),
                 onRetry: social?.loadPopularCharacters,
               ),
               child: items.isEmpty
