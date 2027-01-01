@@ -5,7 +5,7 @@ import '../data/jikan_mapper.dart';
 import '../models/anime_models.dart';
 import 'anime_repository.dart';
 
-final String _normalizeJikanAnimeId(String id) {
+String _normalizeJikanAnimeId(String id) {
   final normalized = id.trim();
   return normalized.startsWith('jikan:')
       ? normalized.substring('jikan:'.length)
