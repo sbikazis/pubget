@@ -89,6 +89,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   bool _pumping = false;
   bool _disposed = false;
   bool _expanded = false;
+  Future<void> _writeQueue = Future<void>.value();
 
   List<KirariUploadJob> get jobs => List.unmodifiable(_jobs);
   List<KirariUploadJob> get visibleJobs => _jobs.where((j) =>
@@ -152,9 +153,14 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_pump());
   }
 
-  Future<void> _persist() async {
-    final prefs = await _prefs();
-    await prefs?.setString(queueKey, jsonEncode(_jobs.map((j) => j.toJson()).toList()));
+  Future<void> _persist() {
+    final snapshot = jsonEncode(_jobs.map((j) => j.toJson()).toList());
+    final write = _writeQueue.then((_) async {
+      final prefs = await _prefs();
+      await prefs?.setString(queueKey, snapshot);
+    });
+    _writeQueue = write.catchError((_) {});
+    return write;
   }
 
   Future<String> enqueue({
