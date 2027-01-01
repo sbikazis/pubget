@@ -147,6 +147,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
     } catch (error) {
       if (controller != null) {
         KirariPlaybackCoordinator.release(controller);
+        if (identical(_controller, controller)) _controller = null;
         await controller.dispose();
       }
       if (!mounted || generation != _loadGeneration) return;
