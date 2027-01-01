@@ -825,6 +825,104 @@ test("playback retention ignores client claims and is capped by server elapsed t
 });
 
 
+test("Trending feed ranks by rolling velocity and paginates with a stable cursor", async () => {
+  const now = Date.now();
+  const makeRow = (id, amount, ageMinutes) => {
+    const timestamp = now - ageMinutes * 60 * 1000;
+    const score = velocityWindowPatch({
+      velocityBuckets: {},
+      qualifiedViewsCount: 20,
+      completionCount: 15,
+      negativeFeedbackCount: 0,
+    }, amount, timestamp);
+    return {
+      id,
+      data: {
+        creatorId: "creator-" + id,
+        status: "published",
+        moderationStatus: "approved",
+        publishedAt: timestamp,
+        qualifiedViewsCount: 20,
+        completionCount: 15,
+        negativeFeedbackCount: 0,
+        ...score,
+      },
+    };
+  };
+  const rows = [makeRow("hot", 40, 5), makeRow("warm", 10, 10), makeRow("cool", 3, 15)];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const db = {
+    collection(name) {
+      assert.equal(name, "kirari");
+      return {
+        doc(id) {
+          const row = byId.get(id);
+          return {
+            id,
+            exists: Boolean(row),
+            data: () => row?.data,
+            async get() {
+              return row
+                ? { id, exists: true, data: () => row.data }
+                : { id, exists: false };
+            },
+          };
+        },
+        where() {
+          const filters = [];
+          let cursorId = null;
+          let pageSize = 100;
+          return {
+            where(field, operator, value) {
+              filters.push([field, operator, value]);
+              return this;
+            },
+            orderBy() { return this; },
+            startAfter(doc) { cursorId = doc.id; return this; },
+            limit(value) { pageSize = value; return this; },
+            async get() {
+              let selected = rows.filter((row) => filters.every(([field, operator, value]) => {
+                if (operator === "==") return row.data[field] === value;
+                if (operator === ">") return Number(row.data[field]) > Number(value);
+                return true;
+              }));
+              selected.sort((a, b) =>
+                b.data.velocityScore - a.data.velocityScore ||
+                b.data.publishedAt - a.data.publishedAt ||
+                a.id.localeCompare(b.id));
+              if (cursorId) {
+                const cursor = byId.get(cursorId);
+                selected = selected.filter((row) =>
+                  row.data.velocityScore < cursor.data.velocityScore ||
+                  (row.data.velocityScore === cursor.data.velocityScore &&
+                    (row.data.publishedAt < cursor.data.publishedAt ||
+                      (row.data.publishedAt === cursor.data.publishedAt &&
+                        row.id.localeCompare(cursorId) > 0))));
+              }
+              return {
+                docs: selected.slice(0, pageSize).map((row) => ({
+                  id: row.id, exists: true, data: () => row.data,
+                })),
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+  });
+  const first = await domain.getFeed({ data: { type: "trending", limit: 2 } });
+  assert.deepEqual(first.items.map((item) => item.id), ["hot", "warm"]);
+  assert.equal(first.hasMore, true);
+  const second = await domain.getFeed({
+    data: { type: "trending", limit: 2, ...first.nextCursor },
+  });
+  assert.deepEqual(second.items.map((item) => item.id), ["cool"]);
+  assert.equal(second.hasMore, false);
+});
+
 test("Following feed queries followed creators in bounded chunks and paginates without gaps", async () => {
   const creatorIds = Array.from({ length: 31 }, (_, index) =>
     "creator_" + String(index).padStart(2, "0"));
