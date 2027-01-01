@@ -202,6 +202,7 @@ function rankKirari(item, profile, now = Date.now()) {
   const negative = clamp((Number(item.negativeFeedbackCount) || 0) * 5, 0, 40);
   const interests = new Set(profile.interests || []);
   const weights = profile.interestWeights || {};
+  const negativeWeights = profile.negativeInterestWeights || {};
   const weightedTags = [
     ...(item.hashtags || []).map((tag) => [tag, `hashtag:${tag}`]),
     ...(item.animeIds || []).map((id) => [id, `anime:${id}`]),
@@ -212,10 +213,15 @@ function rankKirari(item, profile, now = Date.now()) {
   ];
   const relevance = weightedTags.length
     ? clamp(weightedTags.reduce((total, [legacyKey, key]) => total +
-      Math.max(
-        interests.has(legacyKey) ? 2 : 0,
-        clamp(Number(weights[key]) || 0, 0, 5),
-        clamp(Number(weights[legacyKey]) || 0, 0, 5),
+      Math.max(0,
+        Math.max(
+          interests.has(legacyKey) ? 2 : 0,
+          clamp(Number(weights[key]) || 0, 0, 5),
+          clamp(Number(weights[legacyKey]) || 0, 0, 5),
+        ) - Math.max(
+          clamp(Number(negativeWeights[key]) || 0, 0, 5),
+          clamp(Number(negativeWeights[legacyKey]) || 0, 0, 5),
+        ),
       ), 0) / weightedTags.length * 20, 0, 100)
     : 25;
   const social = new Set(profile.creatorIds || []).has(item.creatorId) ? 100 : 0;
@@ -490,7 +496,8 @@ function createKirariDomain({
     const userRef = db.collection("users").doc(uid);
     for (const key of recommendationSignalKeys(reel || {})) {
       tx.set(userRef.collection("kirariInterests").doc(key), {
-        score: FieldValue.increment(amount),
+        score: FieldValue.increment(amount > 0 ? amount : 0),
+        negativeScore: FieldValue.increment(amount < 0 ? -amount : 0),
         signalCount: FieldValue.increment(1),
         lastSignalType: signalType,
         lastSignalAt: FieldValue.serverTimestamp(),
@@ -2536,6 +2543,9 @@ async function getSavedReels(request) {
     const interestWeights = Object.fromEntries(interestDocs.map((doc) => [
       doc.id, clamp(Number(doc.data()?.score) || 0, 0, 5),
     ]));
+    const negativeInterestWeights = Object.fromEntries(interestDocs.map((doc) => [
+      doc.id, clamp(Number(doc.data()?.negativeScore) || 0, 0, 5),
+    ]));
     const interestIds = [...new Set([
       ...interestDocs.map((doc) => doc.id),
       ...(Array.isArray(profile.favoriteAnimeIds)
@@ -2574,6 +2584,7 @@ async function getSavedReels(request) {
     const profileData = {
       interests: contentInterestIds,
       interestWeights,
+      negativeInterestWeights,
       creatorIds: [...creatorIds, ...visitedCreatorIds],
     };
     const accepted = [];
