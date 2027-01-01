@@ -103,6 +103,7 @@ void main() {
       [{
         "id":"job-1",
         "idempotencyKey":"kirari-resume-1",
+        "ownerUid":"u",
         "sourcePath":"${source.path}",
         "payload":{"caption":"restored","hashtags":[]},
         "phase":"uploading",
