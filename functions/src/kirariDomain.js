@@ -319,14 +319,25 @@ function velocityWindowPatch(item, amount, now = Date.now()) {
   const oneHour = entries.reduce((sum, [timestamp, value]) =>
     Number(timestamp) >= now - 60 * 60 * 1000 ? sum + value : sum, 0);
   const twentyFourHours = entries.reduce((sum, [, value]) => sum + value, 0);
+  const quality = trendingQuality(item);
   return {
     velocityBuckets: buckets,
     velocity1hScore: oneHour,
     velocity24hScore: twentyFourHours,
     // A recent hour is weighted more heavily, while the 24-hour window
     // prevents a single short burst from defining the whole trend.
-    velocityScore: oneHour * 2 + twentyFourHours / 24,
+    velocityScore: (oneHour * 2 + twentyFourHours / 24) * quality,
   };
+}
+
+function trendingQuality(item) {
+  const views = Math.max(0, Number(item.qualifiedViewsCount) || 0);
+  const completions = Math.max(0, Number(item.completionCount) || 0);
+  const negatives = Math.max(0, Number(item.negativeFeedbackCount) || 0);
+  return clamp(
+    0.6 + 0.4 * (completions / Math.max(5, views)) - 0.5 * (negatives / Math.max(5, views)),
+    0.2, 1,
+  );
 }
 
 function trendingScore(item, now = Date.now()) {
@@ -342,15 +353,7 @@ function trendingScore(item, now = Date.now()) {
     twentyFourHours += value;
     if (timestamp >= now - 60 * 60 * 1000) oneHour += value;
   }
-  const base = oneHour * 2 + twentyFourHours / 24;
-  const views = Math.max(0, Number(item.qualifiedViewsCount) || 0);
-  const completions = Math.max(0, Number(item.completionCount) || 0);
-  const negatives = Math.max(0, Number(item.negativeFeedbackCount) || 0);
-  const quality = clamp(
-    0.6 + 0.4 * (completions / Math.max(5, views)) - 0.5 * (negatives / Math.max(5, views)),
-    0.2, 1,
-  );
-  return base * quality;
+  return (oneHour * 2 + twentyFourHours / 24) * trendingQuality(item);
 }
 
 // The locked state names are exposed as one canonical projection while the
