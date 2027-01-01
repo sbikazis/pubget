@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../data/kirari_repository.dart';
+import '../providers/kirari_upload_manager.dart';
 import '../l10n/kirari_copy.dart';
 import '../../anime/models/anime_models.dart';
 import '../../anime/repositories/anime_repository.dart';
@@ -411,66 +412,51 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
     setState(() {
       _busy = true;
       _error = null;
-      _status = 'Preparing secure upload…';
+      _status = 'Adding to upload queue…';
     });
     try {
-      final repository = context.read<KirariRepository>();
-      final idempotencyKey = _idempotencyKey ??= 'kirari-${DateTime.now().microsecondsSinceEpoch}';
-      if (_session == null) await _savePendingUpload();
-      final session = _session ?? await repository.startUpload(
-        caption: _caption.text.trim(),
-        hashtags: _hashtags.text
-            .split(RegExp(r'[,\s]+'))
+      final idempotencyKey = _idempotencyKey ??=
+          'kirari-${DateTime.now().microsecondsSinceEpoch}';
+      await _savePendingUpload();
+      final payload = <String, dynamic>{
+        'caption': _caption.text.trim(),
+        'hashtags': _hashtags.text
+            .split(RegExp(r'[,\\s]+'))
             .map((tag) => tag.trim().replaceFirst(RegExp(r'^#'), '').toLowerCase())
             .where((tag) => tag.isNotEmpty)
-            .toSet()
+            .toSet().toList(),
+        'editSettings': _editorSettings(),
+        'audioId': _audioId,
+        'allowOriginalAudioReuse': _allowOriginalAudioReuse,
+        'animeIds': _selectedAnime.map((item) => item.id).toList(),
+        'characterIds': _selectedCharacters.map((item) => item.id).toList(),
+        'animeMetadata': _selectedAnime
+            .map((item) => {'id': item.id, 'title': item.title}).toList(),
+        'characterMetadata': _selectedCharacters
+            .map((item) => {'id': item.id, 'name': item.name}).toList(),
+        'mentions': _selectedMentions.map((item) => item.uid).toList(),
+        'mentionMetadata': _selectedMentions
+            .map((item) => {'id': item.uid, 'username': item.username ?? item.displayName ?? 'Pubget user'})
             .toList(),
-        idempotencyKey: idempotencyKey,
-        editSettings: _editorSettings(),
-        audioId: _audioId,
-        allowOriginalAudioReuse: _allowOriginalAudioReuse,
-        animeIds: _selectedAnime.map((item) => item.id).toList(),
-        characterIds: _selectedCharacters.map((item) => item.id).toList(),
-        animeMetadata: _selectedAnime.map((item) => {'id': item.id, 'title': item.title}).toList(),
-        characterMetadata: _selectedCharacters.map((item) => {'id': item.id, 'name': item.name}).toList(),
-        mentions: _selectedMentions.map((item) => item.uid).toList(),
-        mentionMetadata: _selectedMentions.map((item) => {'id': item.uid, 'username': item.username ?? item.displayName ?? 'Pubget user'}).toList(),
-        contentCategory: _contentCategory,
-      );
-      _session = session;
-      await _savePendingUpload();
-      if (mounted) setState(() => _status = 'Uploading video…');
-      final coverImage = _coverImage;
-      if (coverImage != null) {
-        final coverPath = session.storagePath.replaceFirst('/source.mp4', '/cover-source.jpg');
-        await repository.uploadCover(storagePath: coverPath, image: coverImage);
-      }
-      await repository.uploadSource(
-        storagePath: session.storagePath,
+        'contentCategory': _contentCategory,
+      };
+      await context.read<KirariUploadManager>().enqueue(
         video: video,
-        onProgress: (value) {
-          if (mounted) setState(() => _progress = value);
-        },
+        cover: _coverImage,
+        idempotencyKey: idempotencyKey,
+        payload: payload,
       );
-      if (mounted) setState(() => _status = KirariCopy.of(context).processing);
-      await repository.finalizeUpload(session.reelId);
-      await _clearPendingUpload();
       if (!mounted) return;
       setState(() {
-        _status = KirariCopy.of(context).received;
         _submitted = true;
-        _video = null;
-        _coverImage = null;
+        _status = 'Upload queued. You can continue using Pubget.';
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(KirariCopy.of(context).uploadReceived)),
+        const SnackBar(content: Text('Kirari upload added to the global queue.')),
       );
     } catch (error) {
       if (mounted) {
-        final message = error is HttpException
-            ? error.message
-            : KirariCopy.of(context).uploadError;
-        setState(() => _error = message);
+        setState(() => _error = error.toString());
         await _savePendingUpload();
       }
     } finally {
