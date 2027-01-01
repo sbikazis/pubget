@@ -325,7 +325,13 @@ function velocityWindowPatch(item, amount, now = Date.now()) {
     }
   }
   const key = String(currentBucket);
-  buckets[key] = Math.max(0, (Number(buckets[key]) || 0) + Number(amount || 0));
+  const increment = Number(amount) || 0;
+  // A scheduled cleanup passes zero to prune expired buckets. Do not create
+  // a fresh zero-valued bucket during cleanup; it would keep stale records
+  // looking active and make the stored bucket map grow without engagement.
+  if (increment !== 0 || Object.prototype.hasOwnProperty.call(buckets, key)) {
+    buckets[key] = Math.max(0, (Number(buckets[key]) || 0) + increment);
+  }
   const entries = Object.entries(buckets);
   const oneHour = entries.reduce((sum, [timestamp, value]) =>
     Number(timestamp) >= now - 60 * 60 * 1000 ? sum + value : sum, 0);
