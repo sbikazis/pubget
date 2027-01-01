@@ -164,6 +164,8 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     required Map<String, dynamic> payload,
   }) async {
     await restore();
+    final existing = _jobs.where((job) => job.idempotencyKey == idempotencyKey).firstOrNull;
+    if (existing != null) return existing.id;
     final id = 'kirari-job-${DateTime.now().microsecondsSinceEpoch}';
     final job = KirariUploadJob(
       id: id, idempotencyKey: idempotencyKey, sourcePath: video.path,
