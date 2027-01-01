@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/kirari_repository.dart';
 
-enum KirariUploadPhase { queued, uploading, processing, preparing, published, failed }
+enum KirariUploadPhase { queued, uploading, processing, preparing, published, failed, cancelled }
 
 class KirariUploadJob {
   KirariUploadJob({
@@ -104,8 +104,8 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
 
   List<KirariUploadJob> get jobs => List.unmodifiable(_jobs);
   List<KirariUploadJob> get visibleJobs => _jobs.where((j) =>
-      j.phase != KirariUploadPhase.published ||
-      DateTime.now().difference(j.updatedAt ?? DateTime.now()).inMinutes < 3
+      j.phase != KirariUploadPhase.cancelled && (j.phase != KirariUploadPhase.published ||
+      DateTime.now().difference(j.updatedAt ?? DateTime.now()).inMinutes < 3)
   ).toList(growable: false);
   bool get hasVisibleJobs => visibleJobs.isNotEmpty;
   bool get expanded => _expanded;
@@ -283,9 +283,12 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
     if (job.phase == KirariUploadPhase.processing ||
         job.phase == KirariUploadPhase.preparing ||
         job.phase == KirariUploadPhase.published) return;
+    job.phase = KirariUploadPhase.cancelled;
+    job.error = null;
     final reelId = job.reelId;
-    if (reelId != null && job.ownerUid == _uidProvider()) await _repository.cancelUpload(reelId);
-    _jobs.removeWhere((item) => item.id == id);
+    if (reelId != null && job.ownerUid == _uidProvider()) {
+      await _repository.cancelUpload(reelId);
+    }
     await _persist();
     _notify();
   }
@@ -332,6 +335,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _run(KirariUploadJob job) async {
+    if (job.phase == KirariUploadPhase.cancelled) return;
     try {
       if (job.ownerUid != _uidProvider()) {
         throw StateError('Sign in with the account that created this upload to resume it.');
@@ -359,6 +363,10 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
         job.reelId = session.reelId;
         job.storagePath = session.storagePath;
         await _persist();
+        if (job.phase == KirariUploadPhase.cancelled) {
+          await _repository.cancelUpload(session.reelId);
+          return;
+        }
       }
       final storagePath = job.storagePath!;
       job.phase = KirariUploadPhase.uploading;
@@ -391,6 +399,7 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
       await _repository.finalizeUpload(job.reelId!);
       await _poll(job, maxChecks: 300);
     } catch (error) {
+      if (job.phase == KirariUploadPhase.cancelled) return;
       // Finalize may have succeeded server-side while its response was lost.
       // Reconcile the authoritative reel before exposing a retryable failure.
       final reelId = job.reelId;
