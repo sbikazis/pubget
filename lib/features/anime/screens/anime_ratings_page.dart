@@ -81,8 +81,13 @@ class _PubgetRankingBody extends StatelessWidget {
           message: animeFailureMessage(copy, social?.topFailure),
           onRetry: onRetry,
         ),
-        child: AnimeCommunityRankedList(
-          items: social?.topRated ?? const <AnimeCommunityStats>[],
+        child: RefreshIndicator(
+          onRefresh: () async {
+            await social?.loadTopRated();
+          },
+          child: AnimeCommunityRankedList(
+            items: social?.topRated ?? const <AnimeCommunityStats>[],
+          ),
         ),
       ),
     );
@@ -129,7 +134,10 @@ class _MalRankingBody extends StatelessWidget {
           message: copy.offlineCached,
           onRetry: onRetry,
         ),
-        child: AnimeRankedPaginatedGrid(list: list),
+        child: RefreshIndicator(
+          onRefresh: list.retry,
+          child: AnimeRankedPaginatedGrid(list: list),
+        ),
       ),
     );
   }
