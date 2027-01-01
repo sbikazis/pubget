@@ -47,6 +47,7 @@ class AnimeDetailsPage extends StatefulWidget {
 class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  String? _authUserId;
   FanWorkFeedProvider? _relatedFanWorks;
   List<Group> _relatedGroups = const <Group>[];
   List<KirariReel> _relatedReels = const <KirariReel>[];
@@ -298,7 +299,13 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                     relatedGroupsFailed: _relatedGroupsFailed,
                     onRetryGroups: () {
                       final repository = _animeLinkedGroups(context);
-                      if (repository != null) _loadRelatedGroups(repository);
+                      final currentAnime = context.read<AnimeDetailsProvider>().anime;
+                      final ids = <String>{
+                        widget.animeId,
+                        if (currentAnime != null) currentAnime.id,
+                        ...?currentAnime?.providerIds,
+                      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+                      if (repository != null) _loadRelatedGroups(repository, ids);
                     },
                     relatedReels: _relatedReels,
                     relatedEvents: _relatedEvents,
@@ -306,7 +313,13 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                     relatedReelsFailed: _relatedReelsFailed,
                     onRetryReels: () {
                       final repository = maybeKirariRepository(context, listen: false);
-                      if (repository != null) _loadRelatedReels(repository);
+                      final currentAnime = context.read<AnimeDetailsProvider>().anime;
+                      final ids = <String>{
+                        widget.animeId,
+                        if (currentAnime != null) currentAnime.id,
+                        ...?currentAnime?.providerIds,
+                      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+                      if (repository != null) _loadRelatedReels(repository, ids);
                     },
                     loadingEvents: _loadingEvents,
                     relatedEventsFailed: _relatedEventsFailed,
@@ -427,6 +440,7 @@ class _InfoTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
+    final library = maybeAnimeLibrary(context);
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.huge),
       children: <Widget>[
@@ -434,9 +448,22 @@ class _InfoTab extends StatelessWidget {
         AnimeDetailsHero(
           anime: anime,
           stats: social?.stats,
-          isFavorite: details.isFavorite,
-          busy: details.savingFavorite,
-          onToggleFavorite: details.toggleFavorite,
+          isFavorite: library?.entryFor(anime.id)?.favorite ?? details.isFavorite,
+          busy: library?.saving ?? false,
+          onToggleFavorite: () async {
+            if (library == null || library.saving) return;
+            final favorite = library.entryFor(anime.id)?.favorite ?? details.isFavorite;
+            final result = await library.setFavorite(
+              animeId: anime.id,
+              favorite: !favorite,
+              title: anime.title,
+            );
+            if (!context.mounted || !result.isSuccess) return;
+            final uid = context.read<AuthProvider>().currentUser?.id;
+            if (uid != null) {
+              await context.read<OnboardingProvider>().loadProfile(uid);
+            }
+          },
           onAddToList: () => showAnimeListStatusSheet(
             context,
             animeId: anime.id,
