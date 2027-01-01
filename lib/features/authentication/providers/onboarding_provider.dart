@@ -277,15 +277,6 @@ final class OnboardingProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  void bindUser(String? userId) {
-    if (_boundUserId == userId) return;
-    final previous = _boundUserId;
-    _boundUserId = userId;
-    if (userId == null || (previous != null && previous != userId)) {
-      clearSession();
-    }
-  }
-
   void _setFailure(Failure failure) {
     if (_disposed) return;
     _failure = failure;
