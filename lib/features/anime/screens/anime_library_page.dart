@@ -343,6 +343,11 @@ class _StatusTab extends StatelessWidget {
   final AnimeLibraryProvider library;
   final ScrollController controller;
 
+  Future<void> _refresh() async {
+    await library.load();
+    await myList?.hydrate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
@@ -351,72 +356,99 @@ class _StatusTab extends StatelessWidget {
 
     if (entries.isEmpty) {
       final filtered = view != null && view.hasActiveFilters;
-      return PubgetEmptyState(
-        title: filtered ? copy.nothingFound : copy.libraryEmpty,
-        message: filtered ? copy.nothingFoundMessage : copy.libraryEmptyMessage,
-        icon: filtered ? Icons.search_off_rounded : Icons.bookmark_border,
+      return RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: <Widget>[
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.sizeOf(context).height * 0.55,
+              ),
+              child: Center(
+                child: PubgetEmptyState(
+                  title: filtered ? copy.nothingFound : copy.libraryEmpty,
+                  message: filtered
+                      ? copy.nothingFoundMessage
+                      : copy.libraryEmptyMessage,
+                  icon: filtered
+                      ? Icons.search_off_rounded
+                      : Icons.bookmark_border,
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     }
 
     if (view != null && view.view == AnimeListView.network) {
-      return ListView.builder(
-        controller: controller,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
-          final entry = entries[index];
-          final summary = view.animeFor(entry.animeId);
-          return AnimeHubNetworkTile(
-            key: ValueKey<String>('anime-entry-${entry.animeId}'),
-            title: summary?.title.isNotEmpty == true
-                ? summary!.title
-                : entry.title,
-            imageUrl: summary?.images.thumbnailUrl ?? '',
-            subtitle: [
-              if (summary?.year != null) '${summary!.year}',
-              if (summary != null && summary.type != null)
-                copy.typeLabel(summary.type),
-            ].join(' · '),
-            trailingLabel: copy.listStatusLabel(entry.status),
-            onTap: () => AnimeLinks.openDetails(context, entry.animeId),
-            onLongPress: () => _openActions(context, entry),
-          );
-        },
-      );
-    }
-
-    final hydrating = view?.hydrating ?? false;
-    return Stack(
-      children: <Widget>[
-        AnimeHubGrid(
+      return RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView.builder(
+          controller: controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           itemCount: entries.length,
           itemBuilder: (context, index) {
             final entry = entries[index];
-            final summary = view?.animeFor(entry.animeId);
-            return AnimeHubPosterCard(
+            final summary = view.animeFor(entry.animeId);
+            return AnimeHubNetworkTile(
               key: ValueKey<String>('anime-entry-${entry.animeId}'),
               title: summary?.title.isNotEmpty == true
                   ? summary!.title
                   : entry.title,
               imageUrl: summary?.images.thumbnailUrl ?? '',
-              year: summary?.year,
-              subtitle: copy.typeLabel(summary?.type),
-              rating: entry.rating,
-              favorite: entry.favorite,
-              statusLabel: copy.listStatusLabel(entry.status),
+              subtitle: [
+                if (summary?.year != null) '${summary!.year}',
+                if (summary != null && summary.type != null)
+                  copy.typeLabel(summary.type),
+              ].join(' · '),
+              trailingLabel: copy.listStatusLabel(entry.status),
               onTap: () => AnimeLinks.openDetails(context, entry.animeId),
               onLongPress: () => _openActions(context, entry),
             );
           },
         ),
-        if (hydrating)
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: LinearProgressIndicator(minHeight: 2),
+      );
+    }
+
+    final hydrating = view?.hydrating ?? false;
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: Stack(
+        children: <Widget>[
+          AnimeHubGrid(
+            physics: const AlwaysScrollableScrollPhysics(),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              final summary = view?.animeFor(entry.animeId);
+              return AnimeHubPosterCard(
+                key: ValueKey<String>('anime-entry-${entry.animeId}'),
+                title: summary?.title.isNotEmpty == true
+                    ? summary!.title
+                    : entry.title,
+                imageUrl: summary?.images.thumbnailUrl ?? '',
+                year: summary?.year,
+                subtitle: copy.typeLabel(summary?.type),
+                rating: entry.rating,
+                favorite: entry.favorite,
+                statusLabel: copy.listStatusLabel(entry.status),
+                onTap: () => AnimeLinks.openDetails(context, entry.animeId),
+                onLongPress: () => _openActions(context, entry),
+              );
+            },
           ),
-      ],
+          if (hydrating)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+        ],
+      ),
     );
   }
 
