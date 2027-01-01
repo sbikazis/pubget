@@ -23,9 +23,10 @@ Session 7 covers Anime Hub presentation consistency, Arabic/English copy, RTL, l
 
 - Community discovery now exposes independent loading, empty, error and offline states for most-listed anime and popular characters, with retry actions.
 - Recommendations now show a loading skeleton, retryable error/offline states and a localized empty state instead of disappearing while loading or empty.
+- Secondary screens now expose explicit offline states, and an offline user library no longer renders as an empty list.
 - Community destination supports pull-to-refresh for its social rails and recommendations.
 - The Pubget Home anime strip now renders the real seasonal section's loading, empty, error and offline states instead of a generic card that concealed failures.
-- Character discussion, character/staff detail, favorite-character, popular-character and Pubget ranking failures now use the shared localized failure-copy mapper; no Anime Hub screen paints a raw developer failure message.
+- Character discussion, character/staff detail, favorite-character, popular-character, Pubget ranking, cast, browse and home-strip failures now use the shared localized failure-copy mapper; no Anime Hub screen paints a raw developer failure message.
 - Anime search and browse grids support pull-to-refresh; short grids remain refreshable.
 - Paginated poster grids adapt column count to available width and expand their text budget with accessibility text scaling; the reusable AnimeHubGrid does the same and exposes scroll physics for refresh.
 - The reusable AnimeHubGrid also scales its text-height budget.
