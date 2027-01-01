@@ -10,6 +10,7 @@ class _FakeKirariRepository extends Fake implements KirariRepository {
   int starts = 0;
   int sourceUploads = 0;
   int finalizes = 0;
+  bool failFinalizeAfterServerCommit = false;
 
   @override
   Future<KirariUploadSession> startUpload({
@@ -45,7 +46,10 @@ class _FakeKirariRepository extends Fake implements KirariRepository {
   }
 
   @override
-  Future<void> finalizeUpload(String reelId) async { finalizes++; }
+  Future<void> finalizeUpload(String reelId) async {
+    finalizes++;
+    if (failFinalizeAfterServerCommit) throw const SocketException('response lost after commit');
+  }
 
   @override
   Future<KirariReel> getReel(String reelId) async => const KirariReel(
@@ -114,6 +118,30 @@ void main() {
     expect(repository.sourceUploads, 1);
     expect(repository.finalizes, 1);
     expect(manager.jobs.single.phase, KirariUploadPhase.published);
+
+    manager.dispose();
+    await directory.delete(recursive: true);
+  });
+
+  test('reconciles a finalize response lost after server publication', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final directory = await Directory.systemTemp.createTemp('kirari-finalize-');
+    final source = File('${directory.path}/source.mp4');
+    await source.writeAsBytes([0, 1, 2, 3]);
+    final repository = _FakeKirariRepository()..failFinalizeAfterServerCommit = true;
+    final manager = KirariUploadManager(repository: repository, preferences: prefs);
+
+    await manager.enqueue(
+      video: XFile(source.path),
+      idempotencyKey: 'kirari-finalize-ambiguous-1',
+      payload: {'caption': 'test', 'hashtags': <String>[]},
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(repository.finalizes, 1);
+    expect(manager.jobs.single.phase, KirariUploadPhase.published);
+    expect(manager.jobs.single.error, isNull);
 
     manager.dispose();
     await directory.delete(recursive: true);
