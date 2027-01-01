@@ -10,7 +10,11 @@ import {
 } from "./achievementNotifications";
 import { handleGroupsRequest } from "./groups";
 import { handleCoreReadsRequest } from "./coreReads";
-import { handleCallablesRequest, runGameSchedulers } from "./callables";
+import {
+  handleCallablesRequest,
+  runGameSchedulers,
+  runKirariTrendingRefresh,
+} from "./callables";
 import { runChatMediaCleanupBatch } from "./chatMediaCleanup";
 import { cleanupExpiredMediaUploadSessions, handleMediaMultipart } from "./mediaMultipart";
 
@@ -597,7 +601,7 @@ function constantTimeEqual(left: string, right: string): boolean {
 }
 
 export default {
-  async scheduled(_controller: unknown, env: Env): Promise<void> {
+  async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
     try {
       const mediaUploads = await cleanupExpiredMediaUploadSessions(env);
       console.log("Expired media upload sessions cleaned", mediaUploads);
@@ -610,6 +614,18 @@ export default {
       console.log("Expired Kirari multipart sessions cleaned", kirariUploads);
     } catch (error) {
       console.error("Kirari multipart session cleanup failed", error);
+    }
+
+    // Cloudflare already runs this Worker every minute. Refresh rolling
+    // Trending buckets every 15 minutes without depending on Firebase
+    // scheduled Functions or the Firebase billing plan.
+    if (new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0) {
+      try {
+        const trending = await runKirariTrendingRefresh(env);
+        console.log("Kirari rolling Trending scores refreshed", trending);
+      } catch (error) {
+        console.error("Kirari rolling Trending refresh failed", error);
+      }
     }
 
     const store = createFirestoreAchievementOutboxStore(env);
