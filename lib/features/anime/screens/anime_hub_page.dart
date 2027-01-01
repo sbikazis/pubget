@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
+import '../../../core/errors/failure.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/network/network_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -219,24 +220,49 @@ class _CommunityDestination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-      children: <Widget>[
-        _communitySection(context),
-        _recommendationsSection(context),
-      ],
+    return RefreshIndicator(
+      onRefresh: () async {
+        final social = maybeAnimeHubSocial(context, listen: false);
+        final tasks = <Future<void>>[
+          if (social != null) ...<Future<void>>[
+            social.loadMostListed(),
+            social.loadPopularCharacters(),
+          ],
+        ];
+        try {
+          tasks.add(context.read<AnimeRecommendationProvider>().load());
+        } on ProviderNotFoundException {
+          // Signed-out users do not have a recommendation provider.
+        }
+        await Future.wait(tasks);
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        children: <Widget>[
+          _communitySection(context),
+          _recommendationsSection(context),
+        ],
+      ),
     );
   }
 }
 
-
 Widget _communitySection(BuildContext context) {
   final social = maybeAnimeHubSocial(context);
   final copy = AnimeCopy.of(context);
-  final mostListed = social?.mostListed ?? const <AnimeCommunityStats>[];
-  final characters =
-      social?.popularCharacters ?? const <CharacterCommunityStats>[];
-  if (mostListed.isEmpty && characters.isEmpty) return const SizedBox.shrink();
+  if (social == null) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: PubgetEmptyState(
+        title: copy.noStatsYet,
+        icon: Icons.groups_outlined,
+      ),
+    );
+  }
+
+  final mostListed = social.mostListed;
+  final characters = social.popularCharacters;
   return Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.md),
     child: Column(
@@ -261,28 +287,94 @@ Widget _communitySection(BuildContext context) {
             title: copy.mostListed,
             items: mostListed,
             countLabel: copy.listedCount,
+          )
+        else
+          _communityResourceState(
+            context,
+            state: social.mostListedState,
+            failure: social.mostListedFailure,
+            onRetry: social.loadMostListed,
           ),
         if (characters.isNotEmpty)
           _CommunityCharacterStrip(
             title: copy.seasonalCharacters,
             items: characters,
             countLabel: copy.characterFavoritesCount,
+          )
+        else
+          _communityResourceState(
+            context,
+            state: social.popularCharactersState,
+            failure: social.popularCharactersFailure,
+            onRetry: social.loadPopularCharacters,
           ),
       ],
     ),
   );
 }
 
+Widget _communityResourceState(
+  BuildContext context, {
+  required LoadingState state,
+  required Failure? failure,
+  required Future<void> Function() onRetry,
+}) {
+  final copy = AnimeCopy.of(context);
+  if (state == LoadingState.initial ||
+      state == LoadingState.loading ||
+      state == LoadingState.refreshing) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: PubgetSkeleton.card(height: 112),
+    );
+  }
+  if (state == LoadingState.error) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: PubgetErrorState(
+        title: copy.unableToLoad,
+        message: copy.checkConnection,
+        failure: failure,
+        onRetry: onRetry,
+        retryLabel: copy.retry,
+      ),
+    );
+  }
+  if (state == LoadingState.offline) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: PubgetOfflineState(
+        message: copy.checkConnection,
+        onRetry: onRetry,
+      ),
+    );
+  }
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+    child: PubgetEmptyState(
+      title: copy.noStatsYet,
+      icon: Icons.insights_outlined,
+    ),
+  );
+}
+
 Widget _recommendationsSection(BuildContext context) {
-  final auth = context.read<AuthProvider>();
+  final auth = context.watch<AuthProvider>();
   final userId = auth.currentUser?.id;
   if (userId == null) return const SizedBox.shrink();
   final copy = AnimeCopy.of(context);
   return Consumer<AnimeRecommendationProvider>(
     builder: (context, provider, _) {
       if (provider.state == LoadingState.initial ||
-          provider.state == LoadingState.loading) {
-        return const SizedBox.shrink();
+          provider.state == LoadingState.loading ||
+          provider.state == LoadingState.refreshing) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetSkeleton.card(height: 180),
+        );
       }
       if (provider.state == LoadingState.error) {
         return Padding(
@@ -312,7 +404,17 @@ Widget _recommendationsSection(BuildContext context) {
         );
       }
       if (provider.recommendations.isEmpty) {
-        return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: PubgetEmptyState(
+            title: copy.nothingFound,
+            message: copy.nothingFoundMessage,
+            icon: Icons.auto_awesome_outlined,
+          ),
+        );
       }
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.xl),
@@ -346,32 +448,36 @@ Widget _recommendationsSection(BuildContext context) {
                   final anime = rec.anime;
                   return SizedBox(
                     width: 132,
-                    child: InkWell(
-                      onTap: () => AnimeLinks.openDetails(context, anime.id),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: AnimePoster(
-                              images: anime.images,
-                              memCacheWidth: 264,
+                    child: Semantics(
+                      button: true,
+                      label: '${copy.recommendedForYou}: ${anime.title}',
+                      child: InkWell(
+                        onTap: () => AnimeLinks.openDetails(context, anime.id),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: AnimePoster(
+                                images: anime.images,
+                                memCacheWidth: 264,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            anime.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          if (anime.score != null && anime.score! > 0)
-                            AnimeScoreBadge(
-                              malScore: anime.score!,
-                              large: false,
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              anime.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium,
                             ),
-                        ],
+                            if (anime.score != null && anime.score! > 0)
+                              AnimeScoreBadge(
+                                malScore: anime.score!,
+                                large: false,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   );
