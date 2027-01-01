@@ -11,6 +11,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_models.dart';
 import '../models/anime_rating_models.dart';
 import '../providers/anime_hub_social_provider.dart';
@@ -334,7 +335,7 @@ Widget _communityResourceState(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: PubgetErrorState(
         title: copy.unableToLoad,
-        message: copy.checkConnection,
+        message: animeFailureMessage(copy, failure),
         failure: failure,
         onRetry: onRetry,
         retryLabel: copy.retry,
@@ -385,7 +386,7 @@ Widget _recommendationsSection(BuildContext context) {
           ),
           child: PubgetErrorState(
             title: copy.unableToLoad,
-            message: copy.checkConnection,
+            message: animeFailureMessage(copy, provider.failure),
             failure: provider.failure,
             onRetry: provider.load,
             retryLabel: copy.retry,
