@@ -25,6 +25,7 @@ import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/anime/screens/anime_search_page.dart';
 import 'package:pubget/features/groups/models/group_models.dart';
 import 'package:pubget/features/groups/repositories/group_repository.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
@@ -184,6 +185,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AnimeHubPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search grid supports refresh and enlarged RTL text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: const AnimeSearchPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('anime-hub-search')), 'frieren');
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
