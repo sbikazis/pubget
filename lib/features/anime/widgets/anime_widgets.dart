@@ -568,7 +568,9 @@ class AnimeHomeStrip extends StatelessWidget {
     if (hub.state == LoadingState.initial) {
       Future<void>.microtask(hub.load);
     }
-    final trending = hub.section(AnimeCatalogKind.thisSeason).items;
+    final seasonal = hub.section(AnimeCatalogKind.thisSeason);
+    final trending = seasonal.items;
+    final copy = AnimeCopy.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       child: Column(
@@ -576,21 +578,48 @@ class AnimeHomeStrip extends StatelessWidget {
         children: <Widget>[
           PubgetSectionHeader(
             title: AppStrings.of(context).sectionAnime,
-            actionLabel: AnimeCopy.of(context).seeAll,
+            actionLabel: copy.seeAll,
             onAction: () => AnimeLinks.openHub(context),
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (hub.state == LoadingState.loading && trending.isEmpty)
+          if ((seasonal.state == LoadingState.initial ||
+                  seasonal.state == LoadingState.loading) &&
+              trending.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: PubgetSkeleton.card(height: 180),
             )
+          else if (seasonal.state == LoadingState.error && trending.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: copy.checkConnection,
+                failure: seasonal.failure,
+                onRetry: () => hub.ensureSectionLoaded(
+                  AnimeCatalogKind.thisSeason,
+                  refresh: true,
+                ),
+                retryLabel: copy.retry,
+              ),
+            )
+          else if (seasonal.state == LoadingState.offline && trending.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetOfflineState(
+                message: copy.checkConnection,
+                onRetry: () => hub.ensureSectionLoaded(
+                  AnimeCatalogKind.thisSeason,
+                  refresh: true,
+                ),
+              ),
+            )
           else if (trending.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: PubgetCard(
-                onTap: () => AnimeLinks.openHub(context),
-                child: Text(AnimeCopy.of(context).hubTitle),
+              child: PubgetEmptyState(
+                title: copy.emptyCatalog,
+                icon: Icons.movie_filter_outlined,
               ),
             )
           else
