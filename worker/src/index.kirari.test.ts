@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { type Env } from "./index.ts";
+import worker, { cleanupExpiredKirariMultipartSessions, type Env } from "./index.ts";
 
 const ORIGIN = "https://pubget-media.pubget.workers.dev";
 const SOURCE_KEY = "kirari/test-user/reel-1/source.mp4";
@@ -97,6 +97,9 @@ function mockBucket() {
       });
     },
     async delete(key: string) { objects.delete(key); },
+    async list({ prefix }: { prefix: string }) {
+      return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key })) };
+    },
     createMultipartUpload(key: string, options: { customMetadata?: Record<string, string> }) {
       uploadCounter++;
       const uploadId = `upload-${uploadCounter}`;
@@ -256,6 +259,23 @@ describe("Kirari R2 multipart routes", () => {
     expect(nextSession.uploadId).not.toBe(firstSession.uploadId);
     expect(bucket.aborts).toContain(firstSession.uploadId);
     expect(bucket.uploadCount).toBe(2);
+  });
+
+  it("cleans expired Kirari session records and aborts their multipart handles", async () => {
+    const create = await worker.fetch(request("/kirari/multipart/reel-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kirari-size": String(MP4.length) },
+      body: "{}",
+    }), env);
+    const session = await create.json() as { uploadId: string };
+    const result = await cleanupExpiredKirariMultipartSessions(
+      env,
+      Date.now() + 8 * 24 * 60 * 60 * 1000,
+    );
+    expect(result.removed).toBe(1);
+    expect(result.aborted).toBe(1);
+    expect(bucket.aborts).toContain(session.uploadId);
+    expect(bucket.objects.has('_kirari-multipart-sessions/test-user/reel-1.json')).toBe(false);
   });
 
   it("stores a custom cover under the pipeline's expected key", async () => {
