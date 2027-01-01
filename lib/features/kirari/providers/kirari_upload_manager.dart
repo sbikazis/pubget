@@ -202,6 +202,15 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
           _notify();
           return;
         }
+        if (reel.state == 'processing' || reel.state == 'preparing') {
+          job.phase = reel.state == 'preparing'
+              ? KirariUploadPhase.preparing : KirariUploadPhase.processing;
+          job.error = null;
+          await _persist();
+          _notify();
+          unawaited(_reconcile());
+          return;
+        }
         if (reel.state != 'failed') {
           throw StateError('The saved source video is missing. Select it again to resume this upload.');
         }
