@@ -5,7 +5,7 @@ const test = require("node:test");
 const {
   KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings, rankKirari,
   isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
-  trendingScore, kirariState, hashtagContextFromReels, createKirariDomain,
+  trendingScore, velocityWindowPatch, kirariState, hashtagContextFromReels, createKirariDomain,
   normalizeKirariStickerKey, KIRARI_STICKER_KEYS,
 } = require("../src/kirariDomain");
 
@@ -1904,28 +1904,78 @@ test("guest For You feed reads only the public reel stream", async () => {
   assert.deepEqual(page, { items: [], hasMore: false, nextCursor: null });
 });
 
-test("Trending uses decayed server velocity and quality rather than lifetime totals", () => {
+test("Trending uses real rolling 1-hour and 24-hour velocity buckets", () => {
   const now = Date.now();
+  const bucket = 15 * 60 * 1000;
   const base = {
-    velocityScore: 100,
     qualifiedViewsCount: 20,
     completionCount: 15,
     negativeFeedbackCount: 0,
   };
   const recent = trendingScore({
-    ...base, velocityUpdatedAt: { toMillis: () => now - 60 * 60 * 1000 },
+    ...base,
+    velocityBuckets: {
+      [String(Math.floor((now - 15 * 60 * 1000) / bucket) * bucket)]: 40,
+      [String(Math.floor((now - 2 * 60 * 60 * 1000) / bucket) * bucket)]: 80,
+      [String(Math.floor((now - 25 * 60 * 60 * 1000) / bucket) * bucket)]: 5000,
+    },
   }, now);
   const stale = trendingScore({
-    ...base, velocityUpdatedAt: { toMillis: () => now - 72 * 60 * 60 * 1000 },
+    ...base,
+    velocityBuckets: {
+      [String(Math.floor((now - 25 * 60 * 60 * 1000) / bucket) * bucket)]: 5000,
+    },
   }, now);
   const reported = trendingScore({
     ...base,
-    velocityUpdatedAt: { toMillis: () => now - 60 * 60 * 1000 },
     negativeFeedbackCount: 60,
+    velocityBuckets: {
+      [String(Math.floor((now - 15 * 60 * 1000) / bucket) * bucket)]: 40,
+      [String(Math.floor((now - 2 * 60 * 60 * 1000) / bucket) * bucket)]: 80,
+    },
   }, now);
-  assert.ok(recent > stale, "recent engagement should outrank the same lifetime total");
+  assert.ok(recent > stale, "activity older than 24 hours must not contribute");
   assert.ok(recent > reported, "negative feedback should reduce Trending rank");
-  assert.ok(recent > 0 && stale >= 0);
+  assert.ok(recent > 0 && stale === 0);
+});
+
+test("rolling velocity updates prune expired buckets and maintain both windows", () => {
+  const now = Date.now();
+  const bucket = 15 * 60 * 1000;
+  const old = String(Math.floor((now - 26 * 60 * 60 * 1000) / bucket) * bucket);
+  const recent = String(Math.floor((now - 30 * 60 * 1000) / bucket) * bucket);
+  const next = velocityWindowPatch({ velocityBuckets: { [old]: 99, [recent]: 4 } }, 2, now);
+  assert.equal(Object.prototype.hasOwnProperty.call(next.velocityBuckets, old), false);
+  assert.equal(next.velocity1hScore, 6);
+  assert.equal(next.velocity24hScore, 6);
+  assert.equal(next.velocityScore, 12.25);
+});
+
+test("weighted recommendation interests respond to Anime, Character, Audio and category signals", () => {
+  const item = {
+    creatorId: "creator-a",
+    animeIds: ["anime-1"],
+    characterIds: ["character-1"],
+    audioId: "audio-1",
+    contentCategory: "amv",
+    hashtags: ["one_piece"],
+    createdAt: { toMillis: () => Date.now() },
+  };
+  const learned = rankKirari(item, {
+    interests: [],
+    interestWeights: {
+      "anime:anime-1": 5,
+      "character:character-1": 3,
+      "audio:audio-1": 2,
+      "category:amv": 1,
+      "hashtag:one_piece": 4,
+    },
+  });
+  const unrelated = rankKirari(item, {
+    interests: [],
+    interestWeights: { "anime:bleach": 5 },
+  });
+  assert.ok(learned > unrelated);
 });
 
 test("For You diversity caps character, audio and hashtag runs as well as creator and anime", () => {
@@ -2117,3 +2167,61 @@ test("Kirari upload enforces the ten-per-UTC-day quota transactionally", async (
   }), (error) => error.code === "resource-exhausted");
   assert.equal(writes, 0);
 });
+
+test("recommendation profile reset deletes learned interests and seen history but preserves explicit controls", async () => {
+  const stores = {
+    kirariInterests: [{ id: "anime:1" }, { id: "hashtag:one_piece" }],
+    kirariSeen: [{ id: "reel-1" }],
+    kirariMutedCreators: [{ id: "creator-1" }],
+    kirariNotInterested: [{ id: "reel-2" }],
+  };
+  let activeDeleted = false;
+  const userRef = {
+    collection(name) {
+      return {
+        limit() {
+          return {
+            async get() {
+              return {
+                docs: (stores[name] || []).map((item) => ({
+                  id: item.id, ref: { collection: name, id: item.id },
+                })),
+              };
+            },
+          };
+        },
+        doc() {
+          return { async delete() { activeDeleted = true; } };
+        },
+      };
+    },
+  };
+  const db = {
+    collection(name) {
+      assert.equal(name, "users");
+      return { doc(uid) { assert.equal(uid, "viewer"); return userRef; } };
+    },
+    batch() {
+      const pending = [];
+      return {
+        delete(ref) { pending.push(ref); },
+        async commit() {
+          for (const ref of pending) {
+            stores[ref.collection] = stores[ref.collection].filter((item) => item.id !== ref.id);
+          }
+        },
+      };
+    },
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+  });
+  const result = await domain.resetRecommendationProfile({ auth: { uid: "viewer" }, data: {} });
+  assert.deepEqual(result, { ok: true, deletedInterests: 2, deletedSeen: 1 });
+  assert.deepEqual(stores.kirariInterests, []);
+  assert.deepEqual(stores.kirariSeen, []);
+  assert.equal(stores.kirariMutedCreators.length, 1);
+  assert.equal(stores.kirariNotInterested.length, 1);
+  assert.equal(activeDeleted, true);
+});
+
