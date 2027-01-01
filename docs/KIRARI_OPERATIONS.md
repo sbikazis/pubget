@@ -45,6 +45,9 @@ The callable verifies the object exists and its MIME/size. The public catalog re
 
 ## Playback and upload recovery
 
+The app now registers an app-scoped `KirariUploadManager` and a global status bar. The editor persists its durable source path and complete metadata before enqueueing; the manager serializes jobs, persists the idempotency key/session identity, tracks Uploading → Processing → Preparing → Published/Failed, and reconciles processing jobs when the app resumes. Leaving the editor route no longer owns the upload operation. Multipart part retries use bounded exponential backoff for transport failures, 408/425/429 and 5xx responses; retrying a part reuses its part number and source byte range.
+
+
 - Feed playback measures a small HTTP byte-range sample, chooses 360p/540p/720p using measured throughput, and caches the estimate for five minutes. The chosen source must be a published rendition; the Worker signs short-lived URLs without exposing the R2 bucket.
 - At most one next-video controller is prefetched; it is disposed when the active item changes.
 - Source bytes are uploaded to R2 through authenticated Worker multipart endpoints. The client persists the upload ID, confirmed part numbers/ETags, local source fingerprint, reel ID, idempotency key and editor settings. After process death it resumes from the first unconfirmed part.
