@@ -497,10 +497,6 @@ exports.resetKirariRecommendationProfile = onCall(
   { region: "us-central1", timeoutSeconds: 120 },
   kirariDomain.resetRecommendationProfile,
 );
-exports.refreshKirariTrendingVelocity = onSchedule(
-  { schedule: "every 15 minutes", region: "us-central1", timeoutSeconds: 120 },
-  kirariDomain.refreshTrendingVelocity,
-);
 exports.submitKirariAppeal = onCall(
   { region: "us-central1" },
   kirariDomain.submitKirariAppeal,
