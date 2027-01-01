@@ -121,7 +121,10 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           message: copy.libraryEmptyMessage,
           icon: Icons.list,
         ),
-        child: ListView.separated(
+        child: RefreshIndicator(
+          onRefresh: _loadListAndTitles,
+          child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.md),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -149,6 +152,7 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
               ),
             );
           },
+          ),
         ),
       ),
     );
