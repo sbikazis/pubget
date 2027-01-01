@@ -285,12 +285,18 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
         job.phase == KirariUploadPhase.published) return;
     job.phase = KirariUploadPhase.cancelled;
     job.error = null;
-    final reelId = job.reelId;
-    if (reelId != null && job.ownerUid == _uidProvider()) {
-      await _repository.cancelUpload(reelId);
-    }
     await _persist();
     _notify();
+    final reelId = job.reelId;
+    if (reelId != null && job.ownerUid == _uidProvider()) {
+      try {
+        await _repository.cancelUpload(reelId);
+      } catch (error) {
+        job.error = 'Cancellation will be retried when the connection returns: $error';
+        await _persist();
+        _notify();
+      }
+    }
   }
 
   Future<void> dismiss(String id) async {
@@ -305,6 +311,17 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _reconcile() async {
+    for (final job in _jobs.where((j) =>
+        j.ownerUid == _uidProvider() && j.phase == KirariUploadPhase.cancelled &&
+        j.reelId != null).toList()) {
+      try {
+        await _repository.cancelUpload(job.reelId!);
+        _jobs.remove(job);
+        await _persist();
+      } catch (_) {
+        // Keep the cancelled record so the next resume retries remote cleanup.
+      }
+    }
     for (final job in _jobs.where((j) =>
         j.ownerUid == _uidProvider() && j.reelId != null &&
         (j.phase == KirariUploadPhase.processing || j.phase == KirariUploadPhase.preparing))) {
