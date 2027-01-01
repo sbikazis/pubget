@@ -150,6 +150,43 @@ void main() {
     expect(find.text(AnimeStrings.retry), findsWidgets);
   });
 
+  testWidgets('community tab exposes failed reads and retry controls', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeHubPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AnimeStrings.communityStats).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text(AnimeStrings.unableToLoad), findsWidgets);
+    expect(find.text(AnimeStrings.retry), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('anime hub remains layout-safe in RTL with enlarged text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.35)),
+          child: const AnimeHubPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AnimeHubPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search empty results', (tester) async {
     final repository = FakeAnimeRepository(
       page: const AnimePage(items: <Anime>[]),
