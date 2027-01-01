@@ -2309,4 +2309,24 @@ const Map<String, String> _mafiaRolesAr = <String, String>{
   'detective': 'المحقق',
   'doctor': 'الطبيب',
   'citizen': 'مواطن',
+
+  String get recommendations => pick('Recommendations', 'التوصيات');
+  String get kirariResetTitle =>
+      pick('Reset Kirari recommendations', 'إعادة ضبط توصيات كيراري');
+  String get kirariResetDescription => pick(
+    'Clear learned interests and viewed history. Muted creators and content you marked as not interested will stay unchanged.',
+    'امسح الاهتمامات المتعلّمة وسجل المشاهدة. ستبقى الحسابات المكتومة والمحتويات التي حددتها كغير مهتم بها كما هي.',
+  );
+  String get kirariResetConfirmTitle =>
+      pick('Reset your recommendation profile?', 'هل تريد إعادة ضبط ملف التوصيات؟');
+  String get kirariResetConfirmBody => pick(
+    'Kirari will learn your interests again from future viewing and interactions. This cannot be undone.',
+    'ستتعلم كيراري اهتماماتك من جديد عبر المشاهدة والتفاعلات القادمة. لا يمكن التراجع عن هذه العملية.',
+  );
+  String get kirariResetAction => pick('Reset recommendations', 'إعادة ضبط التوصيات');
+  String get kirariResetSuccess =>
+      pick('Your Kirari recommendation profile was reset.', 'تمت إعادة ضبط ملف توصيات كيراري.');
+  String get kirariResetFailure =>
+      pick('Could not reset recommendations. Please try again.', 'تعذّرت إعادة ضبط التوصيات. حاول مجدداً.');
+  String get kirariResetCancel => pick('Cancel', 'إلغاء');
 };
