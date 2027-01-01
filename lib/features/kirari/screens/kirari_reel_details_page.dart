@@ -116,6 +116,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
       if (_resumeAfterLifecycle && controller != null &&
           controller.value.isInitialized) {
         _resumeAfterLifecycle = false;
+        KirariPlaybackCoordinator.claim(controller);
         unawaited(controller.play());
       }
     }
