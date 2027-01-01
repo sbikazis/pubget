@@ -87,7 +87,7 @@ function mockBucket() {
         writeHttpMetadata() {},
       };
     },
-    async put(key: string, body: ReadableStream, options?: { httpMetadata?: { contentType?: string } }) {
+    async put(key: string, body: ReadableStream | string, options?: { httpMetadata?: { contentType?: string } }) {
       puts.push(key);
       objects.set(key, {
         bytes: new Uint8Array(await new Response(body).arrayBuffer()),
@@ -105,7 +105,7 @@ function mockBucket() {
       return handleFor(uploadId);
     },
   };
-  return { bucket, objects, puts, aborts };
+  return { bucket, objects, puts, aborts, get uploadCount() { return uploadCounter; } };
 }
 
 describe("Kirari R2 multipart routes", () => {
@@ -224,6 +224,36 @@ describe("Kirari R2 multipart routes", () => {
     const present = await worker.fetch(request("/kirari/multipart/reel-1", { method: "HEAD" }), env);
     expect(present.status).toBe(200);
     expect(present.headers.get("content-length")).toBe(String(MP4.length));
+  });
+
+  it("reuses a multipart session when session creation is retried after a lost response", async () => {
+    const createRequest = () => request("/kirari/multipart/reel-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kirari-size": String(MP4.length) },
+      body: "{}",
+    });
+    const first = await worker.fetch(createRequest(), env);
+    const firstSession = await first.json() as { uploadId: string };
+    const second = await worker.fetch(createRequest(), env);
+    const secondSession = await second.json() as { uploadId: string; resumed?: boolean };
+    expect(firstSession.uploadId).toBe(secondSession.uploadId);
+    expect(secondSession.resumed).toBe(true);
+    expect(bucket.uploadCount).toBe(1);
+  });
+
+  it("replaces an expired multipart session without leaving its old handle active", async () => {
+    const create = (path = "/kirari/multipart/reel-1") => request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kirari-size": String(MP4.length) },
+      body: "{}",
+    });
+    const first = await worker.fetch(create(), env);
+    const firstSession = await first.json() as { uploadId: string };
+    const restarted = await worker.fetch(create("/kirari/multipart/reel-1?restart=1"), env);
+    const nextSession = await restarted.json() as { uploadId: string };
+    expect(nextSession.uploadId).not.toBe(firstSession.uploadId);
+    expect(bucket.aborts).toContain(firstSession.uploadId);
+    expect(bucket.uploadCount).toBe(2);
   });
 
   it("stores a custom cover under the pipeline's expected key", async () => {
