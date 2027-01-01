@@ -2124,7 +2124,13 @@ test("weighted recommendation interests respond to Anime, Character, Audio and c
     interests: [],
     interestWeights: { "anime:bleach": 5 },
   });
+  const disliked = rankKirari(item, {
+    interests: [],
+    interestWeights: { "anime:anime-1": 5 },
+    negativeInterestWeights: { "anime:anime-1": 5 },
+  });
   assert.ok(learned > unrelated);
+  assert.ok(learned > disliked, "early skips and negative feedback must reduce matching interests");
 });
 
 test("For You diversity caps character, audio and hashtag runs as well as creator and anime", () => {
