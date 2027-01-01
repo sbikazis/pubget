@@ -2328,7 +2328,8 @@ test("scheduled Trending refresh prunes expired buckets and updates indexed velo
     },
   };
   const domain = createKirariDomain({
-    db, FieldValue: {}, HttpsError: TestHttpsError, bucket: {},
+    db, FieldValue: { serverTimestamp: () => "now" },
+    HttpsError: TestHttpsError, bucket: {},
   });
   const result = await domain.refreshTrendingVelocity();
   assert.equal(result.processed, 2);
