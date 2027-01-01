@@ -238,6 +238,7 @@ const KIRARI_ROUTES: Record<string, string> = {
   reviewKirariContent: "reviewContent",
   getKirariModerationQueue: "getModerationQueue",
   setKirariCreatorMute: "setCreatorMute",
+  resetKirariRecommendationProfile: "resetRecommendationProfile",
   submitKirariAppeal: "submitKirariAppeal",
   getKirariAppealStatus: "getKirariAppealStatus",
   resolveKirariAppeal: "resolveKirariAppeal",
