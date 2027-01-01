@@ -200,12 +200,14 @@ class AnimeHubGrid extends StatelessWidget {
       AppSpacing.md,
       AppSpacing.xxl,
     ),
+    this.physics,
     super.key,
   });
 
   final int itemCount;
   final NullableIndexedWidgetBuilder itemBuilder;
   final EdgeInsets padding;
+  final ScrollPhysics? physics;
 
   /// Room below the poster for the title (two lines) plus the personal-state
   /// and format lines a library card can carry. It is a fixed budget, not a
@@ -240,6 +242,7 @@ class AnimeHubGrid extends StatelessWidget {
             .toDouble();
         return GridView.builder(
           padding: padding,
+          physics: physics,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: spacing,
