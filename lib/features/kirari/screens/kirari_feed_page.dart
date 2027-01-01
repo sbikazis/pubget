@@ -45,6 +45,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
   static double? _measuredMbps;
   static DateTime? _measuredAt;
   Timer? _reportTimer;
+  Timer? _playbackWatchdog;
+  DateTime? _bufferingSince;
+  int _playbackRecoveryAttempts = 0;
+  bool _recoveringPlayback = false;
   int _activeIndex = 0;
   int _activationGeneration = 0;
   int _feedGeneration = 0;
@@ -78,6 +82,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       _reportTimer?.cancel();
+      _playbackWatchdog?.cancel();
       final controller = _controller;
       _isAppForeground = false;
       _resumeAfterLifecycle =
@@ -103,8 +108,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _activationGeneration++;
     _feedGeneration++;
     _reportTimer?.cancel();
+    _playbackWatchdog?.cancel();
     final controller = _controller;
     _controller = null;
+    controller?.removeListener(_onPlaybackValueChanged);
     if (controller != null) unawaited(controller.dispose());
     final prefetch = _prefetchController;
     _prefetchController = null;
@@ -295,6 +302,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         return;
       }
       _controller = controller;
+      controller.addListener(_onPlaybackValueChanged);
       setState(() => _activeIndex = index);
       if (!controller.value.isInitialized) {
         await controller.initialize().timeout(const Duration(seconds: 20));
@@ -311,6 +319,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       } else {
         _resumeAfterLifecycle = true;
       }
+      _startPlaybackWatchdog(controller, index, generation);
       if (controller.value.isPlaying) _cacheActiveReel(reel);
       final reporter = KirariPlaybackReporter(_repository, reel.id);
       try {
@@ -334,6 +343,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     } catch (_) {
       if (mounted && generation == _activationGeneration &&
           identical(_controller, controller)) {
+        _playbackWatchdog?.cancel();
+        controller?.removeListener(_onPlaybackValueChanged);
         _controller = null;
         setState(() => _playbackError = KirariCopy.of(context).playbackError);
       }
@@ -364,6 +375,68 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }));
   }
 
+  void _onPlaybackValueChanged() {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    if (controller.value.hasError) _schedulePlaybackRecovery(controller);
+    if (!controller.value.isBuffering) _bufferingSince = null;
+  }
+
+  void _startPlaybackWatchdog(
+    VideoPlayerController controller,
+    int index,
+    int generation,
+  ) {
+    _playbackWatchdog?.cancel();
+    _bufferingSince = null;
+    _playbackWatchdog = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || generation != _activationGeneration ||
+          !identical(_controller, controller)) {
+        _playbackWatchdog?.cancel();
+        return;
+      }
+      if (controller.value.hasError) {
+        _schedulePlaybackRecovery(controller);
+      } else if (controller.value.isBuffering) {
+        _bufferingSince ??= DateTime.now();
+        if (DateTime.now().difference(_bufferingSince!) >=
+            const Duration(seconds: 15)) {
+          _schedulePlaybackRecovery(controller);
+        }
+      } else {
+        _bufferingSince = null;
+      }
+    });
+  }
+
+  void _schedulePlaybackRecovery(VideoPlayerController controller) {
+    if (_recoveringPlayback || !mounted || !identical(_controller, controller)) {
+      return;
+    }
+    if (_playbackRecoveryAttempts >= 2) {
+      _playbackWatchdog?.cancel();
+      setState(() => _playbackError = KirariCopy.of(context).playbackError);
+      unawaited(controller.pause());
+      return;
+    }
+    _recoveringPlayback = true;
+    _playbackRecoveryAttempts++;
+    final index = _activeIndex;
+    _playbackWatchdog?.cancel();
+    unawaited(() async {
+      try {
+        await Future<void>.delayed(
+          Duration(milliseconds: 500 * _playbackRecoveryAttempts),
+        );
+        if (mounted && identical(_controller, controller)) {
+          await _activate(index);
+        }
+      } finally {
+        _recoveringPlayback = false;
+      }
+    }());
+  }
+
   void _startReporter() {
     _reportTimer?.cancel();
     _reportTimer = Timer.periodic(const Duration(seconds: 2), (_) {
@@ -385,6 +458,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _controller = null;
     _reporter = null;
     _reportTimer?.cancel();
+    _playbackWatchdog?.cancel();
+    current?.removeListener(_onPlaybackValueChanged);
     if (current != null) await current.dispose();
     final prefetch = _prefetchController;
     _prefetchController = null;
