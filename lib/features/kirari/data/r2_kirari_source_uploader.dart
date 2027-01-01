@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -253,19 +254,40 @@ class R2KirariSourceUploader {
           var retries = 0;
           late http.Response response;
           while (true) {
-            response = await _sendPart(
-              reelId: reelId,
-              uploadId: session['uploadId'] as String,
-              partNumber: parts.length + 1,
-              file: file,
-              start: uploaded,
-              endExclusive: end,
-            );
+            try {
+              response = await _sendPart(
+                reelId: reelId,
+                uploadId: session['uploadId'] as String,
+                partNumber: parts.length + 1,
+                file: file,
+                start: uploaded,
+                endExclusive: end,
+              );
+            } on SocketException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            } on http.ClientException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            } on TimeoutException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            }
             if (response.statusCode == 201) break;
             if (response.statusCode == 404 || response.statusCode == 410) {
               throw _MultipartSessionExpired();
             }
-            if (response.statusCode >= 500 && retries < 5) {
+            final retryable = response.statusCode == 408 ||
+                response.statusCode == 425 || response.statusCode == 429 ||
+                response.statusCode >= 500;
+            if (retryable && retries < 5) {
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
               retries++;
               continue;
             }
