@@ -110,7 +110,11 @@ function mockBucket() {
       return handleFor(uploadId);
     },
   };
-  return { bucket, objects, puts, aborts, get uploadCount() { return uploadCounter; } };
+  return {
+    bucket, objects, puts, aborts,
+    expire(uploadId: string) { uploads.delete(uploadId); },
+    get uploadCount() { return uploadCounter; },
+  };
 }
 
 describe("Kirari R2 multipart routes", () => {
@@ -276,6 +280,23 @@ describe("Kirari R2 multipart routes", () => {
     expect(result.aborted).toBe(1);
     expect(bucket.aborts).toContain(session.uploadId);
     expect(bucket.objects.has('_kirari-multipart-sessions/test-user/reel-1.json')).toBe(false);
+  });
+
+  it("returns an explicit expired-session response so clients can safely restart", async () => {
+    const create = await worker.fetch(request("/kirari/multipart/reel-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-kirari-size": String(MP4.length) },
+      body: "{}",
+    }), env);
+    const session = await create.json() as { uploadId: string };
+    bucket.expire(session.uploadId);
+
+    const part = await worker.fetch(request(`/kirari/multipart/reel-1/${session.uploadId}/1`, {
+      method: "PUT",
+      headers: { "content-type": "video/mp4", "content-length": String(MP4.length) },
+      body: MP4,
+    }), env);
+    expect(part.status).toBe(410);
   });
 
   it("stores a custom cover under the pipeline's expected key", async () => {
