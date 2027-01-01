@@ -70,7 +70,12 @@ class _AnimePopularCharactersPageState
               ),
             ),
           Expanded(
-            child: PubgetLoadingStateView(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await maybeAnimeHubSocial(context, listen: false)
+                    ?.loadPopularCharacters();
+              },
+              child: PubgetLoadingStateView(
               state: social?.popularCharactersState ?? LoadingState.empty,
               onRetry: social?.loadPopularCharacters,
               empty: PubgetEmptyState(
@@ -94,6 +99,7 @@ class _AnimePopularCharactersPageState
                       icon: Icons.search_off,
                     )
                   : AnimeHubGrid(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       itemCount: items.length,
                       itemBuilder: (context, index) {
                         final item = items[index];
@@ -109,6 +115,7 @@ class _AnimePopularCharactersPageState
                         );
                       },
                     ),
+              ),
             ),
           ),
         ],
