@@ -280,6 +280,9 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> cancel(String id) async {
     final job = _find(id);
     if (job == null) return;
+    if (job.phase == KirariUploadPhase.processing ||
+        job.phase == KirariUploadPhase.preparing ||
+        job.phase == KirariUploadPhase.published) return;
     final reelId = job.reelId;
     if (reelId != null && job.ownerUid == _uidProvider()) await _repository.cancelUpload(reelId);
     _jobs.removeWhere((item) => item.id == id);
