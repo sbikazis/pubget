@@ -230,6 +230,13 @@ class PubgetApp extends StatelessWidget {
           create: (context) {
             final manager = KirariUploadManager(
               repository: context.read<KirariRepository>(),
+              uidProvider: () => firebaseState.isReady
+                  ? firebase_auth.FirebaseAuth.instance.currentUser?.uid ?? ''
+                  : '',
+              authChanges: firebaseState.isReady
+                  ? () => firebase_auth.FirebaseAuth.instance
+                      .authStateChanges().map((user) => user?.uid)
+                  : null,
             );
             unawaited(manager.attachLifecycle());
             return manager;
