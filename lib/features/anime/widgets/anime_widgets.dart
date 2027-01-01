@@ -782,19 +782,40 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
             // A custom item builder means a row-shaped card, which cannot live
             // in the three-column poster grid, so the sliver switches shape.
             sliver: widget.itemBuilder == null
-                ? SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: AppSpacing.md,
-                          crossAxisSpacing: AppSpacing.md,
-                          childAspectRatio: 0.56,
+                ? SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = constraints.crossAxisExtent >= 900
+                          ? 5
+                          : constraints.crossAxisExtent >= 640
+                          ? 4
+                          : 3;
+                      final spacing = AppSpacing.md;
+                      final cellWidth =
+                          (constraints.crossAxisExtent -
+                              spacing * (columns - 1)) /
+                          columns;
+                      final textScale = MediaQuery.textScalerOf(context)
+                          .scale(1)
+                          .clamp(1.0, 2.0)
+                          .toDouble();
+                      return SliverGrid(
+                        gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: columns,
+                              mainAxisSpacing: spacing,
+                              crossAxisSpacing: spacing,
+                              mainAxisExtent:
+                                  cellWidth * 4 / 3 + (82 * textScale),
+                            ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => AnimeResultTile(
+                            anime: list.items[index],
+                            grid: true,
+                          ),
+                          childCount: list.items.length,
                         ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) =>
-                          AnimeResultTile(anime: list.items[index], grid: true),
-                      childCount: list.items.length,
-                    ),
+                      );
+                    },
                   )
                 : SliverList(
                     delegate: SliverChildBuilderDelegate(
