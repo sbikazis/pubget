@@ -43,6 +43,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   String? _audioId;
   String? _previewingAudioId;
   String? _idempotencyKey;
+  String? _queuedJobId;
   RangeValues _trim = const RangeValues(0, 3);
   double _speed = 1;
   double _cropX = 0.5;
@@ -440,7 +441,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             .toList(),
         'contentCategory': _contentCategory,
       };
-      await context.read<KirariUploadManager>().enqueue(
+      _queuedJobId = await context.read<KirariUploadManager>().enqueue(
         video: video,
         cover: _coverImage,
         idempotencyKey: idempotencyKey,
@@ -465,9 +466,12 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   }
 
   Future<void> _cancelUpload() async {
-    final session = _session;
-    if (session != null) {
-      await context.read<KirariRepository>().cancelUpload(session.reelId);
+    final jobId = _queuedJobId;
+    if (jobId != null) {
+      await context.read<KirariUploadManager>().cancel(jobId);
+      _queuedJobId = null;
+    } else if (_session != null) {
+      await context.read<KirariRepository>().cancelUpload(_session!.reelId);
     }
     await _clearPendingUpload(deleteLocalFile: false);
     if (!mounted) return;
