@@ -1555,7 +1555,6 @@ function createKirariDomain({
             viewsCount: FieldValue.increment(1),
             "counters.qualifiedViews": FieldValue.increment(1),
             "counters.views": FieldValue.increment(1),
-            ...velocityPatch(1, reel.data()),
           } : {}),
           totalQualifiedWatchSeconds: FieldValue.increment(creditedDelta),
         });
@@ -1564,15 +1563,18 @@ function createKirariDomain({
         tx.update(ref, {
           completionCount: FieldValue.increment(1),
           "counters.completions": FieldValue.increment(1),
-          ...velocityPatch(2, reel.data()),
         });
       }
       if (replayed) {
         tx.update(ref, {
           replayCount: FieldValue.increment(1),
           "counters.replays": FieldValue.increment(1),
-          ...velocityPatch(1),
         });
+      }
+      const velocityDelta = (qualified ? 1 : 0) + (completed ? 2 : 0) +
+        (replayed ? 1 : 0) + Math.min(0.5, creditedDelta / 20);
+      if (velocityDelta > 0) {
+        tx.update(ref, velocityPatch(velocityDelta, reel.data()));
       }
       if (qualified || completed) {
         tx.set(viewerRef, {
