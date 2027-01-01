@@ -2,19 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pubget/core/errors/failure.dart';
-import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_character_provider.dart';
 import 'package:pubget/features/anime/providers/anime_cast_provider.dart';
-import 'package:pubget/features/authentication/models/auth_user.dart';
-import 'package:pubget/features/authentication/models/pubget_user.dart';
-import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
 
 import 'anime_test_support.dart';
-import 'authentication_test_support.dart';
-import 'social_test_support.dart';
 
 void main() {
   test('hub loads catalog sections, genres, and seasons', () async {
