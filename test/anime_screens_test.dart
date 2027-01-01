@@ -25,6 +25,7 @@ import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/anime/screens/anime_library_page.dart';
 import 'package:pubget/features/anime/screens/anime_search_page.dart';
 import 'package:pubget/features/groups/models/group_models.dart';
 import 'package:pubget/features/groups/repositories/group_repository.dart';
@@ -185,6 +186,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AnimeHubPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty library tabs remain pull-to-refreshable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeLibraryPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsNWidgets(5));
     expect(tester.takeException(), isNull);
   });
 
