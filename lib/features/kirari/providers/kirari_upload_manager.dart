@@ -235,10 +235,13 @@ class KirariUploadManager extends ChangeNotifier with WidgetsBindingObserver {
         (j.phase == KirariUploadPhase.processing || j.phase == KirariUploadPhase.preparing))) {
       await _poll(job, maxChecks: 300);
     }
+    if (!_disposed) unawaited(_pump());
   }
 
   Future<void> _pump() async {
-    if (_pumping || _disposed) return;
+    if (_pumping || _disposed || _jobs.any((job) =>
+        job.phase == KirariUploadPhase.processing ||
+        job.phase == KirariUploadPhase.preparing)) return;
     _pumping = true;
     try {
       for (final job in _jobs) {
