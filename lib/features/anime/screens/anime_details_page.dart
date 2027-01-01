@@ -287,7 +287,10 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
         ),
         child: anime == null
             ? const SizedBox.shrink()
-            : TabBarView(
+            : RefreshIndicator(
+                onRefresh: details.retry,
+                notificationPredicate: (notification) => notification.depth > 0,
+                child: TabBarView(
                 controller: _tabController,
                 children: <Widget>[
                   _InfoTab(
@@ -332,6 +335,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                   _CharactersTab(details: details),
                   _StatsTab(anime: anime, details: details, social: social),
                 ],
+                ),
               ),
       ),
     );
@@ -443,6 +447,7 @@ class _InfoTab extends StatelessWidget {
     final copy = AnimeCopy.of(context);
     final library = maybeAnimeLibrary(context);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.huge),
       children: <Widget>[
         if (details.fromCache) AnimeCachedBanner(offline: network.isOffline),
@@ -634,6 +639,7 @@ class _CharactersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       child: _CharactersSection(details: details),
     );
@@ -715,6 +721,7 @@ class _StatsTabState extends State<_StatsTab> {
     final criteria = _averageCriteria(social?.reviews ?? const <AnimeReview>[]);
     return ListView(
       key: const Key('anime-stats-tab'),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.huge),
       children: <Widget>[
         Padding(
