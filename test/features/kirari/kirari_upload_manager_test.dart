@@ -130,7 +130,7 @@ void main() {
     final source = File('${directory.path}/source.mp4');
     await source.writeAsBytes([0, 1, 2, 3]);
     final repository = _FakeKirariRepository()..failFinalizeAfterServerCommit = true;
-    final manager = KirariUploadManager(repository: repository, preferences: prefs);
+    final manager = KirariUploadManager(repository: repository, uidProvider: () => 'u', preferences: prefs);
 
     await manager.enqueue(
       video: XFile(source.path),
