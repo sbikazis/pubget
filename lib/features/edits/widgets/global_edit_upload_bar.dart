@@ -342,9 +342,12 @@ class GlobalKirariUploadBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final manager = context.watch<KirariUploadManager>();
-    final job = manager.primaryJob;
-    if (job == null) return const SizedBox.shrink();
+    // The shared overlay is also mounted by lightweight hosts and tests that
+    // provide only the edit uploader. Kirari is optional in those contexts;
+    // the real app registers this provider at the application root.
+    final manager = context.watch<KirariUploadManager?>();
+    final job = manager?.primaryJob;
+    if (manager == null || job == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final failed = job.phase == KirariUploadPhase.failed;
     final label = switch (job.phase) {
