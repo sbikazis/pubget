@@ -1127,7 +1127,7 @@ class FirebaseKirariRepository implements KirariRepository {
 
     // If a previous attempt completed the object but the app stopped before
     // finalization, do not send the same durable local bytes twice.
-    if (await _sourceUploader.sourceExists(storagePath)) {
+    if (await _sourceUploader.sourceExists(storagePath, expectedSize: total)) {
       await _sourceUploader.clearSession(storagePath);
       onProgress(1);
       return;
