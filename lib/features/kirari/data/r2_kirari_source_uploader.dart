@@ -357,8 +357,8 @@ class R2KirariSourceUploader {
       )
       ..body = '{}';
     final response = await http.Response.fromStream(
-      await _client.send(request),
-    );
+      await _client.send(request).timeout(const Duration(minutes: 2)),
+    ).timeout(const Duration(minutes: 2));
     if (response.statusCode != 201) {
       throw HttpException(
         'Unable to start the Kirari R2 upload (${response.statusCode}): ${response.body}',
