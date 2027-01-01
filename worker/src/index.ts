@@ -546,7 +546,7 @@ function isExpiredKirariMultipartError(error: unknown): boolean {
   const detail = [value?.name, value?.message, value?.code, error]
     .map((part) => String(part ?? ""))
     .join(" ");
-  return /NoSuchUpload|NoSuchKey|upload.{0,30}(?:not found|expired|does not exist)|(?:not found|expired).{0,30}upload/i.test(detail);
+  return /NoSuchUpload|NoSuchKey|unknown.{0,20}multipart.{0,20}upload|upload.{0,30}(?:not found|expired|does not exist)|(?:not found|expired).{0,30}upload/i.test(detail);
 }
 
 export async function cleanupExpiredKirariMultipartSessions(
@@ -1007,7 +1007,7 @@ export default {
               typeof part.etag !== "string")) {
           return json({ error: "Invalid multipart completion parts." }, 400);
         }
-        let object;
+        let object: { size: number; customMetadata?: Record<string, string> };
         try {
           const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, uploadId);
           object = await upload.complete(parts as Array<{ partNumber: number; etag: string }>);
