@@ -2057,7 +2057,7 @@ test("creator appeals are idempotent, owner-only and moderator-resolved", async 
   assert.equal(resolved.status, "approved");
   assert.equal(values.get("kirari/reel-1").moderationStatus, "approved");
   assert.equal(values.get("kirariAppeals/reel-1_alice").reviewNote, "caption was misflagged");
-
+});
 
 test("Kirari upload enforces one active upload per creator transactionally", async () => {
   const records = {
@@ -2117,4 +2117,4 @@ test("Kirari upload enforces the ten-per-UTC-day quota transactionally", async (
   }), (error) => error.code === "resource-exhausted");
   assert.equal(writes, 0);
 });
-}
+});
