@@ -2057,4 +2057,64 @@ test("creator appeals are idempotent, owner-only and moderator-resolved", async 
   assert.equal(resolved.status, "approved");
   assert.equal(values.get("kirari/reel-1").moderationStatus, "approved");
   assert.equal(values.get("kirariAppeals/reel-1_alice").reviewNote, "caption was misflagged");
+
+
+test("Kirari upload enforces one active upload per creator transactionally", async () => {
+  const records = {
+    "kirariUploadLocks/creator": {
+      reelId: "existing-reel",
+      expiresAt: { toMillis: () => Date.now() + 60_000 },
+    },
+    "kirariUploadQuotas/creator_2027-01-01": { count: 0 },
+  };
+  let writes = 0;
+  const db = {
+    collection: (name) => ({ doc: (id) => ({ path: name + "/" + id, id }) }),
+    runTransaction: async (work) => work({
+      get: async (ref) => ({
+        exists: records[ref.path] != null,
+        data: () => records[ref.path] || {},
+      }),
+      create: () => { writes++; },
+      set: () => { writes++; },
+    }),
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: { serverTimestamp: () => "now" },
+    HttpsError: TestHttpsError, bucket: {},
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: { caption: "", hashtags: [], idempotencyKey: "active-lock-test-1" },
+  }), (error) => error.code === "resource-exhausted");
+  assert.equal(writes, 0);
 });
+
+test("Kirari upload enforces the ten-per-UTC-day quota transactionally", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const records = {
+    ["kirariUploadQuotas/creator_" + today]: { count: 10 },
+  };
+  let writes = 0;
+  const db = {
+    collection: (name) => ({ doc: (id) => ({ path: name + "/" + id, id }) }),
+    runTransaction: async (work) => work({
+      get: async (ref) => ({
+        exists: records[ref.path] != null,
+        data: () => records[ref.path] || {},
+      }),
+      create: () => { writes++; },
+      set: () => { writes++; },
+    }),
+  };
+  const domain = createKirariDomain({
+    db, FieldValue: { serverTimestamp: () => "now" },
+    HttpsError: TestHttpsError, bucket: {},
+  });
+  await assert.rejects(domain.startUpload({
+    auth: { uid: "creator" },
+    data: { caption: "", hashtags: [], idempotencyKey: "daily-quota-test-1" },
+  }), (error) => error.code === "resource-exhausted");
+  assert.equal(writes, 0);
+});
+}
