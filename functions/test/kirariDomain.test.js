@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
   KIRARI, TRANSITIONS, transitionStatus, normalizeTags, normalizeEditSettings, rankKirari,
-  isFeedCursorAfter, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
+  isFeedCursorAfter, isKirariSeenActive, shouldCountEarlySkip, calculateVerifiedPlayback, diversifyKirari,
   trendingScore, velocityWindowPatch, kirariState, hashtagContextFromReels, createKirariDomain,
   normalizeKirariStickerKey, KIRARI_STICKER_KEYS,
 } = require("../src/kirariDomain");
@@ -687,6 +687,23 @@ test("For You ranking does not consume client-supplied playback counters", () =>
     clientReplayCount: 999999, clientEarlySkipCount: 0,
   }, { interests: [], creatorIds: [] }, now);
   assert.equal(forged, normal);
+});
+
+test("Kirari seen history expires after 30 days and can be refreshed", () => {
+  const now = 200 * 24 * 60 * 60 * 1000;
+  const active = {
+    id: "reel-1",
+    exists: true,
+    data: () => ({ seenAt: { toMillis: () => now - 29 * 24 * 60 * 60 * 1000 } }),
+  };
+  const expired = {
+    id: "reel-2",
+    exists: true,
+    data: () => ({ seenAt: { toMillis: () => now - 31 * 24 * 60 * 60 * 1000 } }),
+  };
+  assert.equal(isKirariSeenActive(active, now), true);
+  assert.equal(isKirariSeenActive(expired, now), false);
+  assert.equal(isKirariSeenActive({ exists: false }, now), false);
 });
 
 test("server early-skip policy only counts recent unqualified playback transitions", () => {
