@@ -2649,13 +2649,14 @@ async function getSavedReels(request) {
               ...(item.characterIds || []), item.animeId, item.audioId,
               ...recommendationSignalKeys(item).filter((key) => !key.startsWith("creator:")),
             ].filter(Boolean);
-            const relevant = tags.some((tag) => {
-              const positive = Number(interestWeights[tag]) || 0;
-              const negative = Number(negativeInterestWeights[tag]) || 0;
-              const legacyWeight = contentInterestIds.includes(tag) &&
-                positive === 0 && negative === 0 ? 2 : 0;
-              return Math.max(positive, legacyWeight) > negative;
-            });
+            const relevant = profileData.creatorIds.includes(item.creatorId) ||
+              tags.some((tag) => {
+                const positive = Number(interestWeights[tag]) || 0;
+                const negative = Number(negativeInterestWeights[tag]) || 0;
+                const legacyWeight = contentInterestIds.includes(tag) &&
+                  positive === 0 && negative === 0 ? 2 : 0;
+                return Math.max(positive, legacyWeight) > negative;
+              });
             accepted.push({
               ...item, _relevant: relevant, _rank: rankKirari(item, profileData, now),
             });
