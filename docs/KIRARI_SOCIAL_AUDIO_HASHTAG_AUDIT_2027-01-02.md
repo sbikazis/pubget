@@ -42,7 +42,7 @@ PR: #273
 - Pin operations enforce the three-comment cap inside the transaction. Comment report-to-review and delete/approve transitions maintain the published comment counter.
 - Comment pagination exposes the server cursor and hasMore flag; the Flutter sheet no longer estimates pagination from the number of rendered pinned + chronological comments.
 - Reel Like/Save controls serialize in-flight operations and roll back optimistic state on failure. Share uses the canonical Pubget URL; Block delegates to the shared social graph; mute and Not Interested remain separate controls.
-- Audio detail uses a direct approved-track lookup. The Audio Library now pages through approved reusable tracks, preserves load errors, and keeps the upload editor's preview/reuse flow.
+- Audio detail uses a direct approved-track lookup. The Audio Library and the upload editor's audio picker page through approved reusable tracks, deduplicate page results, and preserve retry/error states.
 - Audio reports are one-per-user, suspend reuse after the report threshold, appear in the moderation queue, and can be approved/rejected by moderators. Approval restores reuse; rejection keeps it disabled.
 - Hashtag pages page through Kirari reels, show related tags, and mark bounded context counts as approximate instead of presenting the scan window as an exact total.
 
