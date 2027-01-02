@@ -566,7 +566,7 @@ describe("authenticated callable bridge", () => {
       "getKirariFeed", "getKirariHashtagFeed", "getKirariAudioLibrary",
       "getKirariAudioTrack", "reportKirariAudioTrack", "reviewKirariAudioTrack",
       "publishKirariAudioTrack", "getKirariComments", "getKirariReelsByAudio",
-      "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
+      "getKirariReelsByEntity", "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
       "getKirariReel", "reviewKirariContent", "getKirariModerationQueue",
       "setKirariCreatorMute", "resetKirariRecommendationProfile",
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
