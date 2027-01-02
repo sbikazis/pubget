@@ -267,6 +267,22 @@ function createNotificationTriggers({ db, builder }) {
     });
   }
 
+  async function filterKirariMentionRecipients(candidateIds, actorId, creatorId) {
+    const ids = [...new Set((Array.isArray(candidateIds) ? candidateIds : [])
+      .filter((uid) => typeof uid === "string" && uid.length > 0 &&
+        uid !== actorId && uid !== creatorId))];
+    const checks = await Promise.all(ids.map(async (uid) => {
+      const [blockedAuthor, mutedAuthor, blockedCreator] = await Promise.all([
+        isBlockedPair(uid, actorId),
+        isMuted(uid, actorId),
+        creatorId && creatorId !== actorId
+          ? isBlockedPair(uid, creatorId) : Promise.resolve(false),
+      ]);
+      return !blockedAuthor && !mutedAuthor && !blockedCreator ? uid : null;
+    }));
+    return checks.filter(Boolean);
+  }
+
   async function kirariPublished(event) {
     const before = event.data && event.data.before.data();
     const after = event.data && event.data.after.data();
@@ -291,34 +307,55 @@ function createNotificationTriggers({ db, builder }) {
     let recipientIds = [...new Set(followerDocs
       .map((doc) => doc.data()?.fromUserId)
       .filter((uid) => uid && uid !== creatorId))];
-    if (!recipientIds.length) return;
-    const [muted, creatorBlocksA, creatorBlocksB] = await Promise.all([
-      db.collectionGroup("kirariMutedCreators").where("creatorId", "==", creatorId).get(),
-      db.collection("friendships").where("userA", "==", creatorId).get(),
-      db.collection("friendships").where("userB", "==", creatorId).get(),
-    ]);
-    const excluded = new Set([
-      ...(muted.docs || []).map((doc) => doc.ref.parent.parent?.id).filter(Boolean),
-      ...(creatorBlocksA.docs || []).filter((doc) => doc.data()?.status === "blocked").map((doc) => doc.data()?.userB),
-      ...(creatorBlocksB.docs || []).filter((doc) => doc.data()?.status === "blocked").map((doc) => doc.data()?.userA),
-    ]);
-    recipientIds = recipientIds.filter((uid) => !excluded.has(uid));
-    const blockedByRecipient = await Promise.all(recipientIds.map(async (fanId) => {
-      const [userA, userB] = [creatorId, fanId].sort();
-      const pairId = userA.length + ":" + userA + userB.length + ":" + userB;
-      const pair = await db.collection("friendships").doc(pairId).get();
-      return pair.exists && pair.data()?.status === "blocked" ? fanId : null;
-    }));
-    const blockedIds = new Set(blockedByRecipient.filter(Boolean));
-    recipientIds = recipientIds.filter((uid) => !blockedIds.has(uid));
-    if (!recipientIds.length) return;
-    return builder.build({
-      id: "kirari_published_" + reelId, recipientIds, type: "kirari_published",
-      actorId: creatorId, targetId: reelId, action: "reel_published",
-      destination: "/reel/" + encodeURIComponent(reelId),
-      metadata: { audioId: after.audioId || null }, groupKey: "kirari_creator_" + creatorId,
-      pushWorthy: false, title: "Kirari", body: String(after.caption || "New video").slice(0, 180),
-    });
+    if (recipientIds.length) {
+      const [muted, creatorBlocksA, creatorBlocksB] = await Promise.all([
+        db.collectionGroup("kirariMutedCreators").where("creatorId", "==", creatorId).get(),
+        db.collection("friendships").where("userA", "==", creatorId).get(),
+        db.collection("friendships").where("userB", "==", creatorId).get(),
+      ]);
+      const excluded = new Set([
+        ...(muted.docs || []).map((doc) => doc.ref.parent.parent?.id).filter(Boolean),
+        ...(creatorBlocksA.docs || []).filter((doc) => doc.data()?.status === "blocked").map((doc) => doc.data()?.userB),
+        ...(creatorBlocksB.docs || []).filter((doc) => doc.data()?.status === "blocked").map((doc) => doc.data()?.userA),
+      ]);
+      recipientIds = recipientIds.filter((uid) => !excluded.has(uid));
+      const blockedByRecipient = await Promise.all(recipientIds.map(async (fanId) => {
+        const [userA, userB] = [creatorId, fanId].sort();
+        const pairId = userA.length + ":" + userA + userB.length + ":" + userB;
+        const pair = await db.collection("friendships").doc(pairId).get();
+        return pair.exists && pair.data()?.status === "blocked" ? fanId : null;
+      }));
+      const blockedIds = new Set(blockedByRecipient.filter(Boolean));
+      recipientIds = recipientIds.filter((uid) => !blockedIds.has(uid));
+      if (recipientIds.length) {
+        await builder.build({
+          id: "kirari_published_" + reelId, recipientIds, type: "kirari_published",
+          actorId: creatorId, targetId: reelId, action: "reel_published",
+          destination: "/reel/" + encodeURIComponent(reelId),
+          metadata: { audioId: after.audioId || null }, groupKey: "kirari_creator_" + creatorId,
+          pushWorthy: false, title: "Kirari", body: String(after.caption || "New video").slice(0, 180),
+        });
+      }
+    }
+    const mentionRecipients = (await filterKirariMentionRecipients(
+      after.mentions, creatorId, creatorId,
+    )).filter((uid) => !recipientIds.includes(uid));
+    if (mentionRecipients.length) {
+      return builder.build({
+        id: "kirari_reel_mention_" + reelId,
+        recipientIds: mentionRecipients,
+        type: "kirari_mention",
+        actorId: creatorId,
+        targetId: reelId,
+        action: "reel_mention",
+        destination: "/reel/" + encodeURIComponent(reelId),
+        metadata: { reelId },
+        groupKey: null,
+        pushWorthy: false,
+        title: "Kirari mention",
+        body: "A creator mentioned you in a video.",
+      });
+    }
   }
 
   async function kirariComment(event) {
@@ -348,21 +385,41 @@ function createNotificationTriggers({ db, builder }) {
       ]);
       if (!blockedAuthor && !mutedAuthor && !blockedCreator) allowed.push(recipientId);
     }
-    if (!allowed.length) return;
-    return builder.build({
-      id: "kirari_comment_" + event.params.commentId,
-      recipientIds: allowed,
-      type: comment.parentId ? "kirari_comment_reply" : "kirari_comment",
-      actorId: comment.authorId, targetId: reelId,
-      action: comment.parentId ? "comment_replied" : "comment_created",
-      destination: "/reel/" + encodeURIComponent(reelId),
-      metadata: { commentId: event.params.commentId, parentId: comment.parentId || null },
-      groupKey: "kirari_comments_" + reelId,
-      pushWorthy: false, title: comment.parentId ? "New reply" : "New comment",
-      body: comment.stickerKey
-        ? "Sent a sticker"
-        : String(comment.text || "Someone commented on your video").slice(0, 180),
-    });
+    if (allowed.length) {
+      await builder.build({
+        id: "kirari_comment_" + event.params.commentId,
+        recipientIds: allowed,
+        type: comment.parentId ? "kirari_comment_reply" : "kirari_comment",
+        actorId: comment.authorId, targetId: reelId,
+        action: comment.parentId ? "comment_replied" : "comment_created",
+        destination: "/reel/" + encodeURIComponent(reelId),
+        metadata: { commentId: event.params.commentId, parentId: comment.parentId || null },
+        groupKey: "kirari_comments_" + reelId,
+        pushWorthy: false, title: comment.parentId ? "New reply" : "New comment",
+        body: comment.stickerKey
+          ? "Sent a sticker"
+          : String(comment.text || "Someone commented on your video").slice(0, 180),
+      });
+    }
+    const mentionRecipients = (await filterKirariMentionRecipients(
+      comment.mentions, comment.authorId, creatorId,
+    )).filter((uid) => !allowed.includes(uid));
+    if (mentionRecipients.length) {
+      return builder.build({
+        id: "kirari_comment_mention_" + event.params.commentId,
+        recipientIds: mentionRecipients,
+        type: "kirari_mention",
+        actorId: comment.authorId,
+        targetId: reelId,
+        action: "comment_mention",
+        destination: "/reel/" + encodeURIComponent(reelId),
+        metadata: { reelId, commentId: event.params.commentId },
+        groupKey: null,
+        pushWorthy: false,
+        title: "Kirari mention",
+        body: "Someone mentioned you in a comment.",
+      });
+    }
   }
 
   async function kirariLike(event) {
