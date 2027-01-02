@@ -95,10 +95,15 @@ async function resolveVotes(gameId, gameData, deps = {}) {
   const eventsRef = gameRef.collection("events");
 
   if (plan.kind === "skip") {
-    await database.runTransaction(async (tx) => {
+    return database.runTransaction(async (tx) => {
       const snap = await tx.get(gameRef);
-      if (!snap.exists || snap.data().currentPhase !== phase ||
-          (snap.data().currentDay || 0) !== dayNumber) return;
+      if (!snap.exists) return false;
+      const latest = snap.data() || {};
+      if ((latest.currentPhase || latest.status) !== phase ||
+          (latest.currentDay || 0) !== dayNumber ||
+          (latest.voteRound || 1) !== voteRound ||
+          (Array.isArray(latest.resolvedVoteRounds) &&
+            latest.resolvedVoteRounds.includes(roundKey))) return false;
       tx.update(gameRef, {
         status: "VOTE_RESULT",
         currentPhase: "VOTE_RESULT",
@@ -116,15 +121,20 @@ async function resolveVotes(gameId, gameData, deps = {}) {
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         payload: { dayNumber, voteRound, tally: plan.tally },
       });
+      return true;
     });
-    return true;
   }
 
   if (plan.kind === "revote") {
-    await database.runTransaction(async (tx) => {
+    return database.runTransaction(async (tx) => {
       const snap = await tx.get(gameRef);
-      if (!snap.exists || snap.data().currentPhase !== phase ||
-          (snap.data().currentDay || 0) !== dayNumber) return;
+      if (!snap.exists) return false;
+      const latest = snap.data() || {};
+      if ((latest.currentPhase || latest.status) !== phase ||
+          (latest.currentDay || 0) !== dayNumber ||
+          (latest.voteRound || 1) !== voteRound ||
+          (Array.isArray(latest.resolvedVoteRounds) &&
+            latest.resolvedVoteRounds.includes(roundKey))) return false;
       tx.update(gameRef, {
         revoteCandidates: plan.tiedIds,
         voteRound: voteRound + 1,
@@ -138,8 +148,8 @@ async function resolveVotes(gameId, gameData, deps = {}) {
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         payload: { dayNumber, voteRound, tiedIds: plan.tiedIds },
       });
+      return true;
     });
-    return true;
   }
 
   // The execution used to run as a plain batch with no guard, so a retry after a
