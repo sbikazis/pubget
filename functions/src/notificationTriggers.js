@@ -585,7 +585,7 @@ function createNotificationTriggers({ db, builder }) {
     const after = event.data && event.data.after.data();
     if (!before || !after || !event.id || !after.creatorId ||
         before.status === after.status) return;
-    if (!["review_pending", "removed", "rejected"].includes(after.status)) return;
+    if (!["review_pending", "removed", "rejected", "restricted"].includes(after.status)) return;
     return builder.build({
       id: `kirari_audio_moderation_${event.params.audioId}_${event.id}`,
       recipientIds: [after.creatorId],
