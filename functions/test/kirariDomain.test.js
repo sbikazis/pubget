@@ -131,7 +131,7 @@ test("private Kirari callables reject unauthenticated requests before touching F
 test("public Kirari reads are explicitly allowlisted for guests", () => {
   assert.deepEqual([...require("../src/kirariDomain").KIRARI_PUBLIC_READS].sort(), [
     "getAudioLibrary", "getAudioTrack", "getComments", "getCreatorReels", "getFeed",
-    "getHashtagFeed", "getReel", "getReelsByAudio",
+    "getHashtagFeed", "getReel", "getReelsByAudio", "getReelsByEntity",
   ]);
 });
 
@@ -2820,14 +2820,15 @@ test("audio reports are idempotent per account and suspend reuse at the review t
   assert.equal(values.get("kirariAudio/track-a").allowReuse, true);
   assert.equal(values.get("kirariModerationQueue/audio_track-a").status, "resolved");
 
-  audio.status = "review_pending";
+  values.get("kirariAudio/track-a").status = "review_pending";
   await domain.reviewAudioTrack({
     auth: { uid: "admin", token: { admin: true } },
     data: { audioId: "track-a", decision: "restricted" },
   });
-  assert.equal(audio.status, "restricted");
-  assert.equal(audio.allowReuse, false);
-  assert.equal(audio.moderationStatus, "restricted");
+  const restrictedAudio = values.get("kirariAudio/track-a");
+  assert.equal(restrictedAudio.status, "restricted");
+  assert.equal(restrictedAudio.allowReuse, false);
+  assert.equal(restrictedAudio.moderationStatus, "restricted");
 });
 
 
