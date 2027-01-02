@@ -240,3 +240,22 @@ Changes committed on the same audit branch:
 - Inspected the failing Functions test logs from both CI and Kirari CI. All three failing jobs reported the same deterministic regression: `cancelGame` referenced an undefined `gameId` while building the cancellation chat-card event (`ReferenceError` in `functions/src/gamesDomain.js`).
 - Fixed cancellation card publication to derive the normalized game ID from the already-validated request payload after `mutateStatus` succeeds.
 - No test was weakened or skipped. The fix is committed as `d2da568fc969b54bf12959da32b8ed872a74941f`; fresh CI runs on this commit are required before declaring the failure resolved.
+## Session 3 — Game Engines & Gameplay Logic (implementation log)
+
+**Status: IN PROGRESS — not accepted or closed.**
+
+### Contract review
+- Re-read the locked Master Spec §§12.1–12.5 and traced the server engines, canonical catalog resolver, callable action pipeline, and existing per-engine tests.
+- Confirmed the three server engines are independent and that submitted Anime/Character values are resolved before Firestore transactions. The client-provided score is not used as an authoritative score input.
+- Confirmed Anime Chain's 1v1 guard, canonical-ID validation, duplicate prevention, server relation validation, turn ownership, and timeout loss path.
+- Confirmed Guess Character's private secret storage, 1v1 guard, yes/no answer validation, wrong-guess turn switch, global deadline, and timeout handling.
+- Confirmed Emoji Anime Guess's 2–4 player guard, private target storage, 3–4 emoji clue generation, per-player guess eligibility, first-correct scoring, no-correct round advancement, and server timeout progression.
+
+### Defect found and fixed
+- **Round configuration mismatch:** `emojiAnimeGuess` declared `defaultRounds: 1`, but the shared normalizer hardcoded a minimum of 3. This silently converted the one-round default into three turns per player, so a default two-player game ran six turns rather than two.
+- Added per-game `minRounds`/`maxRounds` support to the server normalizer and configured Emoji Anime Guess to accept 1–3 turns per player while preserving the existing 3–10 bounds for other game types.
+- Added normalizer boundary tests and a game-start integration test proving default `totalTurns === playerCount` and explicit `roundCount: 3` produces three turns per player.
+
+### Validation status
+- Code and regression tests are committed on this same branch. CI must complete on the latest PR head before this change can be called validated.
+- Remaining Session 3 work: complete the action/turn/timeout edge-case matrix for all three engines, verify catalog outage and ID rejection behavior, inspect Flutter/server rule parity and match-creation constraints, and close every test failure. No Session 3 acceptance is claimed yet.
