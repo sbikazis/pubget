@@ -1426,7 +1426,11 @@ function createKirariDomain({
           fail("permission-denied", "You cannot delete this comment.");
         }
         if (data.status !== "deleted") {
-          tx.update(commentRef, { status: "deleted", deletedAt: FieldValue.serverTimestamp() });
+          tx.update(commentRef, {
+            status: "deleted",
+            pinned: false,
+            deletedAt: FieldValue.serverTimestamp(),
+          });
           if (data.status === "published") {
             tx.update(ref, {
               commentsCount: FieldValue.increment(-1),
@@ -1442,6 +1446,7 @@ function createKirariDomain({
           const pinned = await tx.get(
             ref.collection("comments")
               .where("pinned", "==", true)
+              .where("status", "==", "published")
               .limit(PINNED_COMMENT_LIMIT + 1),
           );
           const otherPinned = (pinned.docs || []).filter((doc) =>
@@ -2326,10 +2331,10 @@ async function getSavedReels(request) {
     // comment is never duplicated further down the chronological stream.
     const pinnedSnap = await ref.collection("comments")
       .where("pinned", "==", true)
-      .limit(limit + PINNED_COMMENT_LIMIT)
+      .where("status", "==", "published")
+      .limit(PINNED_COMMENT_LIMIT)
       .get();
     const pinnedDocs = pinnedSnap.docs
-      .filter((doc) => doc.data()?.status === "published")
       .sort((left, right) =>
         (right.data()?.pinnedAt?.toMillis?.() || 0) -
         (left.data()?.pinnedAt?.toMillis?.() || 0));
