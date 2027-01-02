@@ -1930,10 +1930,15 @@ function createKirariDomain({
     const reportRef = audioRef.collection("reports").doc(uid);
     await db.runTransaction(async (tx) => {
       const [audio, report] = await Promise.all([tx.get(audioRef), tx.get(reportRef)]);
-      if (!audio.exists || audio.data()?.status !== "approved") {
+      if (!audio.exists) {
         fail("not-found", "Audio track not found.");
       }
+      // A retry after the third report must still succeed even though the
+      // track has already moved out of the approved state.
       if (report.exists) return;
+      if (audio.data()?.status !== "approved") {
+        fail("not-found", "Audio track not found.");
+      }
       const reportCount = Number(audio.data()?.reportsCount || 0) + 1;
       tx.create(reportRef, { uid, reason, createdAt: FieldValue.serverTimestamp() });
       tx.update(audioRef, {
