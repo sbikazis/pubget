@@ -62,7 +62,10 @@ const { createMafiaActions } = mafiaActionsModule as any;
 const { createMafiaLeaveGame } = mafiaLeaveModule as any;
 const { createHomeSections } = homeSectionsModule as any;
 const { createHistoryWriter } = mafiaHistoryModule as any;
-const { checkWinCondition: workerCheckWinCondition } = mafiaWinModule as any;
+const {
+  checkWinCondition: workerCheckWinCondition,
+  recoverFinishedGame: workerRecoverFinishedGame,
+} = mafiaWinModule as any;
 const { distributeRewards: workerDistributeRewards } = mafiaRewardModule as any;
 const chatCards = chatCardsModule as any;
 const { createMafiaPhaseScheduler } = phaseSchedulerModule as any;
@@ -783,6 +786,29 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
         }),
       postFromActivity: chatCards.postFromActivity,
     });
+  const recoverFinishedGame = (gameId: string, gameData: any) =>
+    workerRecoverFinishedGame(gameId, gameData, {
+      db,
+      FieldValue,
+      writeHistory: (
+        id: string,
+        gameRef: any,
+        winner: string | null,
+        playersSnap: any,
+      ) => mafiaHistory.writeHistory(id, gameRef, winner, playersSnap),
+      distributeRewards: (
+        id: string,
+        gameRef: any,
+        winner: string | null,
+        playersSnap: any,
+      ) =>
+        workerDistributeRewards(id, gameRef, winner, playersSnap, {
+          economy,
+          achievements,
+          FieldValue,
+        }),
+      postFromActivity: chatCards.postFromActivity,
+    });
   const mafiaActions = createMafiaActions({
     db, FieldValue, Timestamp, HttpsError: CallableError, checkWinCondition,
   });
@@ -804,6 +830,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     events, fanWorks, kirari, animeHub, animeLists, edits, notifications, games,
     mafia, mafiaActions, mafiaLeave, groupDisband, homeSections,
     checkWinCondition,
+    recoverFinishedGame,
   } as any;
 }
 
@@ -828,6 +855,7 @@ export async function runGameSchedulers(env: CallableEnv) {
     resolveNight: night.resolveNight,
     resolveVotes: votes.resolveVotes,
     checkWinCondition: domains.checkWinCondition,
+    recoverFinishedGame: domains.recoverFinishedGame,
     postFromActivity: chatCards.postFromActivity,
   });
 
