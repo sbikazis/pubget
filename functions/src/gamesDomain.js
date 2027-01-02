@@ -1264,7 +1264,7 @@ function createGamesDomain({
       }
       return { ok: true, skipped: true };
     }
-    if (result.game) {
+    if (result.game && result.game.status !== "CREATED") {
       await emitChatCard(
         buildGameEvent({
           eventId: `${gameId.trim()}_cancelled`,
