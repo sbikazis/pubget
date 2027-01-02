@@ -1106,6 +1106,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
           _replyToAuthor = null;
           _mentions = <PublicProfile>[];
           _pendingCommentKey = null;
+          _pendingCommentPayload = null;
         });
       }
       await _load();
