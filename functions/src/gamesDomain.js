@@ -1274,16 +1274,17 @@ function createGamesDomain({
       }
       return { ok: true, skipped: true };
     }
+    const cancelledGameId = request.data.gameId.trim();
     if (result.game && result.game.status !== "CREATED") {
       await emitChatCard(
         buildGameEvent({
-          eventId: `${gameId.trim()}_cancelled`,
-          gameId: gameId.trim(),
+          eventId: `${cancelledGameId}_cancelled`,
+          gameId: cancelledGameId,
           type: "game_cancelled",
           actorId: request.auth.uid,
           payload: { reason: "cancelled" },
         }),
-        { ...result.game, id: gameId.trim() },
+        { ...result.game, id: cancelledGameId },
       );
     }
     return { ok: true };
