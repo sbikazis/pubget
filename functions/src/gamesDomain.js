@@ -53,6 +53,7 @@ const GAME_TYPE_REGISTRY = {
     capabilities: {
       usesRounds: false, usesScoring: true, minPlayers: 2, maxPlayers: 2,
       defaultRounds: 1, defaultTimer: 20,
+      minTimerSeconds: 10, maxTimerSeconds: 60,
     },
   },
   animeChain: {
@@ -63,6 +64,7 @@ const GAME_TYPE_REGISTRY = {
     capabilities: {
       usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 2,
       defaultRounds: 8, defaultTimer: 25,
+      minTimerSeconds: 12, maxTimerSeconds: 60,
     },
   },
   emojiAnimeGuess: {
@@ -73,6 +75,7 @@ const GAME_TYPE_REGISTRY = {
     capabilities: {
       usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 4,
       minRounds: 1, maxRounds: 3,
+      minTimerSeconds: 12, maxTimerSeconds: 45,
       defaultRounds: 1, defaultTimer: 25,
     },
   },
@@ -219,9 +222,9 @@ function normalizeConfiguration(raw, spec) {
     ),
     timerSeconds: clampInt(
       input.timerSeconds ?? extra.timerSeconds,
-      caps.defaultTimer || 20,
-      10,
-      60,
+      caps.defaultTimer ?? 20,
+      caps.minTimerSeconds ?? 10,
+      caps.maxTimerSeconds ?? 60,
     ),
     difficulty,
     extra,
