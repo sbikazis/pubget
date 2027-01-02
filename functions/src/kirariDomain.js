@@ -1312,23 +1312,44 @@ function createKirariDomain({
   async function addComment(request) {
     const uid = auth(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
-    let text, stickerKey;
+    const idempotencyKey = inputString(request.data?.idempotencyKey, 100, "idempotencyKey");
+    if (!/^[A-Za-z0-9_-]{12,100}$/.test(idempotencyKey)) {
+      fail("invalid-argument", "A valid comment idempotency key is required.");
+    }
+    let text, stickerKey, mentions;
     try {
       text = inputString(request.data?.text || "", KIRARI.maxComment, "text");
       stickerKey = normalizeKirariStickerKey(request.data?.stickerKey);
+      mentions = normalizeMentions(request.data?.mentions || []);
     } catch (error) { fail("invalid-argument", error.message); }
     if (!text && !stickerKey) fail("invalid-argument", "A comment cannot be empty.");
     const moderation = moderateEditCopy({ caption: text, animeTag: "" });
     if (moderation.flagged) fail("failed-precondition", moderation.reason || "This comment needs moderation.");
+    const mentionProfiles = mentions.length
+      ? await Promise.all(mentions.map((id) => db.collection("public_profiles").doc(id).get()))
+      : [];
+    if (mentionProfiles.some((profile) => !profile.exists)) {
+      fail("invalid-argument", "One or more mentioned accounts do not exist.");
+    }
+    const mentionMetadata = mentionProfiles.map((profile, index) => ({
+      id: mentions[index],
+      username: String(profile.data()?.username || "").slice(0, 80),
+    }));
+    if (mentionMetadata.some((profile) => !profile.username)) {
+      fail("failed-precondition", "A mentioned account has no public username.");
+    }
     const parentId = request.data?.parentId
       ? inputId(request.data.parentId, "parentId") : null;
     const ref = reelRef(reelId);
     const reel = await ref.get();
     if (!reel.exists || reel.data().status !== "published" || reel.data().moderationStatus !== "approved" || await isBlockedPair(uid, reel.data().creatorId)) fail("not-found", "Kirari video not found.");
-    const commentRef = ref.collection("comments").doc();
+    const commentRef = ref.collection("comments").doc(`c_${uid}_${idempotencyKey}`);
     const rateRef = db.collection("kirariCommentRateLimits").doc(uid);
     await db.runTransaction(async (tx) => {
-      const [currentReel, rate] = await Promise.all([tx.get(ref), tx.get(rateRef)]);
+      const [currentReel, rate, existingComment] = await Promise.all([
+        tx.get(ref), tx.get(rateRef), tx.get(commentRef),
+      ]);
+      if (existingComment.exists) return;
       if (!currentReel.exists || currentReel.data()?.status !== "published" ||
           currentReel.data()?.moderationStatus !== "approved" ||
           await isBlockedPairInTransaction(tx, uid, currentReel.data()?.creatorId)) {
@@ -1345,7 +1366,8 @@ function createKirariDomain({
         }
       }
       tx.create(commentRef, {
-        authorId: uid, text, parentId, stickerKey,
+        authorId: uid, text, parentId, stickerKey, mentions, mentionMetadata,
+        idempotencyKey,
         commentType: stickerKey ? "sticker" : "text",
         createdAt: FieldValue.serverTimestamp(),
         likesCount: 0, status: "published",
@@ -1402,6 +1424,12 @@ function createKirariDomain({
           fail("permission-denied", `Only the creator can ${kind} a comment.`);
         }
         if (kind === "pin") {
+          const pinned = await tx.get(ref.collection("comments").where("pinned", "==", true));
+          const otherPinned = (pinned.docs || []).filter((doc) =>
+            doc.id !== commentId && doc.data()?.status === "published");
+          if (data.pinned !== true && otherPinned.length >= PINNED_COMMENT_LIMIT) {
+            fail("resource-exhausted", "A reel can have at most three pinned comments.");
+          }
           tx.update(commentRef, { pinned: true, pinnedAt: FieldValue.serverTimestamp() });
         } else if (data.pinned === true) {
           // Idempotent: an already-unpinned comment is left untouched.
@@ -1791,6 +1819,49 @@ function createKirariDomain({
     return {
       items: snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
     };
+  }
+
+  async function getAudioTrack(request) {
+    optionalAuth(request);
+    const audioId = inputId(request.data?.audioId, "audioId");
+    const snap = await db.collection("kirariAudio").doc(audioId).get();
+    if (!snap.exists || snap.data()?.status !== "approved" ||
+        snap.data()?.allowReuse !== true) {
+      fail("not-found", "Audio track not found.");
+    }
+    return { id: snap.id, ...snap.data() };
+  }
+
+  async function reportAudioTrack(request) {
+    const uid = auth(request);
+    const audioId = inputId(request.data?.audioId, "audioId");
+    const reason = inputString(request.data?.reason || "unspecified", 200, "reason");
+    const audioRef = db.collection("kirariAudio").doc(audioId);
+    const reportRef = audioRef.collection("reports").doc(uid);
+    await db.runTransaction(async (tx) => {
+      const [audio, report] = await Promise.all([tx.get(audioRef), tx.get(reportRef)]);
+      if (!audio.exists || audio.data()?.status !== "approved") {
+        fail("not-found", "Audio track not found.");
+      }
+      if (report.exists) return;
+      const reportCount = Number(audio.data()?.reportsCount || 0) + 1;
+      tx.create(reportRef, { uid, reason, createdAt: FieldValue.serverTimestamp() });
+      tx.update(audioRef, {
+        reportsCount: FieldValue.increment(1),
+        ...(reportCount >= 3 ? {
+          status: "review_pending",
+          allowReuse: false,
+          reviewQueuedAt: FieldValue.serverTimestamp(),
+        } : {}),
+      });
+      if (reportCount >= 3) {
+        tx.set(db.collection("kirariModerationQueue").doc("audio_" + audioId), {
+          contentType: "audio", audioId, status: "pending",
+          reportCount, queuedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+    });
+    return { ok: true };
   }
 
   async function publishAudioTrack(request) {
@@ -2394,13 +2465,23 @@ async function getSavedReels(request) {
     const hashtag = inputString(request.data?.hashtag, 40, "hashtag").replace(/^#/, "").toLowerCase();
     if (!hashtag) fail("invalid-argument", "Hashtag is required.");
     const limit = Math.round(clamp(request.data?.limit || KIRARI.feedPageSize, 1, 12));
-    const snap = await reels().where("status", "==", "published")
+    let query = reels().where("status", "==", "published")
       .where("moderationStatus", "==", "approved")
       .where("hashtags", "array-contains", hashtag)
-      .orderBy("rankingScore", "desc").orderBy("publishedAt", "desc")
-      .limit(limit + 1).get();
+      .orderBy("rankingScore", "desc").orderBy("publishedAt", "desc");
+    if (request.data?.before) {
+      const before = await reels().doc(inputId(request.data.before, "before")).get();
+      if (!before.exists || before.data()?.status !== "published" ||
+          before.data()?.moderationStatus !== "approved" ||
+          !(before.data()?.hashtags || []).includes(hashtag)) {
+        fail("invalid-argument", "The hashtag cursor is no longer valid.");
+      }
+      query = query.startAfter(before);
+    }
+    const snap = await query.limit(limit + 1).get();
     const excluded = await excludedCreatorIds(uid);
-    const items = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+    const docs = snap.docs.slice(0, limit);
+    const items = docs.map((doc) => ({ id: doc.id, ...doc.data() }))
       .filter((item) => !excluded.has(item.creatorId));
     // Related-tag and catalog aggregates are derived from the same approved
     // population as the feed, with an explicit bounded scan window.
@@ -2412,8 +2493,9 @@ async function getSavedReels(request) {
       .limit(KIRARI.hashtagContextScan).get();
     const contextDocs = contextSnap.docs || [];
     return {
-      items: await attachViewerState(items.slice(0, limit), uid),
-      hasMore: items.length > limit,
+      items: await attachViewerState(items, uid),
+      hasMore: snap.docs.length > limit,
+      nextCursor: docs.length ? docs[docs.length - 1].id : null,
       context: hashtagContextFromReels(
         contextDocs.map((doc) => doc.data()),
         hashtag,
@@ -2729,7 +2811,7 @@ async function getSavedReels(request) {
 
   return {
     startUpload, finalizeUpload, retryProcessing, cancelUpload, deleteReel, action, addComment, commentAction,
-    startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
+    startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, getAudioTrack, reportAudioTrack, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
     resetRecommendationProfile,
     refreshTrendingVelocity,
     submitKirariAppeal: submitKirariAppeal,
