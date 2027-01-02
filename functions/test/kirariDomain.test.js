@@ -1630,7 +1630,7 @@ test("sticker comments are stored server-side with a validated catalog key", asy
     },
     FieldValue: {
       serverTimestamp: () => "now",
-      increment: (value) => ({ __increment: value }),
+      increment: (value) => value,
     },
     HttpsError: TestHttpsError,
     bucket: {},
