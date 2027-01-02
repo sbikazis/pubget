@@ -90,7 +90,8 @@ void main() {
       final guess = GameTypeRegistry.configurationFor(GameType.guessCharacter);
       final chain = GameTypeRegistry.configurationFor(GameType.animeChain);
       final emoji = GameTypeRegistry.configurationFor(GameType.emojiAnimeGuess);
-      expect(guess.roundCount, 5);
+      expect(guess.usesRounds, isFalse);
+      expect(guess.roundCount, 1);
       expect(guess.timerSeconds, 20);
       expect(chain.roundCount, 8);
       expect(chain.timerSeconds, 25);
