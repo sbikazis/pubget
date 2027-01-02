@@ -168,7 +168,7 @@ class _GuessCharacterPlayState extends State<GuessCharacterPlay> {
       gameId: game.id,
       actionType: actionType,
       payload: <String, dynamic>{...payload, 'stateVersion': game.stateVersion},
-      clientActionId: '${game.id}-${game.stateVersion}-${widget.userId}',
+      clientActionId: '${game.id}-${game.stateVersion}',
     );
   }
 
