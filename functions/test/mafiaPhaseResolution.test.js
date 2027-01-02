@@ -15,7 +15,7 @@ if (admin.apps.length === 0) {
 
 const { resolveNight } = require("../src/mafia/nightResolver");
 const { resolveVotes } = require("../src/mafia/voteResolver");
-const { checkWinCondition } = require("../src/mafia/winConditionChecker");
+const { checkWinCondition, recoverFinishedGame } = require("../src/mafia/winConditionChecker");
 
 const TIMESTAMP_MARKER = "__timestamp__";
 const DELETE_MARKER = "__delete__";
@@ -517,6 +517,37 @@ test("a re-vote never re-counts the first round's ballots", async () => {
   assert.deepEqual(game.resolvedVoteRounds, ["2:2"]);
   assert.equal(db.store.get("mafia_games/g1/players/t1").isAlive, true);
   assert.equal(db.store.get("mafia_games/g1/players/t2").isAlive, true);
+});
+
+test("pending GAME_OVER finalization recovers history and rewards idempotently", async () => {
+  const db = createFakeDb({
+    "mafia_games/g1": {
+      status: "GAME_OVER",
+      currentPhase: "GAME_OVER",
+      winner: "citizens",
+      groupId: "g1",
+      finalizationState: "pending",
+      rewardsDistributed: false,
+      historyWritten: false,
+    },
+    ...playerDoc("m1", "mafia", "mafias", false),
+    ...playerDoc("town", "citizen", "citizens", true),
+  });
+  let historyCalls = 0;
+  let rewardCalls = 0;
+  const deps = {
+    db,
+    writeHistory: async () => { historyCalls += 1; },
+    distributeRewards: async () => { rewardCalls += 1; },
+    postFromActivity: async () => null,
+  };
+  assert.equal(await recoverFinishedGame("g1", deps), true);
+  assert.equal(db.store.get("mafia_games/g1").finalizationState, "complete");
+  assert.equal(historyCalls, 1);
+  assert.equal(rewardCalls, 1);
+  assert.equal(await recoverFinishedGame("g1", deps), false);
+  assert.equal(historyCalls, 1);
+  assert.equal(rewardCalls, 1);
 });
 
 test("a finished game reveals every final role", async () => {
