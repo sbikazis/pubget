@@ -552,8 +552,10 @@ abstract interface class KirariRepository {
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   });
   Future<void> commentAction(String reelId, String commentId, String kind);
   Future<void> setCreatorMute({required String creatorId, required bool muted});
