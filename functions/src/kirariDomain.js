@@ -1794,10 +1794,15 @@ function createKirariDomain({
   async function getModerationQueue(request) {
     requireModerator(request);
     const limit = Math.round(clamp(request.data?.limit || 50, 1, 100));
-    const snap = await db.collection("kirariModerationQueue")
-      .where("status", "==", "pending")
-      .orderBy("queuedAt", "asc").limit(limit).get();
-    const items = await Promise.all(snap.docs.map(async (doc) => {
+    const [queueSnap, appealsSnap] = await Promise.all([
+      db.collection("kirariModerationQueue")
+        .where("status", "==", "pending")
+        .orderBy("queuedAt", "asc").limit(limit).get(),
+      db.collection("kirariAppeals")
+        .where("status", "==", "pending")
+        .orderBy("submittedAt", "asc").limit(limit).get(),
+    ]);
+    const items = await Promise.all(queueSnap.docs.map(async (doc) => {
       const queue = { id: doc.id, ...doc.data() };
       if (queue.contentType === "comment") {
         const comment = await reelRef(queue.reelId).collection("comments").doc(queue.commentId).get();
@@ -1839,7 +1844,45 @@ function createKirariDomain({
         durationSeconds: data.durationSeconds,
       };
     }));
-    return { items };
+    const appeals = await Promise.all(appealsSnap.docs.map(async (doc) => {
+      const appeal = doc.data() || {};
+      const reel = appeal.reelId ? await reelRef(appeal.reelId).get() : null;
+      const data = reel?.exists ? reel.data() : null;
+      const firstRendition = data?.renditions?.["540"] || data?.renditions?.["360"] || data?.renditions?.["720"];
+      const videoPath = firstRendition?.path;
+      const coverPath = data?.coverPath;
+      const [videoPreviewUrl, coverPreviewUrl] = await Promise.all([
+        videoPath ? bucket.file(videoPath).getSignedUrl({
+          action: "read", expires: Date.now() + 5 * 60 * 1000,
+        }).then(([url]) => url).catch(() => null) : null,
+        coverPath ? bucket.file(coverPath).getSignedUrl({
+          action: "read", expires: Date.now() + 5 * 60 * 1000,
+        }).then(([url]) => url).catch(() => null) : null,
+      ]);
+      return {
+        id: doc.id,
+        appealId: doc.id,
+        contentType: "appeal",
+        reelId: appeal.reelId || "",
+        creatorId: appeal.uid || data?.creatorId || "",
+        status: appeal.status,
+        reason: appeal.reason || "",
+        evidenceUrl: appeal.evidenceUrl || null,
+        submittedAt: appeal.submittedAt || null,
+        content: data?.caption || (reel?.exists ? "" : "[Video unavailable]"),
+        videoPreviewUrl,
+        coverPreviewUrl,
+        durationSeconds: data?.durationSeconds || 0,
+      };
+    }));
+    const timestamp = (value) => typeof value?.toMillis === "function"
+      ? value.toMillis() : value instanceof Date ? value.getTime() : 0;
+    return {
+      items: [...items, ...appeals]
+        .sort((a, b) => timestamp(a.queuedAt || a.submittedAt) -
+          timestamp(b.queuedAt || b.submittedAt))
+        .slice(0, limit),
+    };
   }
 
   async function getCreatorReels(request) {
