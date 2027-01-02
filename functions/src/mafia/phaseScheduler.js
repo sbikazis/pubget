@@ -129,7 +129,10 @@ async function advancePhase(gameId, gameData) {
       return;
     }
 
-    let next = nextPhase(current);
+    const next = nextPhase(current);
+    if (!next) {
+      throw new Error(`Refusing unknown Mafia phase transition from "${current}".`);
+    }
     const durationSeconds = durationOf(next);
     const endsAtMs = Date.now() + durationSeconds * 1000;
     const phaseEndsAt = admin.firestore.Timestamp.fromMillis(endsAtMs);
