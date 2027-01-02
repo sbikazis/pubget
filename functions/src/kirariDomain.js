@@ -1429,7 +1429,11 @@ function createKirariDomain({
           fail("permission-denied", `Only the creator can ${kind} a comment.`);
         }
         if (kind === "pin") {
-          const pinned = await tx.get(ref.collection("comments").where("pinned", "==", true));
+          const pinned = await tx.get(
+            ref.collection("comments")
+              .where("pinned", "==", true)
+              .limit(PINNED_COMMENT_LIMIT + 1),
+          );
           const otherPinned = (pinned.docs || []).filter((doc) =>
             doc.id !== commentId && doc.data()?.status === "published");
           if (data.pinned !== true && otherPinned.length >= PINNED_COMMENT_LIMIT) {
