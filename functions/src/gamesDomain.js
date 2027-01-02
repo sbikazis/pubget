@@ -1411,30 +1411,26 @@ function createGamesDomain({
         if (!engine || typeof engine.applyAction !== "function") {
           throw new HttpsError("failed-precondition", "This game engine is unavailable.");
         }
-        {
-          const outcome = engine.applyAction({
-            transaction,
-            db,
-            gameRef: ref,
-            FieldValue,
-            HttpsError,
-            game: current,
-            gameId,
-            uid,
-            action,
-            now: nowOf(),
-            secretSnap,
-            random: rng,
-            ...catalogContext,
-          }) || {};
-          if (outcome.completed) {
-            completed = outcome.result;
-            completedGame = current;
-          }
-          transaction.update(stored, { result: outcome.result || null });
-        } else {
-          transaction.update(ref, { updatedAt: now });
+        const outcome = engine.applyAction({
+          transaction,
+          db,
+          gameRef: ref,
+          FieldValue,
+          HttpsError,
+          game: current,
+          gameId,
+          uid,
+          action,
+          now: nowOf(),
+          secretSnap,
+          random: rng,
+          ...catalogContext,
+        }) || {};
+        if (outcome.completed) {
+          completed = outcome.result;
+          completedGame = current;
         }
+        transaction.update(stored, { result: outcome.result || null });
       }
     });
     if (completed && completedGame) {
