@@ -139,12 +139,7 @@ void main() {
       feed: <Edit>[testEdit(id: 'r4', videoUrl: '', audioId: 'a9')],
     );
 
-    await pumpRoute(
-      tester,
-      repository,
-      '/reel/r4',
-      kirariRepository: _FakeKirariRepository(),
-    );
+    await pumpRoute(tester, repository, '/reel/r4');
     await tester.tap(find.byKey(const Key('reel-audio-attribution')));
     await tester.pumpAndSettle();
 
