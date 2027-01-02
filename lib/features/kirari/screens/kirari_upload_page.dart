@@ -92,10 +92,22 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
 
   Future<void> _loadAudio() async {
     try {
-      final page = await context.read<KirariRepository>().getAudioLibraryPage();
+      final repository = context.read<KirariRepository>();
+      final page = await repository.getAudioLibraryPage();
+      var tracks = page.tracks;
+      final initialAudioId = _audioId;
+      if (initialAudioId != null &&
+          !tracks.any((track) => track.id == initialAudioId)) {
+        try {
+          final selected = await repository.getAudioTrack(initialAudioId);
+          tracks = [selected, ...tracks];
+        } catch (_) {
+          // The server will still revalidate a preselected ID before publishing.
+        }
+      }
       if (mounted) {
         setState(() {
-          _audioTracks = page.tracks;
+          _audioTracks = tracks;
           _audioHasMore = page.hasMore;
           _audioCursor = page.nextCursor;
           _audioLoadError = null;
