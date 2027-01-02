@@ -9,9 +9,9 @@ const { writeAdminChatCard } = require("./groupChat");
 const CREATED_TYPES = new Set(["game_created", "GameCreated"]);
 const COMPLETED_TYPES = new Set(["game_completed", "GameFinished"]);
 const CANCELLED_TYPES = new Set(["game_cancelled", "GameCancelled"]);
-const STARTED_TYPES = new Set(["game_started", "GameStarted"]);
+const STARTED_TYPES = new Set(["game_started", "GameStarted", "MafiaStarted"]);
 const PHASE_TYPES = new Set([
-  "MafiaStarted", "NightStarted", "DayStarted", "PlayerEliminated",
+  "NightStarted", "DayStarted", "PlayerEliminated",
   "Rewards", "MafiaWon", "TownWon",
 ]);
 
