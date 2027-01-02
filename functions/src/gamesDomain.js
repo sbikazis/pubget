@@ -1404,6 +1404,7 @@ function createGamesDomain({
           endedAt: nowOf(),
           createdAt: now,
         });
+        transaction.update(stored, { result });
         completed = result;
         completedGame = current;
       } else {
