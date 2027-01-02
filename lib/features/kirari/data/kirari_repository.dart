@@ -250,6 +250,17 @@ class KirariFeedPageResult {
   final Map<String, dynamic> context;
 }
 
+class KirariCommentPage {
+  const KirariCommentPage({
+    required this.items,
+    required this.hasMore,
+    this.nextCursor,
+  });
+  final List<Map<String, dynamic>> items;
+  final bool hasMore;
+  final String? nextCursor;
+}
+
 int _analyticsInt(Object? value) {
   final number = value is num
       ? value.toInt()
@@ -545,6 +556,11 @@ abstract interface class KirariRepository {
     required int value,
   });
   Future<List<Map<String, dynamic>>> getComments(
+    String reelId, {
+    String? before,
+    int limit = 30,
+  });
+  Future<KirariCommentPage> getCommentsPage(
     String reelId, {
     String? before,
     int limit = 30,
@@ -1057,17 +1073,29 @@ class FirebaseKirariRepository implements KirariRepository {
     String reelId, {
     String? before,
     int limit = 30,
+  }) async => (await getCommentsPage(
+    reelId, before: before, limit: limit,
+  )).items;
+
+  @override
+  Future<KirariCommentPage> getCommentsPage(
+    String reelId, {
+    String? before,
+    int limit = 30,
   }) async {
     final payload = <String, dynamic>{'reelId': reelId, 'limit': limit};
     if (before != null) payload['before'] = before;
     final result = await _call('getKirariComments', payload);
     final raw = result['items'];
-    return raw is List
-        ? raw
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList()
+    final items = raw is List
+        ? raw.whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item)).toList()
         : <Map<String, dynamic>>[];
+    return KirariCommentPage(
+      items: items,
+      hasMore: result['hasMore'] == true,
+      nextCursor: result['nextCursor'] as String?,
+    );
   }
 
   @override
@@ -1420,6 +1448,12 @@ class UnavailableKirariRepository implements KirariRepository {
   }) async => throw _unavailable();
   @override
   Future<List<Map<String, dynamic>>> getComments(
+    String reelId, {
+    String? before,
+    int limit = 30,
+  }) async => throw _unavailable();
+  @override
+  Future<KirariCommentPage> getCommentsPage(
     String reelId, {
     String? before,
     int limit = 30,
