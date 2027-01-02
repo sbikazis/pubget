@@ -22,6 +22,7 @@ import '../data/kirari_video_cache.dart';
 import '../l10n/kirari_copy.dart';
 import 'kirari_upload_page.dart';
 import 'kirari_saved_page.dart';
+import '../widgets/kirari_share_sheet.dart';
 
 class KirariFeedPage extends StatefulWidget {
   const KirariFeedPage({super.key});
@@ -862,6 +863,16 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                       const PopupMenuItem(value: 'block', child: Text('Block creator')),
                       PopupMenuItem(value: 'report', child: Text(copy.report)),
                     ],
+                  ),
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: copy.shareToPubget,
+                    onPressed: () => KirariShareSheet.show(
+                      context,
+                      reelId: reel.id,
+                      caption: reel.caption,
+                    ),
+                    icon: const Icon(Icons.send_outlined, size: 24),
                   ),
                   IconButton(
                     color: Colors.white,
