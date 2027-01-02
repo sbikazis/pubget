@@ -494,3 +494,61 @@ test("emoji guess rejects an authenticated group member who is not in the match 
   );
   assert.equal(db.store.get(`games/${created.gameId}`).publicState.scores.dave, undefined);
 });
+
+test("guess character completes a full ask, answer, wrong guess, and correct guess cycle", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db);
+  const gameId = await startGuess(db, games);
+  const initial = db.store.get(`games/${gameId}`).publicState;
+  const asker = initial.currentPlayerId;
+  const answerer = asker === "alice" ? "bob" : "alice";
+
+  await games.submitGameAction({
+    auth: { uid: asker },
+    data: { gameId, actionType: "ask", payload: { question: "Is the character a pirate?" }, clientActionId: "ask-1" },
+  });
+  let state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.phase, "answer");
+  assert.equal(state.answeringPlayerId, answerer);
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: asker },
+      data: { gameId, actionType: "answer", payload: { answer: "yes" }, clientActionId: "answer-wrong-actor" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+
+  await games.submitGameAction({
+    auth: { uid: answerer },
+    data: { gameId, actionType: "answer", payload: { answer: "yes" }, clientActionId: "answer-1" },
+  });
+  state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.phase, "ask");
+  assert.equal(state.currentPlayerId, answerer);
+
+  await games.submitGameAction({
+    auth: { uid: answerer },
+    data: {
+      gameId,
+      actionType: "guess",
+      payload: { characterId: "jikan:2002" },
+      clientActionId: "wrong-guess-1",
+    },
+  });
+  state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.currentPlayerId, asker);
+  assert.equal(state.lastAction.type, "wrong_guess");
+
+  await games.submitGameAction({
+    auth: { uid: asker },
+    data: {
+      gameId,
+      actionType: "guess",
+      payload: { characterId: "jikan:2003" },
+      clientActionId: "correct-guess-1",
+    },
+  });
+  const finished = db.store.get(`games/${gameId}`);
+  assert.equal(finished.status, "COMPLETED");
+  assert.deepEqual(finished.result.winnerIds, [asker]);
+});
