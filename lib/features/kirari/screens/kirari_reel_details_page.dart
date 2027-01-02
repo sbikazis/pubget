@@ -63,7 +63,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your like. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).likeUpdateFailed)),
       );
     } finally {
       if (mounted) setState(() => _likeBusy = false);
@@ -87,7 +87,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your saved videos. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).saveUpdateFailed)),
       );
     } finally {
       if (mounted) setState(() => _saveBusy = false);
@@ -526,7 +526,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.music_note),
-                              title: Text(reel.audioAttribution['title'] as String? ?? 'Original audio'),
+                              title: Text(reel.audioAttribution['title'] as String? ?? KirariCopy.of(context).originalAudioTitle),
                               subtitle: Text([
                                 reel.audioAttribution['artist'] as String? ?? '',
                                 reel.audioAttribution['license'] as String? ?? '',
@@ -573,7 +573,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
                               icon: Icon(
                                 reel.viewerSaved ? Icons.bookmark : Icons.bookmark_border,
                               ),
-                              label: Text(reel.viewerSaved ? 'Saved' : copy.save),
+                              label: Text(reel.viewerSaved ? copy.saved : copy.save),
                             ),
                           ]),
                         ],
