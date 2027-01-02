@@ -33,3 +33,22 @@ PR: #273
 - Audio tracks remain reusable only when server state is approved and `allowReuse == true`; attribution/license fields remain server-owned.
 - The shared Respect callable and global social block graph are reused rather than duplicated in Kirari.
 - Production deployment/device behavior is not inferred from source tests or green CI.
+
+
+## Implemented changes on PR #273
+
+- Comment creation now requires a client-generated idempotency key and persists the request identity with the comment. Repeating the same request returns the original comment ID; a different payload receives a new key from the client.
+- Comment mentions are selected through Pubget's public profile search and resolved again by the server before storage.
+- Pin operations enforce the three-comment cap inside the transaction. Comment report-to-review and delete/approve transitions maintain the published comment counter.
+- Comment pagination exposes the server cursor and hasMore flag; the Flutter sheet no longer estimates pagination from the number of rendered pinned + chronological comments.
+- Reel Like/Save controls serialize in-flight operations and roll back optimistic state on failure. Share uses the canonical Pubget URL; Block delegates to the shared social graph; mute and Not Interested remain separate controls.
+- Audio detail uses a direct approved-track lookup. The Audio Library now pages through approved reusable tracks, preserves load errors, and keeps the upload editor's preview/reuse flow.
+- Audio reports are one-per-user, suspend reuse after the report threshold, appear in the moderation queue, and can be approved/rejected by moderators. Approval restores reuse; rejection keeps it disabled.
+- Hashtag pages page through Kirari reels, show related tags, and mark bounded context counts as approximate instead of presenting the scan window as an exact total.
+
+## Remaining acceptance work
+
+- Confirm exact-head CI for Flutter analyze/tests, Functions tests, Worker tests, Firestore/Storage rules and build workflows.
+- Add/adjust UI tests for the new comment, audio and hashtag states if CI reveals gaps.
+- Validate deployed callable/Worker behavior and deployed Firestore indexes separately; source CI does not prove deployment.
+- Production media processing remains a separate known blocker documented in the architecture audit.
