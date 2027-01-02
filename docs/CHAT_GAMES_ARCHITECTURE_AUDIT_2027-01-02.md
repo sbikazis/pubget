@@ -296,3 +296,26 @@ Changes committed on the same audit branch:
 - Extend explicit tests for full-room rejection, rejoin after terminal state, and scheduler retry behavior where the current fake Firestore can model transaction contention.
 - Confirm no generic-game session can be revived after COMPLETED/CANCELLED; retain server terminal-state rejection.
 - Keep PR #274 open until the full Session 4 acceptance matrix and later sessions are complete.
+
+## Session 5 — Chat Integration & Game Activities (in progress)
+
+### Lifecycle-card defect found and fixed
+- The previous card projection used different message IDs for created, started, and completed events. The cancellation path alone reused the created-card ID.
+- This left the original lobby card in chat after a game started or completed, preserving a stale Join affordance.
+- Updated functions/src/chatCardWriter.js so all generic game lifecycle events (created, started, completed, cancelled) use one deterministic message ID per game: card-game-{gameId}-lifecycle.
+- Mafia phase activity messages retain distinct IDs so phase updates do not overwrite the lifecycle card.
+- Added regression assertions proving started, cancelled, and completed projections reuse the created lobby-card ID.
+- writeAdminChatCard uses deterministic document set(), so the lifecycle projection updates the existing message rather than appending duplicates.
+
+### Existing integration path confirmed
+- Game domains emit activity contracts through chatCardWriter; the Worker imports that shared projection and the shared admin-owned chat writer.
+- The Game domain does not write Chat message internals directly. groupChat.writeAdminChatCard is the sole privileged projection writer and assigns the system sender.
+- Game links route through PubgetLinks.gamePath and /game/{gameId}; the game details screen reloads the authoritative game document and its group context.
+- Game creation is restricted by the server to group_chat creationSource and requires group membership; management checks creator or manageGames permission.
+
+### Remaining Session 5 acceptance work
+- Verify every create/start/complete/cancel event emits the lifecycle projection with the correct groupId and gameId.
+- Verify retries and repeated event delivery overwrite the same card without duplicate messages.
+- Verify terminal cards expose no Join action in the actual chat widget and that card taps resolve the same gameId.
+- Verify group chat entry point and role-based create/manage permissions against the Master Spec.
+- Run chat-card, game-domain, Worker and Flutter route/widget tests and inspect latest CI results.
