@@ -412,3 +412,29 @@ test("Kirari comment and audio moderation changes notify only their owner", asyn
   assert.equal(calls[0].destination, "/notifications");
   assert.equal(calls[1].destination, "/notifications");
 });
+
+test("Kirari comment mentions notify eligible mentioned users without duplicating the creator alert", async () => {
+  const { triggers, calls } = setup({
+    "kirari/reel-1": {
+      creatorId: "creator",
+      status: "published",
+      moderationStatus: "approved",
+    },
+  });
+  await triggers.kirariComment({
+    params: { reelId: "reel-1", commentId: "comment-1" },
+    data: {
+      data: () => ({
+        status: "published",
+        authorId: "commenter",
+        text: "Nice edit",
+        mentions: ["mentioned-user", "creator", "commenter"],
+      }),
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.deepEqual(calls[1].recipientIds, ["mentioned-user"]);
+  assert.equal(calls[1].type, "kirari_mention");
+  assert.equal(calls[1].destination, "/reel/reel-1");
+});
