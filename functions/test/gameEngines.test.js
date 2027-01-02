@@ -436,3 +436,31 @@ test("emoji guess timeout advances without scoring the current player", async ()
   assert.notEqual(after.publicState.currentPlayerId, before);
   assert.equal(after.publicState.scores[before], 0);
 });
+
+test("emoji guess uses the configured per-player turn count instead of forcing three rounds", async () => {
+  async function startEmoji(roundCount) {
+    const db = createFakeDb(seed());
+    const games = domain(db);
+    const created = await games.createGame({
+      auth: { uid: "alice" },
+      data: {
+        type: "emojiAnimeGuess",
+        title: "Emoji rounds",
+        groupId: "g1",
+        creationSource: "group_chat",
+        ...(roundCount == null ? {} : { configuration: { roundCount } }),
+      },
+    });
+    await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+    await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+    return db.store.get(`games/${created.gameId}`);
+  }
+
+  const defaults = await startEmoji();
+  assert.equal(defaults.configuration.roundCount, 1);
+  assert.equal(defaults.publicState.totalTurns, 2);
+
+  const extended = await startEmoji(3);
+  assert.equal(extended.configuration.roundCount, 3);
+  assert.equal(extended.publicState.totalTurns, 6);
+});
