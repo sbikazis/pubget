@@ -17,7 +17,7 @@ Reviewed the current branch's Kirari domain and repository, Cloudflare Worker ca
 - Notification builder uses deterministic IDs/receipts and transactionally updates unread counters. Kirari publish/comment/reply/like/comment-like triggers exist and check publication, mute/block state.
 - Creator analytics are owner-only and computed from server-maintained counters. The response explicitly identifies unavailable metrics; the query discloses its 200-reel cap.
 - Kirari appeal submit/status/resolve server callables exist; the reel details page exposes owner-only appeal submission. The moderator queue now merges pending Kirari appeals with pending reel/comment/audio cases, and the moderator UI can resolve appeals with a review note.
-- Kirari moderation queue and review callables exist for reels, comments and audio. The generic audited moderation domain now supports reel, comment and audio takedown/restore; Worker media resolution checks the live reel moderation state, and deleted Kirari content cannot be restored.
+- Kirari moderation queue and review callables exist for reels, comments and audio. Review now supports a distinct restricted state for reels, comments and audio; restricted audio cannot be reused, restricted comments disappear from public comment reads, and restricted reels cannot resolve new media URLs. The generic audited moderation domain also supports reel, comment and audio takedown/restore; deleted Kirari content cannot be restored.
 
 ## Confirmed gaps requiring Session 8 changes
 
@@ -33,7 +33,7 @@ Reviewed the current branch's Kirari domain and repository, Cloudflare Worker ca
 
 - Finish tests for the moderator queue's mixed pending appeal/content results and the appeal resolution transaction; the UI now includes status, reason/evidence, decision, note, and empty/loading/error/retry states.
 - Review Arabic RTL and long-text rendering on device; moderation copy is now sourced from the bilingual KirariCopy catalogue.
-- Complete Kirari restricted/takedown/restore/delete behavior with audit history and no restoration after deletion; Worker resolves deny new media URLs when a reel is no longer published and approved. Existing already-issued signed media URLs remain valid for their short expiry window (300 seconds).
+- Validate Kirari restricted/takedown/restore/delete transitions with moderator identities and audit history; Worker resolves deny new media URLs when a reel is no longer published and approved. Existing already-issued signed media URLs remain valid for their short expiry window (300 seconds).
 - Validate new notification event IDs, recipient eligibility, mute/block/privacy checks, no self-notifications, no duplicate unread increments, and validated deep-link destinations.
 - Add route/entry-point contract tests spanning Anime, Character, Creator Works, Home, Groups, Private Chats, notification inbox and FCM.
 - Existing analytics contract tests cover server-credited counters and owner-only access. Confirm their coverage against every signal and verify the UI continues to disclose the 200-reel bound; unsupported metrics remain explicitly unavailable.
