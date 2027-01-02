@@ -459,7 +459,7 @@ function createKirariPipeline({ db, bucket }) {
         failureReason: null,
         processingLeaseId: null,
         processingLeaseUntil: new Date(0),
-      });
+      }, audioTrack);
       if (!published) {
         const orphaned = [
           ...Object.values(variants).map((item) => item.path),
