@@ -1901,7 +1901,7 @@ function createKirariDomain({
       if (reportCount >= 3) {
         tx.set(db.collection("kirariModerationQueue").doc("audio_" + audioId), {
           contentType: "audio", audioId, status: "pending",
-          reportCount, queuedAt: FieldValue.serverTimestamp(),
+          reason, reportCount, queuedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
       }
     });
