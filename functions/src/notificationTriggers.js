@@ -463,7 +463,7 @@ function createNotificationTriggers({ db, builder }) {
     if (!before || !after || !event.id || !after.creatorId ||
         before.moderationStatus === after.moderationStatus) return;
     const state = after.moderationStatus;
-    if (!["review_pending", "rejected", "restricted", "removed"].includes(state)) return;
+    if (!["review_pending", "approved", "rejected", "restricted", "removed"].includes(state)) return;
     return builder.build({
       id: `kirari_moderation_${event.params.reelId}_${event.id}`,
       recipientIds: [after.creatorId],
@@ -482,11 +482,66 @@ function createNotificationTriggers({ db, builder }) {
       title: "Kirari moderation update",
       body: state === "review_pending"
         ? "Your video is awaiting moderation review."
-        : state === "restricted"
-          ? "Your video has restricted visibility."
-          : state === "removed"
-            ? "Your video was removed after moderation review."
-            : "Your video did not pass moderation review.",
+        : state === "approved"
+          ? "Your video was approved."
+          : state === "restricted"
+            ? "Your video has restricted visibility."
+            : state === "removed"
+              ? "Your video was removed after moderation review."
+              : "Your video did not pass moderation review.",
+    });
+  }
+
+  async function kirariCommentModerationChanged(event) {
+    const before = event.data && event.data.before.data();
+    const after = event.data && event.data.after.data();
+    if (!before || !after || !event.id || !after.authorId ||
+        (before.status === after.status &&
+          before.moderationStatus === after.moderationStatus)) return;
+    const state = after.moderationStatus || after.status;
+    if (!["review_pending", "rejected", "restricted", "removed"].includes(state)) return;
+    return builder.build({
+      id: `kirari_comment_moderation_${event.params.reelId}_${event.params.commentId}_${event.id}`,
+      recipientIds: [after.authorId],
+      type: "kirari_moderation_update",
+      actorId: after.moderatedBy || after.reviewedBy || null,
+      targetId: event.params.reelId,
+      action: "moderation_status_changed",
+      destination: "/notifications",
+      metadata: {
+        reelId: event.params.reelId,
+        commentId: event.params.commentId,
+        moderationStatus: state,
+      },
+      groupKey: null,
+      pushWorthy: false,
+      title: "Kirari moderation update",
+      body: "A comment you posted has a moderation update.",
+    });
+  }
+
+  async function kirariAudioModerationChanged(event) {
+    const before = event.data && event.data.before.data();
+    const after = event.data && event.data.after.data();
+    if (!before || !after || !event.id || !after.creatorId ||
+        before.status === after.status) return;
+    if (!["review_pending", "removed", "rejected"].includes(after.status)) return;
+    return builder.build({
+      id: `kirari_audio_moderation_${event.params.audioId}_${event.id}`,
+      recipientIds: [after.creatorId],
+      type: "kirari_moderation_update",
+      actorId: after.moderatedBy || after.reviewedBy || null,
+      targetId: event.params.audioId,
+      action: "moderation_status_changed",
+      destination: "/notifications",
+      metadata: {
+        audioId: event.params.audioId,
+        moderationStatus: after.status,
+      },
+      groupKey: null,
+      pushWorthy: false,
+      title: "Kirari moderation update",
+      body: "Your audio track has a moderation update.",
     });
   }
 
@@ -542,6 +597,8 @@ function createNotificationTriggers({ db, builder }) {
     kirariCommentLike,
     kirariAppealResolved,
     kirariModerationChanged,
+    kirariCommentModerationChanged,
+    kirariAudioModerationChanged,
     groupMessage,
     privateMessage,
     joinRequest,
