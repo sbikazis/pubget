@@ -1522,16 +1522,34 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
         },
         update(ref, patch) {
           writes.push({ path: ref.path, patch });
-          Object.assign(comment, patch);
+          const target = values.get(ref.path);
+          if (target) {
+            const resolved = Object.fromEntries(Object.entries(patch).map(([key, value]) => [
+              key,
+              value && typeof value === "object" && "__increment" in value
+                ? (Number(target[key]) || 0) + value.__increment
+                : value,
+            ]));
+            Object.assign(target, resolved);
+          }
         },
-        create() { writes.push({ kind: "create" }); },
-        delete() { writes.push({ kind: "delete" }); },
+        create(ref, data) {
+          writes.push({ kind: "create", path: ref.path });
+          values.set(ref.path, data);
+        },
+        delete(ref) {
+          writes.push({ kind: "delete", path: ref.path });
+          values.delete(ref.path);
+        },
       });
     },
   };
   const domain = createKirariDomain({
     db,
-    FieldValue: { serverTimestamp: () => "now", increment: (value) => value },
+    FieldValue: {
+      serverTimestamp: () => "now",
+      increment: (value) => ({ __increment: value }),
+    },
     HttpsError: TestHttpsError,
     bucket: {},
   });
@@ -1565,6 +1583,14 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
     (error) => error.code === "resource-exhausted",
   );
   assert.equal(comment.pinned, false, "a fourth pin must not be written");
+
+  await act("reporter-1", "report");
+  await act("reporter-2", "report");
+  await act("reporter-3", "report");
+  assert.equal(comment.status, "review_pending");
+  const reportWrites = writes.length;
+  await act("reporter-3", "report");
+  assert.equal(writes.length, reportWrites, "retrying a report after moderation queueing must be idempotent");
 });
 
 test("sticker comments are stored server-side with a validated catalog key", async () => {
