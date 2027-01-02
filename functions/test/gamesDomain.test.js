@@ -562,6 +562,39 @@ test("processExpiredGames queries eligible deadlines and stays bounded", async (
   const second = await games.processExpiredGames();
   assert.ok(second.scanned <= 50);
 });
+test("joining an expired waiting game clears its group pointer before returning deadline-exceeded", async () => {
+  const now = new Date("2026-09-03T12:00:00Z");
+  const db = createFakeDb(seedGroup());
+  const games = createGamesDomain({
+    db,
+    FieldValue,
+    HttpsError: TestHttpsError,
+    clock: { now: () => now },
+    postChatCard: async () => {},
+  });
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Expired", groupId: "g1", creationSource: "group_chat" },
+  });
+  db.store.set("groups/g1", {
+    ...db.store.get("groups/g1"),
+    activeGameId: created.gameId,
+    gameStatus: "WAITING",
+    hasRunningGame: true,
+  });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    waitingDeadlineAt: new Date("2026-09-03T11:00:00Z"),
+  });
+  await assert.rejects(
+    games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "deadline-exceeded",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "CANCELLED");
+  assert.equal(db.store.get("groups/g1").activeGameId, undefined);
+  assert.equal(db.store.get("groups/g1").hasRunningGame, false);
+});
+
 test("an empty waiting game is cancelled by timeout and stops being announced", async () => {
   const now = new Date("2026-09-03T12:00:00Z");
   const db = createFakeDb(seedGroup());
