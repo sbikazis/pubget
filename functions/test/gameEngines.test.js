@@ -464,3 +464,33 @@ test("emoji guess uses the configured per-player turn count instead of forcing t
   assert.equal(extended.configuration.roundCount, 3);
   assert.equal(extended.publicState.totalTurns, 6);
 });
+
+test("emoji guess rejects an authenticated group member who is not in the match roster", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Roster guard", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}/participants/dave`, {
+    gameId: created.gameId,
+    userId: "dave",
+    status: "active",
+  });
+  const secret = db.store.get(`games/${created.gameId}/secret/round`);
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: "dave" },
+      data: {
+        gameId: created.gameId,
+        actionType: "guess",
+        payload: { animeId: secret.targetAnimeId },
+        clientActionId: "outsider-guess",
+      },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).publicState.scores.dave, undefined);
+});
