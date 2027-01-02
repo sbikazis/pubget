@@ -928,6 +928,11 @@ function createGamesDomain({
         current.status === "WAITING" &&
         isExpired(current.waitingDeadlineAt, nowOf())
       ) {
+        // Firestore transactions require every read to finish before the first
+        // write. Load and conditionally clear the group pointer before updating
+        // the game; otherwise an expired join can fail with read-after-write.
+        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id },
+          "waiting_timeout");
         const now = FieldValue.serverTimestamp();
         transaction.update(ref, {
           status: "CANCELLED",
@@ -951,8 +956,6 @@ function createGamesDomain({
           actorId: current.creatorId,
           payload: { reason: "waiting_timeout" },
         });
-        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id },
-          "waiting_timeout");
         expiredGame = { ...current, id: ref.id };
         return;
       }
@@ -1428,6 +1431,9 @@ function createGamesDomain({
       if (!snapshot.exists) return;
       const current = snapshot.data() || {};
       if (current.status !== "WAITING") return;
+      // clearWaitingAnnouncement reads the group document, so it must run
+      // before this transaction's first write (Firestore read-before-write).
+      await clearWaitingAnnouncement(transaction, { ...current, id: gameId }, reason);
       const now = FieldValue.serverTimestamp();
       transaction.update(ref, {
         status: "CANCELLED",
@@ -1453,7 +1459,6 @@ function createGamesDomain({
         actorId: current.creatorId || null,
         payload: { reason },
       });
-      await clearWaitingAnnouncement(transaction, { ...current, id: gameId }, reason);
       cancelled = { ...current, id: gameId };
     });
     if (cancelled) {
