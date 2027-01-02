@@ -566,7 +566,7 @@ test("emoji guess advances with zero points after every eligible player answers 
   const first = db.store.get(`games/${created.gameId}`);
   assert.equal(first.publicState.currentPlayerId, "alice");
   assert.equal(first.publicState.totalTurns, 3);
-  const wrongAnimeId = first.store?.wrongAnimeId || "jikan:1002";
+  const wrongAnimeId = "jikan:1002";
 
   await games.submitGameAction({
     auth: { uid: "bob" },
