@@ -261,6 +261,17 @@ class KirariCommentPage {
   final String? nextCursor;
 }
 
+class KirariAudioLibraryPage {
+  const KirariAudioLibraryPage({
+    required this.tracks,
+    required this.hasMore,
+    this.nextCursor,
+  });
+  final List<KirariAudioTrack> tracks;
+  final bool hasMore;
+  final String? nextCursor;
+}
+
 int _analyticsInt(Object? value) {
   final number = value is num
       ? value.toInt()
@@ -535,6 +546,10 @@ abstract interface class KirariRepository {
     Map<String, dynamic>? cursor,
   });
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30});
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  });
   Future<KirariAudioTrack> getAudioTrack(String audioId);
   Future<void> reportAudioTrack(String audioId, {required String reason});
   Future<void> reviewAudioTrack({
@@ -1028,8 +1043,18 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
-  Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async {
-    final result = await _call('getKirariAudioLibrary', {'limit': limit});
+  Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async =>
+      (await getAudioLibraryPage(limit: limit)).tracks;
+
+  @override
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  }) async {
+    final result = await _call('getKirariAudioLibrary', {
+      'limit': limit,
+      if (before != null) 'before': before,
+    });
     final raw = result['items'];
     final tracks = <KirariAudioTrack>[];
     if (raw is List) {
@@ -1044,7 +1069,11 @@ class FirebaseKirariRepository implements KirariRepository {
         tracks.add(KirariAudioTrack.fromMap(map, url));
       }
     }
-    return tracks;
+    return KirariAudioLibraryPage(
+      tracks: tracks,
+      hasMore: result['hasMore'] == true,
+      nextCursor: result['nextCursor'] as String?,
+    );
   }
 
   @override
@@ -1394,6 +1423,11 @@ class UnavailableKirariRepository implements KirariRepository {
   @override
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async =>
       throw _unavailable();
+  @override
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  }) async => throw _unavailable();
   @override
   Future<KirariAudioTrack> getAudioTrack(String audioId) async =>
       throw _unavailable();
