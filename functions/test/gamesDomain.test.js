@@ -331,11 +331,11 @@ test("concurrent joins cannot exceed lobby capacity", async () => {
   const games = handlers(db);
   const created = await games.createGame({
     auth: { uid: "alice" },
-    data: { type: "guessCharacter", title: "Capacity", groupId: "g1", creationSource: "group_chat" },
+    data: { type: "guessCharacter", title: "Capacity", groupId: "g1", creationSource: "group_chat", maxPlayers: 2 },
   });
   const results = await Promise.allSettled([
     games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
-    games.joinGame({ auth: { uid: "outsider" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
   ]);
   assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
   const rejected = results.find((item) => item.status === "rejected");
@@ -708,7 +708,7 @@ test("non-members cannot join and cannot force completion", async () => {
     data: { type: "guessCharacter", title: "Guess", groupId: "g1", creationSource: "group_chat" },
   });
   await assert.rejects(
-    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "outsider" }, data: { gameId: created.gameId } }),
     (error) => error.code === "permission-denied",
   );
   await assert.rejects(
