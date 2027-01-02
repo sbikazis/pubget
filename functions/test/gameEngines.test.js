@@ -552,3 +552,38 @@ test("guess character completes a full ask, answer, wrong guess, and correct gue
   assert.equal(finished.status, "COMPLETED");
   assert.deepEqual(finished.result.winnerIds, [asker]);
 });
+
+test("emoji guess advances with zero points after every eligible player answers incorrectly", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db, { random: () => 0 });
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "No correct guesses", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.joinGame({ auth: { uid: "dave" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const first = db.store.get(`games/${created.gameId}`);
+  assert.equal(first.publicState.currentPlayerId, "alice");
+  assert.equal(first.publicState.totalTurns, 3);
+  const wrongAnimeId = first.store?.wrongAnimeId || "jikan:1002";
+
+  await games.submitGameAction({
+    auth: { uid: "bob" },
+    data: { gameId: created.gameId, actionType: "guess", payload: { animeId: wrongAnimeId }, clientActionId: "wrong-bob" },
+  });
+  let after = db.store.get(`games/${created.gameId}`);
+  assert.deepEqual(after.publicState.answeredPlayerIds, ["bob"]);
+  assert.equal(after.publicState.currentPlayerId, "alice");
+
+  await games.submitGameAction({
+    auth: { uid: "dave" },
+    data: { gameId: created.gameId, actionType: "guess", payload: { animeId: wrongAnimeId }, clientActionId: "wrong-dave" },
+  });
+  after = db.store.get(`games/${created.gameId}`);
+  assert.equal(after.publicState.turnIndex, 1);
+  assert.equal(after.publicState.currentPlayerId, "bob");
+  assert.equal(after.publicState.scores.bob, 0);
+  assert.equal(after.publicState.scores.dave, 0);
+  assert.equal(after.publicState.lastReveal.correct, false);
+});
