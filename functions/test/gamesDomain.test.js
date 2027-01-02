@@ -210,6 +210,7 @@ function seedGroup({ role = "founder" } = {}) {
     "groups/g1": { founderId: "alice", name: "G" },
     "groups/g1/members/alice": { role, userId: "alice" },
     "groups/g1/members/bob": { role: "member", userId: "bob" },
+    "groups/g1/members/charlie": { role: "member", userId: "charlie" },
     "groups/g1/members/dave": { role: "member", userId: "dave" },
     "groups/g1/roles/founder": { permissions: ["manageGames", "manageEvents"] },
     "groups/g1/roles/member": { permissions: [] },
