@@ -421,6 +421,31 @@ test("a re-vote tie opens one re-vote and never executes anyone", async () => {
   assert.equal(db.store.get("mafia_games/g1/players/t2").isAlive, true);
 });
 
+test("concurrent tie resolution advances the vote round only once", async () => {
+  const db = createFakeDb({
+    "mafia_games/g1": voteGame(),
+    ...playerDoc("t1", "citizen", "citizens"),
+    ...playerDoc("t2", "citizen", "citizens"),
+    ...playerDoc("t3", "citizen", "citizens"),
+    ...playerDoc("t4", "citizen", "citizens"),
+    "mafia_games/g1/votes/v1": { dayNumber: 2, voteRound: 1, voterId: "t1", targetId: "t2" },
+    "mafia_games/g1/votes/v2": { dayNumber: 2, voteRound: 1, voterId: "t2", targetId: "t1" },
+    "mafia_games/g1/votes/v3": { dayNumber: 2, voteRound: 1, voterId: "t3", targetId: "t1" },
+    "mafia_games/g1/votes/v4": { dayNumber: 2, voteRound: 1, voterId: "t4", targetId: "t2" },
+  });
+  const deps = { db };
+  const results = await Promise.all([
+    resolveVotes("g1", { currentDay: 2 }, deps),
+    resolveVotes("g1", { currentDay: 2 }, deps),
+    resolveVotes("g1", { currentDay: 2 }, deps),
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  const game = db.store.get("mafia_games/g1");
+  assert.equal(game.voteRound, 2, "duplicate schedulers must not advance to round three");
+  assert.deepEqual(game.resolvedVoteRounds, ["2:1"]);
+  assert.equal(game.currentPhase, "VOTING");
+});
+
 test("a second tie skips the elimination and moves on", async () => {
   const db = createFakeDb({
     "mafia_games/g1": voteGame({ voteRound: 2, revoteCandidates: ["t1", "t2"] }),
