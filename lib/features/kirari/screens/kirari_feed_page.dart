@@ -591,6 +591,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }
     try {
       await _repository.action(reelId, actionKind);
+      if (!mounted) return;
       if (kind == 'not_interested' && index != null &&
           index >= 0 && index < _items.length) {
         await _stopPlayback();
