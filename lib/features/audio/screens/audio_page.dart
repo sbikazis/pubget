@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -49,17 +50,28 @@ class _AudioPageState extends State<AudioPage> {
     unawaited(_load());
   }
 
+  Future<KirariAudioTrack?> _loadAudioTrack() async {
+    try {
+      return await context.read<KirariRepository>().getAudioTrack(widget.audioId);
+    } on HttpException catch (error) {
+      // A legacy Edits audio ID may have no Kirari catalog document. Other
+      // failures remain visible instead of being mistaken for an empty track.
+      if (error.message.contains('(404)')) return null;
+      rethrow;
+    }
+  }
+
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final results = await Future.wait([
         context.read<EditsRepository>().getEditsByAudio(widget.audioId),
         context.read<KirariRepository>().getReelsByAudio(widget.audioId),
-        context.read<KirariRepository>().getAudioTrack(widget.audioId),
+        _loadAudioTrack(),
       ]);
       final result = results[0] as dynamic;
       final kirariReels = results[1] as List<KirariReel>;
-      final audioTrack = results[2] as KirariAudioTrack;
+      final audioTrack = results[2] as KirariAudioTrack?;
       if (!mounted) return;
       final reels = result.valueOrNull ?? const <Edit>[];
       final original = _oldest(reels);
