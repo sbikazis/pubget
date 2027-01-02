@@ -86,10 +86,10 @@ abstract final class GameTypeRegistry {
       implemented: true,
       capabilities: GameCapabilities(
         usesScoring: true,
-        usesRounds: true,
+        usesRounds: false,
         minPlayers: 2,
         maxPlayers: 2,
-        defaultRoundCount: 5,
+        defaultRoundCount: 1,
         defaultTimerSeconds: 20,
       ),
       winCondition: 'Guess the other player\'s secret character.',
