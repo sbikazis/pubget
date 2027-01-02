@@ -214,3 +214,17 @@ The audit supports the following order. These are implementation work packages i
 - [ ] No open scope remains: confirm every test file and every callable/scheduler export during implementation inventory before coding.
 
 **Final session verdict: AUDIT COMPLETE, but Chat Games is not yet implementation-ready for acceptance until CG-01 through CG-07 are closed and the remaining inventory checkbox is resolved.**
+
+
+## 8. Session 2 — Game Core & Lifecycle Completion (implementation log)
+
+**Status: IN PROGRESS — not accepted or closed.**
+
+Changes committed on the same audit branch:
+
+- Fixed both waiting-expiry paths (join-time expiry and scheduler expiry) so the group pointer is read/cleared before the game document is written in the Firestore transaction. This avoids Firestore's read-after-write transaction failure and preserves atomic cleanup.
+- Made startGame recover an interrupted STARTING state. A retry now rechecks creator/game-manager authority and promotes the game to IN_PROGRESS; concurrent starts are guarded by the transaction and only the successful promoter emits the started notification.
+- Incremented stateVersion for draft initialization and participant join/leave transitions. Duplicate joins/leaves remain no-ops and do not increment the version.
+- Added regression tests for expired join cleanup, interrupted start recovery, concurrent start requests, recovery authorization, stale action rejection, and stateVersion changes.
+
+**Validation:** GitHub Actions was triggered for the implementation commits. No test is recorded as passed until the latest commit's workflow jobs finish successfully. Session 2 remains open; remaining work includes the full callable/idempotency audit, cancellation/completion cleanup, broader transaction/concurrency tests, and fixing every failure found by CI before moving to Session 3.
