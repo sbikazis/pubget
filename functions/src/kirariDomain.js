@@ -420,7 +420,7 @@ function hashtagContextFromReels(items, hashtag, scanned) {
     hashtag,
     reelCount: items.length,
     scanned,
-    complete: scanned === items.length,
+    complete: scanned < KIRARI.hashtagContextScan,
     relatedHashtags: top(tags),
     anime: top(anime),
     characters: top(characters),
