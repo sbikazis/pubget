@@ -202,6 +202,8 @@ final class KirariCopy {
   String get moderationEvidence => _strings.pick('Evidence', 'الدليل');
   String get moderationApprove => _strings.pick('Approve', 'موافقة');
   String get moderationReject => _strings.pick('Reject', 'رفض');
+  String get moderationRestrict => _strings.pick('Restrict', 'تقييد');
+  String get moderationRestricted => _strings.pick('Content restricted.', 'تم تقييد المحتوى.');
   String get moderationApproved => _strings.pick('Content approved.', 'تمت الموافقة على المحتوى.');
   String get moderationRejected => _strings.pick('Content rejected.', 'تم رفض المحتوى.');
   String get moderationReviewFailed => _strings.pick('Review failed. Check moderator access and retry.', 'فشلت المراجعة. تحقق من صلاحيات المراجع وحاول مجددًا.');
