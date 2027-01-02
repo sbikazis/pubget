@@ -44,7 +44,7 @@ const KIRARI_APPEALABLE_MODERATION = new Set([
 // personalized feeds always require an authenticated viewer.
 const KIRARI_PUBLIC_READS = new Set([
   "getFeed", "getHashtagFeed", "getReel", "getReelsByAudio",
-  "getCreatorReels", "getAudioLibrary", "getComments",
+  "getCreatorReels", "getAudioLibrary", "getAudioTrack", "getComments",
 ]);
 
 const DIVERSITY_CAPS = Object.freeze({
