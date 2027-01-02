@@ -5,7 +5,7 @@ const admin = require("firebase-admin");
 const { nextPhase, durationOf, PHASE_MESSAGES } = require("./phaseFlow");
 const { resolveNight } = require("./nightResolver");
 const { resolveVotes } = require("./voteResolver");
-const { checkWinCondition } = require("./winConditionChecker");
+const { checkWinCondition, recoverFinishedGame } = require("./winConditionChecker");
 const { postFromActivity } = require("../chatCardWriter");
 const { toMafiaActivity } = require("./mafiaActivity");
 
@@ -36,6 +36,18 @@ const processPhaseTransitions = onSchedule("every 1 minutes", async () => {
     if (turnEndsAt?.toMillis?.() <= Date.now()) {
       await advanceDiscussionTurn(doc.id);
     }
+  }
+
+  // A process can stop after GAME_OVER is committed but before history or
+  // rewards finish. Recover only explicitly pending finalizations; each side
+  // effect has its own idempotency guard.
+  const pendingFinalizations = await db.collection("mafia_games")
+    .where("status", "==", "GAME_OVER")
+    .where("finalizationState", "==", "pending")
+    .limit(50)
+    .get();
+  for (const doc of pendingFinalizations.docs) {
+    await recoverFinishedGame(doc.id, doc.data());
   }
 });
 
