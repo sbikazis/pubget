@@ -666,7 +666,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: const Text('Give Respect'),
+          title: Text(KirariCopy.of(context).giveRespect),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -678,8 +678,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: const Text('Give')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(KirariCopy.of(context).cancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: Text(KirariCopy.of(context).give)),
           ],
         ),
       ),
@@ -860,7 +860,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'not_interested', child: Text(copy.notInterested)),
                       PopupMenuItem(value: 'mute', child: Text(copy.muteCreator)),
-                      const PopupMenuItem(value: 'block', child: Text('Block creator')),
+                      PopupMenuItem(value: 'block', child: Text(copy.blockCreator)),
                       PopupMenuItem(value: 'report', child: Text(copy.report)),
                     ],
                   ),
@@ -1191,7 +1191,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                 child: _loading
                     ? const PubgetPageLoading()
                     : _comments.isEmpty
-                        ? const Center(child: Text('No comments yet.'))
+                        ? Center(child: Text(copy.noCommentsYet))
                         : ListView.builder(
                             itemCount: _comments.length + (_hasMore ? 1 : 0),
                             itemBuilder: (context, index) {
@@ -1205,7 +1205,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             child: CircularProgressIndicator(strokeWidth: 2),
                                           )
                                         : const Icon(Icons.expand_more),
-                                    label: Text(_loadingMore ? 'Loading…' : 'Load more comments'),
+                                    label: Text(_loadingMore ? copy.loading : copy.loadMoreComments),
                                   ),
                                 );
                               }
@@ -1242,7 +1242,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                     if (item['creatorComment'] == true)
                                       const Chip(
                                         visualDensity: VisualDensity.compact,
-                                        label: Text('Creator'),
+                                        label: Text(copy.creator),
                                       ),
                                   ],
                                 ),
@@ -1318,8 +1318,8 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             child: Text(item['pinned'] == true ? copy.unpinComment : copy.pinComment),
                                           ),
                                         if (authorId == widget.currentUserId || _isReelCreator)
-                                          const PopupMenuItem(value: 'delete', child: Text('Delete comment')),
-                                        const PopupMenuItem(value: 'report', child: Text('Report comment')),
+                                          PopupMenuItem(value: 'delete', child: Text(copy.deleteComment)),
+                                        PopupMenuItem(value: 'report', child: Text(copy.reportComment)),
                                       ],
                                     ),
                                   ],
@@ -1332,7 +1332,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
               if (_replyToId != null)
                 ListTile(
                   dense: true,
-                  title: Text('Replying to @${_replyToAuthor ?? ''}'),
+                  title: Text(copy.replyingTo(_replyToAuthor ?? '')),
                   trailing: IconButton(
                     onPressed: () => setState(() { _replyToId = null; _replyToAuthor = null; }),
                     icon: const Icon(Icons.close),
