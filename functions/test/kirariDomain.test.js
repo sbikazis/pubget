@@ -575,6 +575,12 @@ test("Kirari moderation workflows accept moderators while audio publishing stays
     auth: moderator, data: { reelId: "reel-1", decision: "approved" },
   });
   assert.equal(reel.moderationStatus, "approved");
+  reel.moderationStatus = "review_pending";
+  await domain.reviewContent({
+    auth: moderator, data: { reelId: "reel-1", decision: "restricted" },
+  });
+  assert.equal(reel.status, "published");
+  assert.equal(reel.moderationStatus, "restricted");
   // A moderator-approved appeal is the only path that restores a rejected reel.
   reel.status = "rejected";
   reel.moderationStatus = "rejected";
