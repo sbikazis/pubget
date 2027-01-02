@@ -592,6 +592,7 @@ final class GameDraft {
   const GameDraft({
     this.gameId,
     this.groupId,
+    this.requestId,
     this.type = GameType.guessCharacter,
     this.title = '',
     this.description = '',
@@ -602,6 +603,8 @@ final class GameDraft {
 
   final String? gameId;
   final String? groupId;
+  /// Stable across retries of the same create request.
+  final String? requestId;
   final GameType type;
   final String title;
   final String description;
@@ -612,6 +615,7 @@ final class GameDraft {
   GameDraft copyWith({
     String? gameId,
     String? groupId,
+    String? requestId,
     GameType? type,
     String? title,
     String? description,
@@ -621,6 +625,7 @@ final class GameDraft {
   }) => GameDraft(
     gameId: gameId ?? this.gameId,
     groupId: groupId ?? this.groupId,
+    requestId: requestId ?? this.requestId,
     type: type ?? this.type,
     title: title ?? this.title,
     description: description ?? this.description,
@@ -632,6 +637,7 @@ final class GameDraft {
   Map<String, dynamic> toCallableMap() => <String, dynamic>{
     if (gameId != null) 'gameId': gameId,
     if (groupId != null) 'groupId': groupId,
+    if (requestId != null) 'requestId': requestId,
     'type': type.name,
     'title': title,
     'description': description,
