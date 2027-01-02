@@ -419,6 +419,21 @@ function createModerationDomain({
       reason,
     });
 
+    if (kind === "kirariReel" || kind === "kirariComment" ||
+        kind === "kirariAudio") {
+      const queueId = kind === "kirariReel"
+        ? "reel_" + targetId.trim()
+        : kind === "kirariAudio"
+          ? "audio_" + targetId.trim()
+          : "comment_" + data.targetParentId + "_" + targetId.trim();
+      await db.collection("kirariModerationQueue").doc(queueId).set({
+        status: "removed",
+        decision: "removed",
+        reviewedBy: staff.uid,
+        resolvedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+
     await writeAudit({
       actorId: staff.uid,
       action: "content_removed",
