@@ -56,7 +56,7 @@ final class FirebaseMafiaRepository implements MafiaRepository {
           ],
         )
         .orderBy('createdAt', descending: true)
-        .limit(limit.clamp(1, 50))
+        .limit(limit.clamp(1, 50).toInt())
         .get();
     return snapshot.docs
         .map((doc) => MafiaGame.fromMap(doc.data(), id: doc.id))
