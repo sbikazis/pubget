@@ -85,18 +85,21 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
             audioId: item['audioId'] as String? ?? '',
             decision: decision,
           );
+          break;
         case 'appeal':
           await repository.resolveKirariAppeal(
             appealId: item['appealId'] as String? ?? id,
             decision: decision,
             note: note,
           );
+          break;
         default:
           await repository.reviewContent(
             reelId: item['reelId'] as String? ?? '',
             commentId: item['commentId'] as String?,
             decision: decision,
           );
+          break;
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
