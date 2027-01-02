@@ -33,11 +33,19 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
     if (id.isEmpty) return;
     setState(() => _busyId = id);
     try {
-      await context.read<KirariRepository>().reviewContent(
-        reelId: item['reelId'] as String? ?? '',
-        commentId: item['commentId'] as String?,
-        decision: decision,
-      );
+      final repository = context.read<KirariRepository>();
+      if (item['contentType'] == 'audio') {
+        await repository.reviewAudioTrack(
+          audioId: item['audioId'] as String? ?? '',
+          decision: decision,
+        );
+      } else {
+        await repository.reviewContent(
+          reelId: item['reelId'] as String? ?? '',
+          commentId: item['commentId'] as String?,
+          decision: decision,
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(decision == 'approved' ? 'Content approved.' : 'Content rejected.')),
@@ -90,6 +98,7 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                 final item = items[index];
                 final id = item['id'] as String? ?? '';
                 final isComment = item['contentType'] == 'comment';
+                final isAudio = item['contentType'] == 'audio';
                 return Card(
                   clipBehavior: Clip.antiAlias,
                   child: Padding(
@@ -97,13 +106,21 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(isComment ? 'Reported comment' : 'Reported video',
-                          style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          isComment ? 'Reported comment' : isAudio ? 'Reported audio' : 'Reported video',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: 6),
                         Text('Reason: ${item['reason'] as String? ?? 'Community report'}'),
                         if (isComment) ...[
                           const SizedBox(height: 10),
                           Text(item['content'] as String? ?? ''),
+                        ] else if (isAudio) ...[
+                          const SizedBox(height: 10),
+                          Text(item['content'] as String? ?? ''),
+                          Text('Artist: ${item['artist'] as String? ?? 'unknown'}'),
+                          Text('License: ${item['license'] as String? ?? 'not provided'}'),
+                          Text('Attribution: ${item['attribution'] as String? ?? 'not provided'}'),
                         ] else ...[
                           if (item['videoPreviewUrl'] is String)
                             _ModerationVideoPreview(url: item['videoPreviewUrl'] as String)
