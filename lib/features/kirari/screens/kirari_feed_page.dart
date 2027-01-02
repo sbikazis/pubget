@@ -854,6 +854,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
   bool _hasMore = false;
   bool _sending = false;
   String? _pendingCommentKey;
+  String? _pendingCommentPayload;
   int _commentKeySequence = 0;
   List<PublicProfile> _mentions = <PublicProfile>[];
   String? _nextCursor;
@@ -914,8 +915,13 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
     }
   }
 
-  String _commentIdempotencyKey() {
-    return _pendingCommentKey ??= 'comment_${DateTime.now().microsecondsSinceEpoch}_${++_commentKeySequence}';
+  String _commentIdempotencyKey(String payload) {
+    if (_pendingCommentKey == null || _pendingCommentPayload != payload) {
+      _pendingCommentKey =
+          'comment_${DateTime.now().microsecondsSinceEpoch}_${++_commentKeySequence}';
+      _pendingCommentPayload = payload;
+    }
+    return _pendingCommentKey!;
   }
 
   Future<void> _chooseMention() async {
@@ -1005,7 +1011,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
       await widget.repository.addComment(
         widget.reel.id,
         text,
-        idempotencyKey: _commentIdempotencyKey(),
+        idempotencyKey: _commentIdempotencyKey('text:$text|parent:$_replyToId|mentions:${_mentions.map((profile) => profile.uid).join(',')}'),
         parentId: _replyToId,
         mentions: _mentions.map((profile) => profile.uid).toList(),
       );
@@ -1016,6 +1022,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
           _replyToAuthor = null;
           _mentions = <PublicProfile>[];
           _pendingCommentKey = null;
+          _pendingCommentPayload = null;
         });
       }
       await _load();
@@ -1037,7 +1044,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
       await widget.repository.addComment(
         widget.reel.id,
         '',
-        idempotencyKey: _commentIdempotencyKey(),
+        idempotencyKey: _commentIdempotencyKey('sticker:$key|parent:$_replyToId|mentions:${_mentions.map((profile) => profile.uid).join(',')}'),
         parentId: _replyToId,
         stickerKey: key,
         mentions: _mentions.map((profile) => profile.uid).toList(),
