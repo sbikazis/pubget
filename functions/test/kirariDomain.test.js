@@ -1544,6 +1544,17 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
   const countAfterUnpin = writes.length;
   await act("creator", "unpin");
   assert.equal(writes.length, countAfterUnpin, "repeated unpin must not write again");
+
+  for (let index = 0; index < 3; index++) {
+    values.set(`kirari/reel-1/comments/pinned-${index}`, {
+      status: "published", pinned: true, authorId: "viewer",
+    });
+  }
+  await assert.rejects(
+    act("creator", "pin"),
+    (error) => error.code === "resource-exhausted",
+  );
+  assert.equal(comment.pinned, false, "a fourth pin must not be written");
 });
 
 test("sticker comments are stored server-side with a validated catalog key", async () => {
@@ -2517,3 +2528,151 @@ test("recommendation profile reset deletes learned interests and seen history bu
   assert.equal(activeDeleted, true);
 });
 
+
+
+test("comment creation is idempotent across retries and resolves canonical mentions", async () => {
+  const values = new Map([
+    ["kirari/reel-1", {
+      status: "published", moderationStatus: "approved", creatorId: "creator",
+      hashtags: ["anime"], contentCategory: "amv",
+    }],
+    ["public_profiles/mentioned-user", { username: "canonical_fan" }],
+  ]);
+  const created = [];
+  const makeRef = (path) => ({
+    path,
+    id: path.split("/").pop(),
+    async get() {
+      const value = values.get(path);
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    collection(name) {
+      return { doc: (id) => makeRef(`${path}/${name}/${id}`) };
+    },
+  });
+  const db = {
+    collection(name) { return { doc: (id) => makeRef(`${name}/${id}`) }; },
+    async runTransaction(work) {
+      return work({
+        async get(ref) {
+          const value = values.get(ref.path);
+          return { exists: value != null, data: () => value ? { ...value } : undefined };
+        },
+        create(ref, data) {
+          created.push({ path: ref.path, data });
+          values.set(ref.path, data);
+        },
+        update(ref, patch) {
+          values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch });
+        },
+        set(ref, patch) {
+          values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch });
+        },
+        delete(ref) { values.delete(ref.path); },
+      });
+    },
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: { serverTimestamp: () => "now", increment: (value) => value },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const request = {
+    auth: { uid: "viewer" },
+    data: {
+      reelId: "reel-1",
+      text: "Great edit!",
+      mentions: ["mentioned-user"],
+      idempotencyKey: "comment-retry-key-001",
+    },
+  };
+  const first = await domain.addComment(request);
+  const retry = await domain.addComment(request);
+  assert.equal(first.commentId, retry.commentId);
+  assert.equal(created.length, 1);
+  const comment = values.get(`kirari/reel-1/comments/${first.commentId}`);
+  assert.deepEqual(comment.mentions, ["mentioned-user"]);
+  assert.deepEqual(comment.mentionMetadata, [
+    { id: "mentioned-user", username: "canonical_fan" },
+  ]);
+});
+
+test("audio detail resolves one approved reusable track and rejects hidden tracks", async () => {
+  const records = new Map([
+    ["kirariAudio/track-a", {
+      status: "approved", allowReuse: true, title: "Track A",
+      audioPath: "kirari-audio/track-a/audio.mp3",
+    }],
+    ["kirariAudio/track-hidden", {
+      status: "review_pending", allowReuse: false, title: "Hidden",
+    }],
+  ]);
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        return { doc: (id) => ({
+          async get() {
+            const data = records.get(`${name}/${id}`);
+            return { exists: data != null, data: () => data },
+          },
+        }) };
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const track = await domain.getAudioTrack({ data: { audioId: "track-a" } });
+  assert.equal(track.id, "track-a");
+  assert.equal(track.title, "Track A");
+  await assert.rejects(
+    domain.getAudioTrack({ data: { audioId: "track-hidden" } }),
+    (error) => error.code === "not-found",
+  );
+});
+
+test("audio reports are idempotent per account and suspend reuse at the review threshold", async () => {
+  const values = new Map([
+    ["kirariAudio/track-a", { status: "approved", allowReuse: true, reportsCount: 2 }],
+  ]);
+  const makeRef = (path) => ({
+    path,
+    async get() {
+      const value = values.get(path);
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    collection(name) { return { doc: (id) => makeRef(`${path}/${name}/${id}`) }; },
+  });
+  const db = {
+    collection(name) { return { doc: (id) => makeRef(`${name}/${id}`) }; },
+    async runTransaction(work) {
+      return work({
+        async get(ref) {
+          const value = values.get(ref.path);
+          return { exists: value != null, data: () => value ? { ...value } : undefined };
+        },
+        create(ref, data) { values.set(ref.path, data); },
+        update(ref, patch) { values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch }); },
+        set(ref, patch) { values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch }); },
+      });
+    },
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: { serverTimestamp: () => "now", increment: (value) => value },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const request = {
+    auth: { uid: "viewer" },
+    data: { audioId: "track-a", reason: "Rights unclear" },
+  };
+  await domain.reportAudioTrack(request);
+  await domain.reportAudioTrack(request);
+  const audio = values.get("kirariAudio/track-a");
+  assert.equal(audio.reportsCount, 3);
+  assert.equal(audio.status, "review_pending");
+  assert.equal(audio.allowReuse, false);
+  assert.equal(values.has("kirariAudio/track-a/reports/viewer"), true);
+});
