@@ -12,6 +12,7 @@ import '../../../core/links/pubget_links.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../home/repositories/home_repository.dart';
 import '../../social/models/public_profile.dart';
+import '../../social/repositories/social_repository.dart';
 import '../../groups/data/sticker_catalog.dart';
 import '../../groups/widgets/sticker_picker_sheet.dart';
 
@@ -597,6 +598,28 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }
   }
 
+  Future<void> _blockCreator(String creatorId) async {
+    try {
+      final result = await context.read<SocialRepository>().blockUser(
+        otherUserId: creatorId,
+      );
+      if (!mounted) return;
+      if (!result.isSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).actionError)),
+        );
+        return;
+      }
+      await _load(reset: true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).actionError)),
+        );
+      }
+    }
+  }
+
   Future<void> _giveRespect(String creatorId) async {
     var value = 5.0;
     final selected = await showDialog<int>(
@@ -786,6 +809,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                             );
                           }
                         }
+                      } else if (value == 'block') {
+                        await _blockCreator(reel.creatorId);
                       } else {
                         await _runAction(reel.id, value, index: index);
                       }
@@ -793,8 +818,30 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'not_interested', child: Text(copy.notInterested)),
                       PopupMenuItem(value: 'mute', child: Text(copy.muteCreator)),
+                      const PopupMenuItem(value: 'block', child: Text('Block creator')),
                       PopupMenuItem(value: 'report', child: Text(copy.report)),
                     ],
+                  ),
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: 'Share',
+                    onPressed: () async {
+                      final url = PubgetLinks.reel(reel.id);
+                      await PubgetLinks.share(
+                        context,
+                        url: url,
+                        title: 'Pubget Reel',
+                        type: 'kirari_reel',
+                        text: PubgetLinks.editShareText(
+                          caption: reel.caption,
+                          url: url,
+                        ),
+                      );
+                      if (context.read<AuthProvider>().currentUser != null) {
+                        await _runAction(reel.id, 'share', index: index);
+                      }
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 24),
                   ),
                   if (reel.audioId != null && reel.audioId!.isNotEmpty)
                     IconButton(
