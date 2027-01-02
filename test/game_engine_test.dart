@@ -87,6 +87,15 @@ void main() {
         GameTypeRegistry.configurationFor(GameType.mafia).minPlayers,
         7,
       );
+      final guess = GameTypeRegistry.configurationFor(GameType.guessCharacter);
+      final chain = GameTypeRegistry.configurationFor(GameType.animeChain);
+      final emoji = GameTypeRegistry.configurationFor(GameType.emojiAnimeGuess);
+      expect(guess.roundCount, 5);
+      expect(guess.timerSeconds, 20);
+      expect(chain.roundCount, 8);
+      expect(chain.timerSeconds, 25);
+      expect(emoji.roundCount, 1);
+      expect(emoji.timerSeconds, 25);
     });
 
     test('unknown game type lookup returns null', () {
