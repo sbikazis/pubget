@@ -15,7 +15,7 @@ const MAX_PLAYERS = 15;
 
 async function cancelInvalidStartingGame(gameId, owner) {
   const gameRef = db.collection("mafia_games").doc(gameId);
-  return db.runTransaction(async (tx) => {
+  const cancelled = await db.runTransaction(async (tx) => {
     const game = await tx.get(gameRef);
     if (!game.exists || game.data().status !== "STARTING" ||
         game.data().roleAssignmentClaim?.owner !== owner) return false;
@@ -39,6 +39,21 @@ async function cancelInvalidStartingGame(gameId, owner) {
     }
     return true;
   });
+  if (cancelled) {
+    const fresh = await gameRef.get();
+    const groupId = fresh.exists ? fresh.data().groupId : null;
+    if (groupId) {
+      await postFromActivity(
+        db,
+        admin.firestore.FieldValue,
+        toMafiaActivity(
+          { type: "GameCancelled", actorId: "system", payload: { reason: "invalid_starting_roster" } },
+          { id: gameId, groupId, type: "mafia" },
+        ),
+      );
+    }
+  }
+  return cancelled;
 }
 
 // Master Spec 13.3 fixes the registry and demands a deterministic, server-side
