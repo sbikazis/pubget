@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../app/app_router.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_image_loader.dart';
 import '../../../core/widgets/pubget_states.dart';
@@ -12,11 +13,9 @@ import '../../edits/models/edit_models.dart';
 import '../../edits/repositories/edits_repository.dart';
 import '../../edits/widgets/reel_metadata.dart';
 import '../../kirari/data/kirari_repository.dart';
-import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 
-/// Canonical `/hashtag/:tag` surface: tag name, Reel count and the Reels
-/// already tagged with it (the `hashtags` field on the Reel document).
+/// Canonical hashtag surface for legacy Edits and paginated Kirari content.
 class HashtagPage extends StatefulWidget {
   const HashtagPage({required this.tag, super.key});
 
@@ -31,32 +30,75 @@ class HashtagPage extends StatefulWidget {
 class _HashtagPageState extends State<HashtagPage> {
   List<Edit> _reels = const <Edit>[];
   List<KirariReel> _kirariReels = const <KirariReel>[];
+  Map<String, dynamic> _context = const <String, dynamic>{};
+  Map<String, dynamic>? _cursor;
   var _loading = true;
+  var _loadingMore = false;
+  var _hasMore = false;
+  String? _error;
 
   String get _normalizedTag =>
-      widget.tag.trim().replaceFirst(RegExp(r'^#+'), '');
+      widget.tag.trim().replaceFirst(RegExp(r'^#+'), '').toLowerCase();
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_load(reset: true));
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final results = await Future.wait([
-      context.read<EditsRepository>().getEditsByHashtag(_normalizedTag),
-      context.read<KirariRepository>().getHashtagFeed(hashtag: _normalizedTag)
-          .catchError((_) => const KirariFeedPageResult([], hasMore: false)),
-    ]);
-    final result = results[0] as dynamic;
-    final kirari = results[1] as KirariFeedPageResult;
-    if (!mounted) return;
-    setState(() {
-      _reels = result.valueOrNull ?? const <Edit>[];
-      _kirariReels = kirari.items;
-      _loading = false;
-    });
+  Future<void> _load({required bool reset}) async {
+    if (!reset && (_loadingMore || !_hasMore)) return;
+    if (reset) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _cursor = null;
+        _kirariReels = const <KirariReel>[];
+        _context = const <String, dynamic>{};
+      });
+    } else {
+      setState(() { _loadingMore = true; _error = null; });
+    }
+    try {
+      final kirari = await context.read<KirariRepository>().getHashtagFeed(
+        hashtag: _normalizedTag,
+        cursor: reset ? null : _cursor,
+      );
+      List<Edit> legacy = _reels;
+      if (reset) {
+        final result = await context.read<EditsRepository>()
+            .getEditsByHashtag(_normalizedTag);
+        legacy = result.valueOrNull ?? const <Edit>[];
+      }
+      if (!mounted) return;
+      setState(() {
+        _reels = legacy;
+        final known = _kirariReels.map((item) => item.id).toSet();
+        _kirariReels = reset
+            ? kirari.items
+            : [..._kirariReels, ...kirari.items.where((item) => !known.contains(item.id))];
+        _cursor = kirari.nextCursor;
+        _hasMore = kirari.hasMore;
+        _context = kirari.context;
+        _loading = false;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _error = 'Could not load this hashtag. Please retry.';
+      });
+    }
+  }
+
+  List<Map<String, dynamic>> get _relatedHashtags {
+    final raw = _context['relatedHashtags'];
+    if (raw is! List) return const <Map<String, dynamic>>[];
+    return raw.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
   }
 
   @override
@@ -69,49 +111,126 @@ class _HashtagPageState extends State<HashtagPage> {
       ),
       body: _loading
           ? const PubgetPageLoading()
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: <Widget>[
-                Text(
-                  '#$_normalizedTag',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ReelChip(
-                  key: const Key('hashtag-usage'),
-                  label: copy.usedInReels(_reels.length + _kirariReels.length),
-                  icon: Icons.tag,
-                  highlighted: true,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                if (_reels.isEmpty && _kirariReels.isEmpty)
-                  PubgetEmptyState(
-                    title: copy.noHashtagReels,
-                    message: copy.noHashtagReelsBody,
-                    icon: Icons.tag,
-                  )
-                else
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: <Widget>[
-                      for (final reel in _reels) ReelThumbnailTile(edit: reel),
+          : _error != null && _reels.isEmpty && _kirariReels.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: AppSpacing.sm),
+                      FilledButton.icon(
+                        onPressed: () => _load(reset: true),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                      ),
                     ],
                   ),
-                if (_kirariReels.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.lg),
-                  Text('Kirari videos', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final reel in _kirariReels)
-                    ListTile(
-                      leading: reel.coverUrl.isEmpty ? const Icon(Icons.movie) : AppImageLoader(imageUrl: reel.coverUrl, width: 56, height: 76, fit: BoxFit.cover),
-                      title: Text(reel.caption.isEmpty ? 'Kirari video' : reel.caption, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('@${reel.creatorId}'),
-                      onTap: () => AppNavigation.go(context, PubgetLinks.reelPath(reel.id)),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  children: <Widget>[
+                    Text(
+                      '#$_normalizedTag',
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                ],
-              ],
-            ),
+                    const SizedBox(height: AppSpacing.sm),
+                    ReelChip(
+                      key: const Key('hashtag-usage'),
+                      label: copy.usedInReels(
+                        (_context['reelCount'] is num
+                            ? (_context['reelCount'] as num).toInt()
+                            : 0) + _reels.length,
+                      ),
+                      icon: Icons.tag,
+                      highlighted: true,
+                    ),
+                    if (_relatedHashtags.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      Text('Related hashtags',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: AppSpacing.xs),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final tag in _relatedHashtags)
+                            if (tag['id'] is String && (tag['id'] as String).isNotEmpty)
+                              ActionChip(
+                                label: Text('#${tag['label'] ?? tag['id']}'),
+                                onPressed: () => AppNavigation.go(
+                                  context,
+                                  '/hashtag/${Uri.encodeComponent(tag['id'] as String)}',
+                                ),
+                              ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    if (_reels.isEmpty && _kirariReels.isEmpty)
+                      PubgetEmptyState(
+                        title: copy.noHashtagReels,
+                        message: copy.noHashtagReelsBody,
+                        icon: Icons.tag,
+                      )
+                    else ...<Widget>[
+                      if (_reels.isNotEmpty)
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            for (final reel in _reels)
+                              ReelThumbnailTile(edit: reel),
+                          ],
+                        ),
+                      if (_kirariReels.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.lg),
+                        Text('Kirari videos',
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: AppSpacing.sm),
+                        for (final reel in _kirariReels)
+                          ListTile(
+                            leading: reel.coverUrl.isEmpty
+                                ? const Icon(Icons.movie)
+                                : AppImageLoader(
+                                    imageUrl: reel.coverUrl,
+                                    width: 56,
+                                    height: 76,
+                                    fit: BoxFit.cover,
+                                  ),
+                            title: Text(
+                              reel.caption.isEmpty ? 'Kirari video' : reel.caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text('@${reel.creatorUsername.isNotEmpty ? reel.creatorUsername : reel.creatorId}'),
+                            onTap: () => AppNavigation.go(
+                              context,
+                              PubgetLinks.reelPath(reel.id),
+                            ),
+                          ),
+                      ],
+                    ],
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                        child: Text(_error!, textAlign: TextAlign.center),
+                      ),
+                    if (_hasMore)
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: _loadingMore ? null : () => _load(reset: false),
+                          icon: _loadingMore
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.expand_more),
+                          label: Text(_loadingMore ? 'Loading…' : 'Load more'),
+                        ),
+                      ),
+                  ],
+                ),
     );
   }
 }
