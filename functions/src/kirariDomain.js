@@ -2573,6 +2573,9 @@ async function getSavedReels(request) {
         const reelSnap = await tx.get(reel);
         if (!reelSnap.exists) fail("not-found", "The appealed reel no longer exists.");
         const currentStatus = reelSnap.data()?.status;
+        if (currentStatus === "deleted") {
+          fail("failed-precondition", "Deleted Kirari content cannot be restored by appeal.");
+        }
         assertTransition(currentStatus, "published");
         tx.update(reel, {
           status: "published",
