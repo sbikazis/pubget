@@ -4,8 +4,13 @@ import '../models/mafia_models.dart';
 abstract interface class MafiaRepository {
   Future<Result<String>> create({
     required String groupId,
-    int minPlayers = 4,
-    int maxPlayers = 8,
+    int minPlayers = MafiaLimits.minPlayers,
+    int maxPlayers = MafiaLimits.maxPlayers,
+  });
+
+  Future<Result<List<MafiaGame>>> getGroupGames(
+    String groupId, {
+    int limit = 20,
   });
 
   Future<Result<void>> join(String gameId);

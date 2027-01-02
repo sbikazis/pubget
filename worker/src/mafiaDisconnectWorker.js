@@ -42,7 +42,7 @@ function createMafiaDisconnectHandler(deps = {}) {
 
       playersSnap.docs.forEach((playerDoc) => {
         const player = playerDoc.data() || {};
-        if (player.hasLeft === true) return;
+        if (player.hasLeft === true || player.inactiveAt) return;
         if (player.isDisconnected === true) {
           const reconnectUntil = player.reconnectUntil?.toMillis?.() || 0;
           if (reconnectUntil > 0 && reconnectUntil <= now) {

@@ -13,8 +13,14 @@ final class UnavailableMafiaRepository implements MafiaRepository {
   @override
   Future<Result<String>> create({
     required String groupId,
-    int minPlayers = 4,
-    int maxPlayers = 8,
+    int minPlayers = MafiaLimits.minPlayers,
+    int maxPlayers = MafiaLimits.maxPlayers,
+  }) async => _fail();
+
+  @override
+  Future<Result<List<MafiaGame>>> getGroupGames(
+    String groupId, {
+    int limit = 20,
   }) async => _fail();
 
   @override

@@ -210,6 +210,7 @@ function seedGroup({ role = "founder" } = {}) {
     "groups/g1": { founderId: "alice", name: "G" },
     "groups/g1/members/alice": { role, userId: "alice" },
     "groups/g1/members/bob": { role: "member", userId: "bob" },
+    "groups/g1/members/charlie": { role: "member", userId: "charlie" },
     "groups/g1/members/dave": { role: "member", userId: "dave" },
     "groups/g1/roles/founder": { permissions: ["manageGames", "manageEvents"] },
     "groups/g1/roles/member": { permissions: [] },
@@ -325,6 +326,45 @@ test("mafia can be created and unknown types are rejected", async () => {
   );
 });
 
+test("concurrent joins cannot exceed lobby capacity", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Capacity", groupId: "g1", creationSource: "group_chat", maxPlayers: 2 },
+  });
+  const results = await Promise.allSettled([
+    games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+  ]);
+  assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
+  const rejected = results.find((item) => item.status === "rejected");
+  assert.equal(rejected.reason.code, "failed-precondition");
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.participantsCount, 2);
+  assert.equal(new Set(game.playerOrder).size, game.playerOrder.length);
+});
+
+test("a player rejoining a waiting lobby cannot bypass capacity or duplicate player order", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Rejoin", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.participantsCount, 2);
+  assert.deepEqual(game.playerOrder, ["alice", "bob"]);
+  await assert.rejects(
+    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "failed-precondition",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 2);
+});
+
 test("founder can create, members can join once, and start is idempotent", async () => {
   const notifications = recordingBuilder();
   const db = createFakeDb(seedGroup());
@@ -348,7 +388,7 @@ test("founder can create, members can join once, and start is idempotent", async
   assert.ok(notifications.sent.some((item) => item.type === "game_invite"));
   assert.ok(notifications.sent.some((item) => item.type === "game_started"));
   const createdCard = db.store.get(
-    `groups/g1/messages/card-game-${created.gameId}-created`,
+    `groups/g1/messages/card-game-${created.gameId}-lifecycle`,
   );
   assert.equal(createdCard.type, "game");
   assert.equal(createdCard.senderId, "system");
@@ -356,6 +396,125 @@ test("founder can create, members can join once, and start is idempotent", async
   await assert.rejects(
     games.endGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
     (error) => error.code === "failed-precondition",
+  );
+});
+
+test("startGame resumes an interrupted STARTING transition idempotently", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Recover", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    status: "STARTING",
+    currentPhase: "STARTING",
+    stateVersion: 1,
+    startedAt: new Date("2026-09-03T12:00:00Z"),
+  });
+
+  const recovered = await games.startGame({
+    auth: { uid: "alice" },
+    data: { gameId: created.gameId },
+  });
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(recovered.promoted, true);
+  assert.equal(game.status, "IN_PROGRESS");
+  assert.equal(game.publicState.engine, "guessCharacter");
+  assert.equal(game.stateVersion, 3);
+
+  const replay = await games.startGame({
+    auth: { uid: "alice" },
+    data: { gameId: created.gameId },
+  });
+  assert.equal(replay.promoted, false);
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+});
+
+test("concurrent start requests promote once and preserve one start event", async () => {
+  const db = createFakeDb(seedGroup());
+  const notifications = recordingBuilder();
+  const games = handlers(db, notifications);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Concurrent start", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  const results = await Promise.all([
+    games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
+    games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
+  ]);
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+  assert.equal(db.store.get(`games/${created.gameId}`).publicState.engine, "guessCharacter");
+  assert.equal(results.filter((item) => item.promoted).length, 1);
+  assert.equal(
+    [...db.store.entries()].filter(([path, value]) =>
+      path.includes(`games/${created.gameId}/events/`) && value.type === "game_started").length,
+    1,
+  );
+  assert.equal(notifications.sent.filter((item) => item.type === "game_started").length, 1);
+});
+
+test("only the creator or a game manager can recover a STARTING game", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Protected recovery", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    status: "STARTING",
+    currentPhase: "STARTING",
+    stateVersion: 1,
+  });
+  await assert.rejects(
+    games.startGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "STARTING");
+});
+
+test("createGame requestId is idempotent and rejects a conflicting replay", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      type: "guessCharacter",
+      title: "One creation",
+      groupId: "g1",
+      creationSource: "group_chat",
+      requestId: "create-once-1",
+    },
+  };
+  const first = await games.createGame(request);
+  const replay = await games.createGame(request);
+  assert.equal(replay.gameId, first.gameId);
+  assert.equal(
+    [...db.store.keys()].filter((path) =>
+      path.startsWith("games/") && path.split("/").length === 2).length,
+    1,
+  );
+  const creationLimit = [...db.store.entries()].find(([path]) =>
+    path.startsWith("gameCreationLimits/alice_"));
+  assert.equal(creationLimit[1].createdCount, 1);
+  await assert.rejects(
+    games.createGame({
+      ...request,
+      data: { ...request.data, title: "Different payload" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    games.createGame({
+      ...request,
+      data: { ...request.data, requestId: "bad/request" },
+    }),
+    (error) => error.code === "invalid-argument",
   );
 });
 
@@ -378,6 +537,43 @@ test("join after start and actions from non-participants are rejected", async ()
       data: { gameId: created.gameId, actionType: "submit" },
     }),
     (error) => error.code === "permission-denied",
+  );
+});
+
+test("clientActionId receipts are isolated per player", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Scoped action IDs", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  let game = db.store.get(`games/${created.gameId}`);
+  await games.submitGameAction({
+    auth: { uid: "alice" },
+    data: {
+      gameId: created.gameId,
+      actionType: "select",
+      payload: { characterId: "jikan:2001", stateVersion: game.stateVersion },
+      clientActionId: "shared-client-key",
+    },
+  });
+  game = db.store.get(`games/${created.gameId}`);
+  await games.submitGameAction({
+    auth: { uid: "bob" },
+    data: {
+      gameId: created.gameId,
+      actionType: "select",
+      payload: { characterId: "jikan:2003", stateVersion: game.stateVersion },
+      clientActionId: "shared-client-key",
+    },
+  });
+  game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.publicState.phase, "ask");
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    2,
   );
 });
 
@@ -424,6 +620,86 @@ test("submitAction is idempotent and rejects impersonation", async () => {
   );
 });
 
+test("submitGameAction rejects a stale stateVersion without writing an action", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Versioned", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const game = db.store.get(`games/${created.gameId}`);
+  const currentPlayer = game.publicState.currentPlayerId;
+  const staleVersion = game.stateVersion - 1;
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: currentPlayer },
+      data: {
+        gameId: created.gameId,
+        actionType: "guess",
+        payload: { animeId: "jikan:1001", stateVersion: staleVersion },
+        clientActionId: "stale-action",
+      },
+    }),
+    (error) => error.code === "aborted",
+  );
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    0,
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, game.stateVersion);
+});
+
+test("resign enforces stateVersion, writes history, and replays exactly once", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Resign safely", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const started = db.store.get(`games/${created.gameId}`);
+  const playerId = started.publicState.currentPlayerId;
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: playerId },
+      data: {
+        gameId: created.gameId,
+        actionType: "resign",
+        payload: { stateVersion: started.stateVersion - 1 },
+        clientActionId: "stale-resign",
+      },
+    }),
+    (error) => error.code === "aborted",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+  const currentVersion = db.store.get(`games/${created.gameId}`).stateVersion;
+  const request = {
+    auth: { uid: playerId },
+    data: {
+      gameId: created.gameId,
+      actionType: "resign",
+      payload: { stateVersion: currentVersion },
+      clientActionId: "resign-once",
+    },
+  };
+  const first = await games.submitGameAction(request);
+  const replay = await games.submitGameAction(request);
+  assert.equal(first.result.summary.reason, "resign");
+  assert.equal(replay.replay, true);
+  assert.equal(replay.result.summary.reason, "resign");
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "COMPLETED");
+  assert.equal(db.store.get(`games/${created.gameId}`).joinLocked, true);
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, currentVersion + 1);
+  assert.ok(db.store.get(`game_history/${created.gameId}`));
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    1,
+  );
+});
+
 test("non-members cannot join and cannot force completion", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
@@ -432,7 +708,7 @@ test("non-members cannot join and cannot force completion", async () => {
     data: { type: "guessCharacter", title: "Guess", groupId: "g1", creationSource: "group_chat" },
   });
   await assert.rejects(
-    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "outsider" }, data: { gameId: created.gameId } }),
     (error) => error.code === "permission-denied",
   );
   await assert.rejects(
@@ -460,8 +736,20 @@ test("pause, resume, and admin end are rejected; cancellation is authoritative",
     (error) => error.code === "failed-precondition");
   await assert.rejects(games.endGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
     (error) => error.code === "failed-precondition");
+  db.store.set("groups/g1", {
+    ...db.store.get("groups/g1"),
+    activeGameId: created.gameId,
+    gameStatus: "IN_PROGRESS",
+    hasRunningGame: true,
+  });
   await games.cancelGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "CANCELLED");
+  assert.equal(db.store.get(`games/${created.gameId}`).deadlineAt, null);
+  assert.equal(db.store.get(`games/${created.gameId}`).waitingDeadlineAt, null);
+  assert.equal(db.store.get("groups/g1").activeGameId, undefined);
+  assert.equal(db.store.get("groups/g1").hasRunningGame, false);
+  const cancelledCard = db.store.get(`groups/g1/messages/card-game-${created.gameId}-lifecycle`);
+  assert.equal(cancelledCard.gameActivity.kind, "cancelled");
 });
 
 test("leave is idempotent and concurrent joins do not duplicate participants", async () => {
@@ -476,11 +764,13 @@ test("leave is idempotent and concurrent joins do not duplicate participants", a
     games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
   ]);
   assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 2);
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 1);
   await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 1);
   const bob = db.store.get(`games/${created.gameId}/participants/bob`);
   assert.equal(bob.status, "left");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 2);
 });
 
 test("initialize moves a created game to waiting", async () => {
@@ -491,8 +781,14 @@ test("initialize moves a created game to waiting", async () => {
     data: { type: "guessCharacter", title: "Draft", groupId: "g1", asDraft: true, creationSource: "group_chat" },
   });
   assert.equal(created.status, "CREATED");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 0);
   await games.initializeGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "WAITING");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 1);
+  assert.equal(
+    db.store.get(`games/${created.gameId}/events/${created.gameId}_initialized`).type,
+    "game_initialized",
+  );
 });
 
 test("games post chat cards through the activity contract, not groupChat internals", async () => {
@@ -562,6 +858,39 @@ test("processExpiredGames queries eligible deadlines and stays bounded", async (
   const second = await games.processExpiredGames();
   assert.ok(second.scanned <= 50);
 });
+test("joining an expired waiting game clears its group pointer before returning deadline-exceeded", async () => {
+  const now = new Date("2026-09-03T12:00:00Z");
+  const db = createFakeDb(seedGroup());
+  const games = createGamesDomain({
+    db,
+    FieldValue,
+    HttpsError: TestHttpsError,
+    clock: { now: () => now },
+    postChatCard: async () => {},
+  });
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Expired", groupId: "g1", creationSource: "group_chat" },
+  });
+  db.store.set("groups/g1", {
+    ...db.store.get("groups/g1"),
+    activeGameId: created.gameId,
+    gameStatus: "WAITING",
+    hasRunningGame: true,
+  });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    waitingDeadlineAt: new Date("2026-09-03T11:00:00Z"),
+  });
+  await assert.rejects(
+    games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "deadline-exceeded",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "CANCELLED");
+  assert.equal(db.store.get("groups/g1").activeGameId, undefined);
+  assert.equal(db.store.get("groups/g1").hasRunningGame, false);
+});
+
 test("an empty waiting game is cancelled by timeout and stops being announced", async () => {
   const now = new Date("2026-09-03T12:00:00Z");
   const db = createFakeDb(seedGroup());
@@ -598,7 +927,7 @@ test("an empty waiting game is cancelled by timeout and stops being announced", 
   assert.equal(group.activeGameId, undefined);
   assert.equal(group.hasRunningGame, false);
   // The Join affordance is replaced in place instead of being left behind.
-  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
+  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-lifecycle`);
   assert.equal(card.type, "game");
   assert.equal(card.senderId, "system");
   assert.equal(card.gameActivity.status, "cancelled");

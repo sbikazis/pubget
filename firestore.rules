@@ -125,6 +125,12 @@ service cloud.firestore {
       return mafiaGroupMember(gameId) &&
         exists(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid));
     }
+    function mafiaAlivePlayer(gameId) {
+      return mafiaPlayer(gameId) &&
+        get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)).data.isAlive == true &&
+        get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)).data.hasLeft != true &&
+        !(mafiaGame(gameId).data.status in ['GAME_OVER', 'CANCELLED']);
+    }
     function mafiaGame(gameId) {
       return get(/databases/$(database)/documents/mafia_games/$(gameId));
     }
@@ -160,48 +166,6 @@ service cloud.firestore {
         request.resource.data.canVote == true &&
         request.resource.data.canUseAbility == true &&
         request.resource.data.revealedRole == false;
-    }
-    function mafiaGameCreate(gameId) {
-      return signedIn() && groupMember(request.resource.data.groupId) &&
-        group(request.resource.data.groupId).data.hasRunningGame == false &&
-        request.resource.data.createdBy == request.auth.uid &&
-        request.resource.data.keys().hasOnly([
-          'groupId','createdBy','createdAt','version','status','currentPhase',
-          'currentDay','currentNight','playersCount','maxPlayers','minPlayers',
-          'winner','countdownEndsAt','phaseEndsAt','serverStartedAt','serverEndsAt',
-          'isLocked','startedAt','endedAt','rewardsDistributed','historyWritten'
-        ]) &&
-        request.resource.data.status == 'WAITING' &&
-        request.resource.data.currentPhase == 'WAITING' &&
-        request.resource.data.currentDay == 0 &&
-        request.resource.data.currentNight == 0 &&
-        request.resource.data.playersCount == 1 &&
-        request.resource.data.maxPlayers is int &&
-        request.resource.data.minPlayers is int &&
-        request.resource.data.minPlayers >= 2 &&
-        request.resource.data.minPlayers <= request.resource.data.maxPlayers &&
-        request.resource.data.maxPlayers <= 50 &&
-        request.resource.data.createdAt is timestamp &&
-        request.resource.data.countdownEndsAt is timestamp &&
-        // Clients create a 120-second lobby.  The lower bound rejects stale
-        // timestamps while allowing ordinary request latency; the upper bound
-        // prevents a client from pinning a group with a far-future lobby.
-        request.resource.data.countdownEndsAt >= request.time + duration.value(60, 's') &&
-        request.resource.data.countdownEndsAt <= request.time + duration.value(180, 's') &&
-        request.resource.data.isLocked == false &&
-        request.resource.data.winner == null &&
-        request.resource.data.phaseEndsAt == null &&
-        request.resource.data.serverStartedAt == null &&
-        request.resource.data.serverEndsAt == null &&
-        request.resource.data.startedAt == null &&
-        request.resource.data.endedAt == null &&
-        request.resource.data.rewardsDistributed == false &&
-        request.resource.data.historyWritten == false &&
-        existsAfter(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)) &&
-        getAfter(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)).data.userId == request.auth.uid &&
-        getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.activeGameId == gameId &&
-        getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.gameStatus == 'WAITING' &&
-        getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.hasRunningGame == true;
     }
     function mafiaJoinCounterUpdate(gameId) {
       return resource.data.status == 'WAITING' &&
@@ -1449,7 +1413,8 @@ service cloud.firestore {
     // lobby and submit bounded intent; all authoritative state remains server-owned.
     match /mafia_games/{gameId} {
       allow read: if signedIn() && groupMember(resource.data.groupId);
-      allow create: if mafiaGameCreate(gameId);
+      // Mafia creation is rank-gated inside createMafiaGame; never allow direct client writes.
+      allow create: if false;
       allow update: if mafiaJoinCounterUpdate(gameId) || mafiaLeaveCounterUpdate(gameId);
       allow delete: if false;
       match /players/{uid} {
@@ -1484,7 +1449,7 @@ service cloud.firestore {
       match /events/{eventId} { allow read: if mafiaGroupMember(gameId); allow write: if false; }
       match /action_receipts/{receiptId} { allow read, write: if false; }
       match /mafia_messages/{messageId} {
-        allow read: if mafiaPlayer(gameId) &&
+        allow read: if mafiaAlivePlayer(gameId) &&
           get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)/private/data).data.role
             in ['mafia', 'don'];
         allow write: if false;

@@ -11,6 +11,8 @@ final class GameCapabilities {
     this.groupRequired = true,
     this.minPlayers = 1,
     this.maxPlayers = 16,
+    this.defaultRoundCount = 5,
+    this.defaultTimerSeconds = 20,
   });
 
   final bool usesRounds;
@@ -18,6 +20,8 @@ final class GameCapabilities {
   final bool groupRequired;
   final int minPlayers;
   final int maxPlayers;
+  final int defaultRoundCount;
+  final int defaultTimerSeconds;
 }
 
 /// Metadata + capability flags for a registered game type.
@@ -82,9 +86,11 @@ abstract final class GameTypeRegistry {
       implemented: true,
       capabilities: GameCapabilities(
         usesScoring: true,
-        usesRounds: true,
+        usesRounds: false,
         minPlayers: 2,
         maxPlayers: 2,
+        defaultRoundCount: 1,
+        defaultTimerSeconds: 20,
       ),
       winCondition: 'Guess the other player\'s secret character.',
       rules:
@@ -105,6 +111,8 @@ abstract final class GameTypeRegistry {
         usesScoring: true,
         minPlayers: 2,
         maxPlayers: 2,
+        defaultRoundCount: 8,
+        defaultTimerSeconds: 25,
       ),
       winCondition: 'Hold the highest score when the chain ends.',
       rules:
@@ -125,6 +133,8 @@ abstract final class GameTypeRegistry {
         usesRounds: true,
         minPlayers: 2,
         maxPlayers: 4,
+        defaultRoundCount: 1,
+        defaultTimerSeconds: 25,
       ),
       winCondition: 'Most correct guesses across the rounds.',
       rules:
@@ -192,13 +202,12 @@ abstract final class GameTypeRegistry {
   /// Default configuration for a type. Only implemented options are filled.
   static GameConfiguration configurationFor(GameType type) {
     final spec = of(type);
-    final quiz = spec.capabilities.usesRounds && spec.capabilities.usesScoring;
     return GameConfiguration(
       minPlayers: spec.capabilities.minPlayers,
       maxPlayers: spec.capabilities.maxPlayers,
       usesRounds: spec.capabilities.usesRounds,
-      roundCount: quiz ? 5 : 1,
-      timerSeconds: quiz ? 20 : 45,
+      roundCount: spec.capabilities.defaultRoundCount,
+      timerSeconds: spec.capabilities.defaultTimerSeconds,
       difficulty: 'normal',
     );
   }

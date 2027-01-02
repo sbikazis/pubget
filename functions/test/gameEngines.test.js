@@ -436,3 +436,154 @@ test("emoji guess timeout advances without scoring the current player", async ()
   assert.notEqual(after.publicState.currentPlayerId, before);
   assert.equal(after.publicState.scores[before], 0);
 });
+
+test("emoji guess uses the configured per-player turn count instead of forcing three rounds", async () => {
+  async function startEmoji(roundCount) {
+    const db = createFakeDb(seed());
+    const games = domain(db);
+    const created = await games.createGame({
+      auth: { uid: "alice" },
+      data: {
+        type: "emojiAnimeGuess",
+        title: "Emoji rounds",
+        groupId: "g1",
+        creationSource: "group_chat",
+        ...(roundCount == null ? {} : { configuration: { roundCount } }),
+      },
+    });
+    await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+    await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+    return db.store.get(`games/${created.gameId}`);
+  }
+
+  const defaults = await startEmoji();
+  assert.equal(defaults.configuration.roundCount, 1);
+  assert.equal(defaults.publicState.totalTurns, 2);
+
+  const extended = await startEmoji(3);
+  assert.equal(extended.configuration.roundCount, 3);
+  assert.equal(extended.publicState.totalTurns, 6);
+});
+
+test("emoji guess rejects an authenticated group member who is not in the match roster", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Roster guard", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}/participants/dave`, {
+    gameId: created.gameId,
+    userId: "dave",
+    status: "active",
+  });
+  const secret = db.store.get(`games/${created.gameId}/secret/round`);
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: "dave" },
+      data: {
+        gameId: created.gameId,
+        actionType: "guess",
+        payload: { animeId: secret.targetAnimeId },
+        clientActionId: "outsider-guess",
+      },
+    }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).publicState.scores.dave, undefined);
+});
+
+test("guess character completes a full ask, answer, wrong guess, and correct guess cycle", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db);
+  const gameId = await startGuess(db, games);
+  const initial = db.store.get(`games/${gameId}`).publicState;
+  const asker = initial.currentPlayerId;
+  const answerer = asker === "alice" ? "bob" : "alice";
+
+  await games.submitGameAction({
+    auth: { uid: asker },
+    data: { gameId, actionType: "ask", payload: { question: "Is the character a pirate?" }, clientActionId: "ask-1" },
+  });
+  let state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.phase, "answer");
+  assert.equal(state.answeringPlayerId, answerer);
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: asker },
+      data: { gameId, actionType: "answer", payload: { answer: "yes" }, clientActionId: "answer-wrong-actor" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+
+  await games.submitGameAction({
+    auth: { uid: answerer },
+    data: { gameId, actionType: "answer", payload: { answer: "yes" }, clientActionId: "answer-1" },
+  });
+  state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.phase, "ask");
+  assert.equal(state.currentPlayerId, answerer);
+
+  await games.submitGameAction({
+    auth: { uid: answerer },
+    data: {
+      gameId,
+      actionType: "guess",
+      payload: { characterId: "jikan:2002" },
+      clientActionId: "wrong-guess-1",
+    },
+  });
+  state = db.store.get(`games/${gameId}`).publicState;
+  assert.equal(state.currentPlayerId, asker);
+  assert.equal(state.lastAction.type, "wrong_guess");
+
+  await games.submitGameAction({
+    auth: { uid: asker },
+    data: {
+      gameId,
+      actionType: "guess",
+      payload: { characterId: "jikan:2003" },
+      clientActionId: "correct-guess-1",
+    },
+  });
+  const finished = db.store.get(`games/${gameId}`);
+  assert.equal(finished.status, "COMPLETED");
+  assert.deepEqual(finished.result.winnerIds, [asker]);
+});
+
+test("emoji guess advances with zero points after every eligible player answers incorrectly", async () => {
+  const db = createFakeDb(seed());
+  const games = domain(db, { random: () => 0 });
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "No correct guesses", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.joinGame({ auth: { uid: "dave" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const first = db.store.get(`games/${created.gameId}`);
+  assert.equal(first.publicState.currentPlayerId, "alice");
+  assert.equal(first.publicState.totalTurns, 3);
+  const wrongAnimeId = "jikan:1002";
+
+  await games.submitGameAction({
+    auth: { uid: "bob" },
+    data: { gameId: created.gameId, actionType: "guess", payload: { animeId: wrongAnimeId }, clientActionId: "wrong-bob" },
+  });
+  let after = db.store.get(`games/${created.gameId}`);
+  assert.deepEqual(after.publicState.answeredPlayerIds, ["bob"]);
+  assert.equal(after.publicState.currentPlayerId, "alice");
+
+  await games.submitGameAction({
+    auth: { uid: "dave" },
+    data: { gameId: created.gameId, actionType: "guess", payload: { animeId: wrongAnimeId }, clientActionId: "wrong-dave" },
+  });
+  after = db.store.get(`games/${created.gameId}`);
+  assert.equal(after.publicState.turnIndex, 1);
+  assert.equal(after.publicState.currentPlayerId, "bob");
+  assert.equal(after.publicState.scores.bob, 0);
+  assert.equal(after.publicState.scores.dave, 0);
+  assert.equal(after.publicState.lastReveal.correct, false);
+});

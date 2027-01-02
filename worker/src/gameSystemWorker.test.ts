@@ -26,7 +26,7 @@ describe("Worker game system", () => {
     expect(card).toMatchObject({
       groupId: "g1",
       type: "game",
-      messageId: "card-game-gm1-created",
+      messageId: "card-game-gm1-lifecycle",
     });
     expect(card.text).toContain("Anime Chain");
     expect(chatCards.adminChatCardDocument(card).senderId).toBe("system");

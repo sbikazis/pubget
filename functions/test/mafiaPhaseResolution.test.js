@@ -15,7 +15,7 @@ if (admin.apps.length === 0) {
 
 const { resolveNight } = require("../src/mafia/nightResolver");
 const { resolveVotes } = require("../src/mafia/voteResolver");
-const { checkWinCondition } = require("../src/mafia/winConditionChecker");
+const { checkWinCondition, recoverFinishedGame } = require("../src/mafia/winConditionChecker");
 
 const TIMESTAMP_MARKER = "__timestamp__";
 const DELETE_MARKER = "__delete__";
@@ -421,6 +421,31 @@ test("a re-vote tie opens one re-vote and never executes anyone", async () => {
   assert.equal(db.store.get("mafia_games/g1/players/t2").isAlive, true);
 });
 
+test("concurrent tie resolution advances the vote round only once", async () => {
+  const db = createFakeDb({
+    "mafia_games/g1": voteGame(),
+    ...playerDoc("t1", "citizen", "citizens"),
+    ...playerDoc("t2", "citizen", "citizens"),
+    ...playerDoc("t3", "citizen", "citizens"),
+    ...playerDoc("t4", "citizen", "citizens"),
+    "mafia_games/g1/votes/v1": { dayNumber: 2, voteRound: 1, voterId: "t1", targetId: "t2" },
+    "mafia_games/g1/votes/v2": { dayNumber: 2, voteRound: 1, voterId: "t2", targetId: "t1" },
+    "mafia_games/g1/votes/v3": { dayNumber: 2, voteRound: 1, voterId: "t3", targetId: "t1" },
+    "mafia_games/g1/votes/v4": { dayNumber: 2, voteRound: 1, voterId: "t4", targetId: "t2" },
+  });
+  const deps = { db };
+  const results = await Promise.all([
+    resolveVotes("g1", { currentDay: 2 }, deps),
+    resolveVotes("g1", { currentDay: 2 }, deps),
+    resolveVotes("g1", { currentDay: 2 }, deps),
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  const game = db.store.get("mafia_games/g1");
+  assert.equal(game.voteRound, 2, "duplicate schedulers must not advance to round three");
+  assert.deepEqual(game.resolvedVoteRounds, ["2:1"]);
+  assert.equal(game.currentPhase, "VOTING");
+});
+
 test("a second tie skips the elimination and moves on", async () => {
   const db = createFakeDb({
     "mafia_games/g1": voteGame({ voteRound: 2, revoteCandidates: ["t1", "t2"] }),
@@ -492,6 +517,37 @@ test("a re-vote never re-counts the first round's ballots", async () => {
   assert.deepEqual(game.resolvedVoteRounds, ["2:2"]);
   assert.equal(db.store.get("mafia_games/g1/players/t1").isAlive, true);
   assert.equal(db.store.get("mafia_games/g1/players/t2").isAlive, true);
+});
+
+test("pending GAME_OVER finalization recovers history and rewards idempotently", async () => {
+  const db = createFakeDb({
+    "mafia_games/g1": {
+      status: "GAME_OVER",
+      currentPhase: "GAME_OVER",
+      winner: "citizens",
+      groupId: "g1",
+      finalizationState: "pending",
+      rewardsDistributed: false,
+      historyWritten: false,
+    },
+    ...playerDoc("m1", "mafia", "mafias", false),
+    ...playerDoc("town", "citizen", "citizens", true),
+  });
+  let historyCalls = 0;
+  let rewardCalls = 0;
+  const deps = {
+    db,
+    writeHistory: async () => { historyCalls += 1; },
+    distributeRewards: async () => { rewardCalls += 1; },
+    postFromActivity: async () => null,
+  };
+  assert.equal(await recoverFinishedGame("g1", deps), true);
+  assert.equal(db.store.get("mafia_games/g1").finalizationState, "complete");
+  assert.equal(historyCalls, 1);
+  assert.equal(rewardCalls, 1);
+  assert.equal(await recoverFinishedGame("g1", deps), false);
+  assert.equal(historyCalls, 1);
+  assert.equal(rewardCalls, 1);
 });
 
 test("a finished game reveals every final role", async () => {

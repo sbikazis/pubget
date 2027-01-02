@@ -24,6 +24,16 @@ const MAFIA_ROLES = new Set(["mafia", "don"]);
  * domain run unchanged behind Firebase Functions and behind the Worker's
  * Firestore gateway, so the callable contract cannot drift.
  */
+function isDeadlineExpired(value, nowMs = Date.now()) {
+  if (!value) return false;
+  const deadlineMs = typeof value.toMillis === "function"
+    ? value.toMillis()
+    : value instanceof Date
+      ? value.getTime()
+      : Number(value);
+  return Number.isFinite(deadlineMs) && deadlineMs <= nowMs;
+}
+
 function createMafiaActions(dependencies = {}) {
   const {
     db, FieldValue, Timestamp, HttpsError, checkWinCondition,
@@ -120,7 +130,8 @@ function createMafiaActions(dependencies = {}) {
           createdAt: FieldValue.serverTimestamp(),
         });
       } else if (type === "night_action") {
-        if (phase !== "NIGHT" || !NIGHT_ROLES.has(privateData.role)) {
+        if (phase !== "NIGHT" || !NIGHT_ROLES.has(privateData.role) ||
+            player.canUseAbility === false || isDeadlineExpired(game.phaseEndsAt)) {
           throw new HttpsError("failed-precondition", "This role cannot act now.");
         }
         if (!string(targetId)) throw new HttpsError("invalid-argument", "A target is required.");
@@ -145,7 +156,8 @@ function createMafiaActions(dependencies = {}) {
           submittedAt: FieldValue.serverTimestamp(),
         });
       } else if (type === "vote") {
-        if (phase !== "VOTING" || player.canVote === false) {
+        if (phase !== "VOTING" || player.canVote === false ||
+            isDeadlineExpired(game.phaseEndsAt)) {
           throw new HttpsError("failed-precondition", "Voting is not open.");
         }
         if (!string(targetId) || targetId === uid) {
@@ -169,7 +181,8 @@ function createMafiaActions(dependencies = {}) {
           time: FieldValue.serverTimestamp(),
         });
       } else if (type === "end_turn") {
-        if (phase !== "DISCUSSION" || game.currentSpeakerId !== uid) {
+        if (phase !== "DISCUSSION" || game.currentSpeakerId !== uid ||
+            isDeadlineExpired(game.turnEndsAt)) {
           throw new HttpsError("failed-precondition", "It is not your speaking turn.");
         }
         const order = Array.isArray(game.speakingOrder) ? game.speakingOrder : [];
@@ -255,8 +268,12 @@ function createMafiaActions(dependencies = {}) {
     }
     // A heartbeat from someone who already left must not clear their
     // disconnect flag and put them back in front of a client as connected.
-    if ((snap.data() || {}).hasLeft === true) {
+    const player = snap.data() || {};
+    if (player.hasLeft === true) {
       throw new HttpsError("failed-precondition", "You have left this game.");
+    }
+    if (player.inactiveAt) {
+      throw new HttpsError("failed-precondition", "Your reconnect window has expired.");
     }
     await playerRef.update({
       lastSeenAt: FieldValue.serverTimestamp(),
@@ -277,6 +294,7 @@ function getDefaultActions() {
 
 module.exports = {
   createMafiaActions,
+  isDeadlineExpired,
   submitMafiaAction: (...args) => getDefaultActions().submitMafiaAction(...args),
   sendMafiaChat: (...args) => getDefaultActions().sendMafiaChat(...args),
   heartbeatMafia: (...args) => getDefaultActions().heartbeatMafia(...args),

@@ -180,6 +180,12 @@ function applyAction(ctx) {
   if (state.phase !== "guess") {
     throw new HttpsError("failed-precondition", "Guesses are not being accepted.");
   }
+  const playerOrder = Array.isArray(state.playerOrder)
+    ? state.playerOrder
+    : Object.keys(state.scores || {});
+  if (!playerOrder.includes(uid)) {
+    throw new HttpsError("permission-denied", "Not a player in this game.");
+  }
   if (isExpired(game.deadlineAt, now)) {
     throw new HttpsError("failed-precondition", "This round has already ended.");
   }

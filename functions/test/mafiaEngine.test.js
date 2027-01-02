@@ -14,6 +14,7 @@ const { getAbility, ALL_ABILITIES } = require("../src/mafia/abilities");
 const { planNightResolution, pickMajorityTarget } = require("../src/mafia/nightResolver");
 const { planVoteResolution } = require("../src/mafia/voteResolver");
 const { winnerFromAliveTeams } = require("../src/mafia/winConditionChecker");
+const { isDeadlineExpired } = require("../src/mafia/actionDomain");
 
 function player(id, role, team, extras = {}) {
   return {
@@ -46,6 +47,8 @@ test("mafia state machine follows the server-owned uppercase lifecycle", () => {
   assert.equal(nextPhase("RESOLUTION"), "NIGHT");
   assert.equal(nextPhase("GAME_OVER"), "GAME_OVER");
   assert.equal(nextPhase("CANCELLED"), "CANCELLED");
+  assert.equal(nextPhase("BROKEN_PHASE"), null, "unknown phases must never restart at NIGHT");
+  assert.equal(nextPhase(""), null, "empty phases must be rejected");
   assert.ok(durationOf("NIGHT") > 0);
   assert.deepEqual(PLAY_ORDER[PLAY_ORDER.length - 1], "RESOLUTION");
   // The machine has no legacy revote or finished states.
@@ -219,6 +222,14 @@ test("voting majority executes, first tie requests revote, second tie skips", ()
     votes: [],
   });
   assert.equal(skip.kind, "skip");
+});
+
+test("Mafia server action deadlines reject expired phase and turn timestamps", () => {
+  const now = 1_800_000_000_000;
+  assert.equal(isDeadlineExpired(new Date(now - 1), now), true);
+  assert.equal(isDeadlineExpired({ toMillis: () => now }, now), true);
+  assert.equal(isDeadlineExpired({ toMillis: () => now + 1 }, now), false);
+  assert.equal(isDeadlineExpired(null, now), false);
 });
 
 test("win check uses private teams and mafia parity", () => {

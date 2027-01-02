@@ -12,6 +12,8 @@ function defaultDependencies() {
 }
 
 const { roleLabel } = require("./roleLabels");
+const { postFromActivity } = require("../chatCardWriter");
+const { toMafiaActivity } = require("./mafiaActivity");
 const {
   leaveTransition,
   validGameId,
@@ -103,6 +105,7 @@ function createMafiaLeaveGame(dependencies = {}) {
     const playersRef = gameRef.collection("players");
     const playerRef = playersRef.doc(uid);
     let outcome;
+    let cancelledGroupId = null;
 
     await db.runTransaction(async (tx) => {
       const gameSnap = await tx.get(gameRef);
@@ -146,6 +149,7 @@ function createMafiaLeaveGame(dependencies = {}) {
 
       // Match the existing starting-game cancellation behavior and clear a
       // marker only if it still identifies this exact game.
+      cancelledGroupId = typeof game.groupId === "string" ? game.groupId : null;
       tx.update(gameRef, {
         playersCount: transition.nextCount,
         status: "CANCELLED",
@@ -165,6 +169,17 @@ function createMafiaLeaveGame(dependencies = {}) {
       }
       outcome = "cancelled-starting";
     });
+
+    if (outcome === "cancelled-starting" && cancelledGroupId) {
+      await postFromActivity(
+        db,
+        FieldValue,
+        toMafiaActivity(
+          { type: "GameCancelled", actorId: "system", payload: { reason: "host_left" } },
+          { id: gameId, groupId: cancelledGroupId, type: "mafia" },
+        ),
+      );
+    }
 
     // Re-read after the leave transaction. This prevents a stale pre-leave
     // snapshot from delaying resolution after a team balance changes.

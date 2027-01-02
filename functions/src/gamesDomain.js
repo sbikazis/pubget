@@ -22,6 +22,7 @@ const { engineFor } = require("./gameEngines");
 const {
   secretRef,
   isExpired,
+  rejectStale,
   resolveCharacter,
   resolveAnime,
   resolveAnimeByText,
@@ -50,8 +51,10 @@ const GAME_TYPE_REGISTRY = {
     implemented: true,
     genericCreate: true,
     capabilities: {
-      usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 2,
-      defaultRounds: 5, defaultTimer: 20,
+      usesRounds: false, usesScoring: true, minPlayers: 2, maxPlayers: 2,
+      minRounds: 1, maxRounds: 1,
+      defaultRounds: 1, defaultTimer: 20,
+      minTimerSeconds: 10, maxTimerSeconds: 60,
     },
   },
   animeChain: {
@@ -62,6 +65,7 @@ const GAME_TYPE_REGISTRY = {
     capabilities: {
       usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 2,
       defaultRounds: 8, defaultTimer: 25,
+      minTimerSeconds: 12, maxTimerSeconds: 60,
     },
   },
   emojiAnimeGuess: {
@@ -71,6 +75,8 @@ const GAME_TYPE_REGISTRY = {
     genericCreate: true,
     capabilities: {
       usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 4,
+      minRounds: 1, maxRounds: 3,
+      minTimerSeconds: 12, maxTimerSeconds: 45,
       defaultRounds: 1, defaultTimer: 25,
     },
   },
@@ -96,6 +102,10 @@ const EVENT_SCHEMA_VERSION = 1;
 function validString(value, max) {
   return typeof value === "string" && value.trim().length > 0 &&
     value.trim().length <= max;
+}
+
+function validIdempotencyKey(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim());
 }
 
 function requireAuth(request, HttpsError) {
@@ -207,15 +217,15 @@ function normalizeConfiguration(raw, spec) {
     usesRounds: input.usesRounds === true || caps.usesRounds === true,
     roundCount: clampInt(
       input.roundCount ?? extra.roundCount,
-      caps.defaultRounds || 5,
-      3,
-      10,
+      caps.defaultRounds ?? 5,
+      caps.minRounds ?? 3,
+      caps.maxRounds ?? 10,
     ),
     timerSeconds: clampInt(
       input.timerSeconds ?? extra.timerSeconds,
-      caps.defaultTimer || 20,
-      10,
-      60,
+      caps.defaultTimer ?? 20,
+      caps.minTimerSeconds ?? 10,
+      caps.maxTimerSeconds ?? 60,
     ),
     difficulty,
     extra,
@@ -240,7 +250,7 @@ function validateActionShape(input, HttpsError) {
     throw new HttpsError("invalid-argument", "Action payload is too large.");
   }
   if (input.clientActionId != null &&
-      !validString(input.clientActionId, GAME_ID_MAX)) {
+      !validIdempotencyKey(input.clientActionId)) {
     throw new HttpsError("invalid-argument", "clientActionId is invalid.");
   }
   if (input.playerId != null && !validString(input.playerId, 128)) {
@@ -717,16 +727,34 @@ function createGamesDomain({
     const nowDate = nowOf();
     const dayKey = dayKeyOf(nowDate);
     const limitRef = creationLimitRef(db, uid, dayKey);
-    const requestKey = validString(input.requestId, GAME_ID_MAX) ? input.requestId.trim() : null;
+    if (input.requestId != null && !validIdempotencyKey(input.requestId)) {
+      throw new HttpsError("invalid-argument", "requestId is invalid.");
+    }
+    const requestKey = input.requestId == null ? null : input.requestId.trim();
     const requestRef = requestKey
       ? db.collection("game_request_idempotency").doc(`${uid}_${requestKey}`)
       : null;
+    const requestFingerprint = JSON.stringify({
+      type: input.type,
+      title,
+      description: typeof input.description === "string" ? input.description.trim() : "",
+      groupId: input.groupId.trim(),
+      asDraft,
+      configuration,
+    });
     let replay = null;
     await db.runTransaction(async (transaction) => {
       if (requestRef) {
         const priorRequest = await transaction.get(requestRef);
         if (priorRequest.exists) {
-          replay = priorRequest.data() || null;
+          const prior = priorRequest.data() || {};
+          if (prior.requestFingerprint && prior.requestFingerprint !== requestFingerprint) {
+            throw new HttpsError(
+              "failed-precondition",
+              "requestId was already used for a different game creation request.",
+            );
+          }
+          replay = prior;
           return;
         }
       }
@@ -772,6 +800,7 @@ function createGamesDomain({
         transaction.create(requestRef, {
           userId: uid,
           requestId: requestKey,
+          requestFingerprint,
           gameId: ref.id,
           status,
           createdAt: now,
@@ -888,6 +917,7 @@ function createGamesDomain({
       transaction.update(ref, {
         status: "WAITING",
         updatedAt: now,
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         participantsCount: person.exists && !person.data().leftAt
           ? current.participantsCount
           : (current.participantsCount || 0) + 1,
@@ -903,6 +933,13 @@ function createGamesDomain({
           metadata: {},
         });
       }
+      writeEvent(transaction, db, FieldValue, {
+        gameId: ref.id,
+        eventId: `${ref.id}_initialized`,
+        type: "game_initialized",
+        actorId: uid,
+        payload: { from: current.status, to: "WAITING" },
+      });
     });
     return { ok: true };
   }
@@ -928,6 +965,11 @@ function createGamesDomain({
         current.status === "WAITING" &&
         isExpired(current.waitingDeadlineAt, nowOf())
       ) {
+        // Firestore transactions require every read to finish before the first
+        // write. Load and conditionally clear the group pointer before updating
+        // the game; otherwise an expired join can fail with read-after-write.
+        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id },
+          "waiting_timeout");
         const now = FieldValue.serverTimestamp();
         transaction.update(ref, {
           status: "CANCELLED",
@@ -951,8 +993,6 @@ function createGamesDomain({
           actorId: current.creatorId,
           payload: { reason: "waiting_timeout" },
         });
-        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id },
-          "waiting_timeout");
         expiredGame = { ...current, id: ref.id };
         return;
       }
@@ -970,8 +1010,9 @@ function createGamesDomain({
         return;
       }
       const maxPlayers = (current.configuration && current.configuration.maxPlayers) || 16;
-      if ((current.participantsCount || 0) >= maxPlayers &&
-          !(existing.exists && existing.data().leftAt)) {
+      // A player who previously left must obey the same capacity check as a
+      // first-time join. Re-entry must not create duplicate turn-order entries.
+      if ((current.participantsCount || 0) >= maxPlayers) {
         throw new HttpsError("failed-precondition", "This game is full.");
       }
       const now = FieldValue.serverTimestamp();
@@ -986,7 +1027,8 @@ function createGamesDomain({
       });
       transaction.update(ref, {
         participantsCount: FieldValue.increment(1),
-        playerOrder: [...(current.playerOrder || []), uid],
+        playerOrder: [...new Set([...(current.playerOrder || []), uid])],
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         updatedAt: now,
       });
       writeEvent(transaction, db, FieldValue, {
@@ -1047,6 +1089,7 @@ function createGamesDomain({
       });
       transaction.update(ref, {
         participantsCount: FieldValue.increment(-1),
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         updatedAt: now,
       });
       writeEvent(transaction, db, FieldValue, {
@@ -1109,6 +1152,11 @@ function createGamesDomain({
           throw new HttpsError("failed-precondition", "Too many players for this game.");
         }
       }
+      if (target === "CANCELLED") {
+        // Clear a matching group-level active-game pointer before any writes.
+        // The helper is a no-op for groups that do not maintain this pointer.
+        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id }, "cancelled");
+      }
       const now = FieldValue.serverTimestamp();
       const update = {
         status: target,
@@ -1135,6 +1183,12 @@ function createGamesDomain({
   }
 
   async function startGame(request) {
+    const uid = requireAuth(request, HttpsError);
+    const gameId = request.data && request.data.gameId;
+    if (!validString(gameId, GAME_ID_MAX)) {
+      throw new HttpsError("invalid-argument", "gameId is required.");
+    }
+    const normalizedGameId = gameId.trim();
     const result = await mutateStatus(request, {
       target: "STARTING",
       eventType: "game_started",
@@ -1143,32 +1197,50 @@ function createGamesDomain({
         startedAt: current.startedAt || now,
       }),
     });
-    if (!result.skipped && result.game) {
+
+    // STARTING is a durable intermediate state. If the process died after
+    // WAITING -> STARTING but before promotion, a retry must finish the
+    // transition rather than treating STARTING as a completed start request.
+    // Re-check authority inside the promotion transaction: mutateStatus treats
+    // an already-STARTING request as idempotent before its permission branch.
+    let promoted = false;
+    let gameForNotification = result.game;
+    if (result.game && ["WAITING", "STARTING"].includes(result.game.status)) {
       await db.runTransaction(async (transaction) => {
-        const ref = gameRef(db, request.data.gameId.trim());
+        const ref = gameRef(db, normalizedGameId);
         const snap = await transaction.get(ref);
-        if (!snap.exists || snap.data().status !== "STARTING") return;
+        if (!snap.exists) throw new HttpsError("not-found", "Game not found.");
+        const current = snap.data() || {};
+        if (current.status !== "STARTING") return;
+        const access = await loadPermissions(transaction, db, current.groupId, uid);
+        if (current.creatorId !== uid && !access.manageGames) {
+          throw new HttpsError("permission-denied", "You cannot start this game.");
+        }
         transaction.update(ref, {
           status: "IN_PROGRESS",
           currentPhase: "IN_PROGRESS",
           joinLocked: true,
-          playerOrder: Array.isArray(snap.data().playerOrder)
-            ? [...snap.data().playerOrder] : [],
-          stateVersion: (snap.data().stateVersion || 0) + 1,
+          playerOrder: Array.isArray(current.playerOrder)
+            ? [...current.playerOrder] : [],
+          stateVersion: (Number(current.stateVersion) || 0) + 1,
           updatedAt: FieldValue.serverTimestamp(),
         });
-      });
-      await notifyGame({
-        kind: "started",
-        gameId: request.data.gameId.trim(),
-        groupId: result.game.groupId,
-        actorId: request.auth.uid,
-        title: result.game.title,
-        type: result.game.type,
+        promoted = true;
+        gameForNotification = current;
       });
     }
-    await initializeEngine(request.data.gameId.trim());
-    return { ok: true };
+    if (promoted && gameForNotification) {
+      await notifyGame({
+        kind: "started",
+        gameId: normalizedGameId,
+        groupId: gameForNotification.groupId,
+        actorId: uid,
+        title: gameForNotification.title,
+        type: gameForNotification.type,
+      });
+    }
+    await initializeEngine(normalizedGameId);
+    return { ok: true, promoted };
   }
 
   async function pauseGame(request) {
@@ -1197,7 +1269,9 @@ function createGamesDomain({
         endedAt: now,
         currentPhase: "CANCELLED",
         joinLocked: true,
-        stateVersion: (current.stateVersion || 0) + 1,
+        deadlineAt: null,
+        waitingDeadlineAt: null,
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
       }),
     });
     if (result.skipped) {
@@ -1205,6 +1279,19 @@ function createGamesDomain({
         throw new HttpsError("failed-precondition", "This game is already finished.");
       }
       return { ok: true, skipped: true };
+    }
+    const cancelledGameId = request.data.gameId.trim();
+    if (result.game && result.game.status !== "CREATED") {
+      await emitChatCard(
+        buildGameEvent({
+          eventId: `${cancelledGameId}_cancelled`,
+          gameId: cancelledGameId,
+          type: "game_cancelled",
+          actorId: request.auth.uid,
+          payload: { reason: "cancelled" },
+        }),
+        { ...result.game, id: cancelledGameId },
+      );
     }
     return { ok: true };
   }
@@ -1223,7 +1310,12 @@ function createGamesDomain({
     const ref = gameRef(db, gameId);
     const person = participantRef(db, gameId, uid);
     const actionId = action.clientActionId || db.collection("_").doc().id;
-    const stored = actionRef(db, gameId, actionId);
+    // Scope client keys to the authenticated actor so two players cannot
+    // collide on the same game-level receipt ID.
+    const actionDocumentId = action.clientActionId
+      ? `${uid}_${action.clientActionId}`
+      : actionId;
+    const stored = actionRef(db, gameId, actionDocumentId);
     const refSecret = secretRef(ref);
     let completed = null;
     let completedGame = null;
@@ -1286,6 +1378,9 @@ function createGamesDomain({
       if (!existing.exists || existing.data().status === "left" || existing.data().leftAt) {
         throw new HttpsError("permission-denied", "You are not a participant in this game.");
       }
+      // Enforce optimistic concurrency for every action, including resign,
+      // before the action receipt or any game/history document is written.
+      rejectStale(action.payload, current, HttpsError);
       const now = FieldValue.serverTimestamp();
       transaction.create(stored, {
         actionId,
@@ -1315,9 +1410,11 @@ function createGamesDomain({
         transaction.update(ref, {
           status: "COMPLETED",
           currentPhase: "game_over",
+          joinLocked: true,
           result,
           endedAt: nowOf(),
           deadlineAt: null,
+          stateVersion: (Number(current.stateVersion) || 0) + 1,
           updatedAt: now,
         });
         transaction.set(db.collection("game_history").doc(gameId), {
@@ -1329,34 +1426,34 @@ function createGamesDomain({
           endedAt: nowOf(),
           createdAt: now,
         });
+        transaction.update(stored, { result });
         completed = result;
         completedGame = current;
       } else {
         const engine = engineFor(current.type);
-        if (engine && typeof engine.applyAction === "function") {
-          const outcome = engine.applyAction({
-            transaction,
-            db,
-            gameRef: ref,
-            FieldValue,
-            HttpsError,
-            game: current,
-            gameId,
-            uid,
-            action,
-            now: nowOf(),
-            secretSnap,
-            random: rng,
-            ...catalogContext,
-          }) || {};
-          if (outcome.completed) {
-            completed = outcome.result;
-            completedGame = current;
-          }
-          transaction.update(stored, { result: outcome.result || null });
-        } else {
-          transaction.update(ref, { updatedAt: now });
+        if (!engine || typeof engine.applyAction !== "function") {
+          throw new HttpsError("failed-precondition", "This game engine is unavailable.");
         }
+        const outcome = engine.applyAction({
+          transaction,
+          db,
+          gameRef: ref,
+          FieldValue,
+          HttpsError,
+          game: current,
+          gameId,
+          uid,
+          action,
+          now: nowOf(),
+          secretSnap,
+          random: rng,
+          ...catalogContext,
+        }) || {};
+        if (outcome.completed) {
+          completed = outcome.result;
+          completedGame = current;
+        }
+        transaction.update(stored, { result: outcome.result || null });
       }
     });
     if (completed && completedGame) {
@@ -1428,6 +1525,9 @@ function createGamesDomain({
       if (!snapshot.exists) return;
       const current = snapshot.data() || {};
       if (current.status !== "WAITING") return;
+      // clearWaitingAnnouncement reads the group document, so it must run
+      // before this transaction's first write (Firestore read-before-write).
+      await clearWaitingAnnouncement(transaction, { ...current, id: gameId }, reason);
       const now = FieldValue.serverTimestamp();
       transaction.update(ref, {
         status: "CANCELLED",
@@ -1453,7 +1553,6 @@ function createGamesDomain({
         actorId: current.creatorId || null,
         payload: { reason },
       });
-      await clearWaitingAnnouncement(transaction, { ...current, id: gameId }, reason);
       cancelled = { ...current, id: gameId };
     });
     if (cancelled) {

@@ -565,10 +565,58 @@ test("public profile lists are not poisoned by a missing user document", async (
   await assertFails(db("bob").doc("public_profiles/ghost").get());
   await assertSucceeds(db("bob").collection("public_profiles").get());
 });
-test("mafia lifecycle and private roles are not client writable", async () => {
+test("Mafia creation and lifecycle are server-authoritative", async () => {
+  await assertFails(db("alice").doc("mafia_games/client-forged").set({
+    groupId: "g1",
+    createdBy: "alice",
+    createdAt: new Date(),
+    version: 1,
+    status: "WAITING",
+    currentPhase: "WAITING",
+    currentDay: 0,
+    currentNight: 0,
+    playersCount: 1,
+    minPlayers: 2,
+    maxPlayers: 50,
+    winner: null,
+    countdownEndsAt: new Date(Date.now() + 120_000),
+    phaseEndsAt: null,
+    serverStartedAt: null,
+    serverEndsAt: null,
+    isLocked: false,
+    startedAt: null,
+    endedAt: null,
+    rewardsDistributed: false,
+    historyWritten: false,
+  }));
   await assertFails(db("alice").doc("mafia_games/m1").update({ status: "finished", winner: "mafia" }));
   await assertFails(db("alice").doc("mafia_games/m1/players/alice/private/data").set({ role: "mafia" }));
 });
+test("eliminated Mafia players lose access to the private Mafia channel", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await admin.doc("mafia_games/m2").set({
+      groupId: "g1", status: "NIGHT", currentPhase: "NIGHT",
+    });
+    await admin.doc("mafia_games/m2/players/alice").set({
+      isAlive: true, hasLeft: false,
+    });
+    await admin.doc("mafia_games/m2/players/alice/private/data").set({
+      role: "mafia",
+    });
+    await admin.doc("mafia_games/m2/mafia_messages/secret").set({
+      senderId: "alice", text: "secret",
+    });
+  });
+  await assertSucceeds(db("alice").collection("mafia_games/m2/mafia_messages").get());
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("mafia_games/m2/players/alice").update({
+      isAlive: false,
+    });
+  });
+  await assertFails(db("alice").collection("mafia_games/m2/mafia_messages").get());
+});
+
 test("private interaction data is scoped to its owner", async () => {
   await assertSucceeds(db("alice").doc("user_seen/alice/seen_edits/e1").set({ seenAt: new Date() }));
   await assertFails(db("bob").doc("user_seen/alice/seen_edits/e1").get());

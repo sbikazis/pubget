@@ -36,6 +36,15 @@ async function processPhaseTransitions() {
       await advanceDiscussionTurn(doc.id);
     }
   }
+
+  const pendingFinalizations = await deps.db.collection("mafia_games")
+    .where("status", "==", "GAME_OVER")
+    .where("finalizationState", "==", "pending")
+    .limit(50)
+    .get();
+  for (const doc of pendingFinalizations.docs) {
+    await deps.recoverFinishedGame(doc.id, doc.data());
+  }
 }
 
 async function advanceDiscussionTurn(gameId) {
@@ -128,7 +137,10 @@ async function advancePhase(gameId, gameData) {
       return;
     }
 
-    let next = nextPhase(current);
+    const next = nextPhase(current);
+    if (!next) {
+      throw new Error(`Refusing unknown Mafia phase transition from "${current}".`);
+    }
     const durationSeconds = durationOf(next);
     const endsAtMs = Date.now() + durationSeconds * 1000;
     const phaseEndsAt = deps.Timestamp.fromMillis(endsAtMs);

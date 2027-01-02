@@ -27,6 +27,7 @@ final class MafiaProvider extends ChangeNotifier {
   List<Map<String, dynamic>> _chat = const <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _mafiaChat =
       const <Map<String, dynamic>>[];
+  List<MafiaGame> _groupGames = const <MafiaGame>[];
   LoadingState _state = LoadingState.initial;
   Failure? _failure;
   bool _busy = false;
@@ -40,6 +41,7 @@ final class MafiaProvider extends ChangeNotifier {
   List<Map<String, dynamic>> get events => _events;
   List<Map<String, dynamic>> get chat => _chat;
   List<Map<String, dynamic>> get mafiaChat => _mafiaChat;
+  List<MafiaGame> get groupGames => _groupGames;
   LoadingState get state => _state;
   Failure? get failure => _failure;
   bool get busy => _busy;
@@ -103,6 +105,16 @@ final class MafiaProvider extends ChangeNotifier {
     _heartbeat = Timer.periodic(const Duration(seconds: 25), (_) {
       unawaited(_repository.heartbeat(gameId));
     });
+  }
+
+  Future<Result<List<MafiaGame>>> loadGroupGames(String groupId) async {
+    final result = await _repository.getGroupGames(groupId);
+    result.fold(
+      onSuccess: (games) => _groupGames = games,
+      onFailure: (_) => _groupGames = const <MafiaGame>[],
+    );
+    if (!_disposed) notifyListeners();
+    return result;
   }
 
   Future<Result<String>> create({
@@ -206,6 +218,7 @@ final class MafiaProvider extends ChangeNotifier {
     _events = const <Map<String, dynamic>>[];
     _chat = const <Map<String, dynamic>>[];
     _mafiaChat = const <Map<String, dynamic>>[];
+    _groupGames = const <MafiaGame>[];
     _failure = null;
     _busy = false;
     _gameId = null;

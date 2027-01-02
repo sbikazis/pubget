@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
@@ -371,6 +372,7 @@ final class GameCreateProvider extends ChangeNotifier {
   void start({String? groupId, String creationSource = 'unknown'}) {
     _draft = GameDraft(
       groupId: groupId,
+      requestId: const Uuid().v4(),
       creationSource: creationSource,
       configuration: GameTypeRegistry.configurationFor(GameType.guessCharacter),
     );

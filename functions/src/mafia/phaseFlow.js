@@ -38,7 +38,7 @@ const TRANSITIONS = {
 
 function nextPhase(current) {
   if (TERMINAL_PHASES.has(current)) return current;
-  return TRANSITIONS[current] || "NIGHT";
+  return TRANSITIONS[current] || null;
 }
 
 function durationOf(phase) {

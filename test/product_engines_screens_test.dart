@@ -460,6 +460,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Guess the Character'), findsOneWidget);
+    expect(find.text('Rules'), findsOneWidget);
     // Spec 12.1 lists all four games as available; Mafia creates through
     // createMafiaGame instead of the generic createGame, but it is offered.
     expect(find.text('Mafia'), findsOneWidget);

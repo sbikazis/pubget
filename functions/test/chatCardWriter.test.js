@@ -81,6 +81,50 @@ test("activity contract maps lobby, started, and completed cards", () => {
   assert.equal(started.extra.gameActivity.kind, "started");
   assert.equal(started.extra.gameActivity.playerCount, 2);
   assert.equal(started.extra.gameActivity.requiredPlayers, 2);
+  assert.equal(started.messageId, created.messageId,
+    "starting must replace the original Join card");
+  const cancelled = cardFromActivity({
+    domain: "game",
+    gameId: "g1",
+    groupId: "group-1",
+    eventType: "game_cancelled",
+    metadata: { title: "Guess" },
+  });
+  assert.equal(cancelled.messageId, created.messageId,
+    "cancellation must replace the original Join card");
+  const completed = cardFromActivity({
+    domain: "game",
+    gameId: "g1",
+    groupId: "group-1",
+    eventType: "game_completed",
+    metadata: { title: "Guess", winnerIds: ["alice"] },
+  });
+  assert.equal(completed.messageId, created.messageId,
+    "completion must replace the original Join card");
+});
+
+test("MafiaStarted replaces the waiting Join card instead of leaving it actionable", () => {
+  const created = cardFromActivity({
+    domain: "mafia",
+    gameId: "mafia-1",
+    gameType: "mafia",
+    groupId: "group-1",
+    eventType: "GameCreated",
+    metadata: { minPlayers: 7, maxPlayers: 15 },
+  });
+  const started = cardFromActivity({
+    domain: "mafia",
+    gameId: "mafia-1",
+    gameType: "mafia",
+    groupId: "group-1",
+    eventType: "MafiaStarted",
+    metadata: {},
+  });
+  assert.equal(created.extra.gameActivity.kind, "created");
+  assert.match(created.text, /Tap to join/);
+  assert.equal(started.extra.gameActivity.kind, "started");
+  assert.equal(started.messageId, created.messageId);
+  assert.doesNotMatch(started.text, /Tap to join/);
 });
 
 test("admin writer posts a system-owned game card clients cannot forge", async () => {
@@ -94,8 +138,8 @@ test("admin writer posts a system-owned game card clients cannot forge", async (
     eventType: "game_created",
     metadata: { title: "Chain" },
   });
-  assert.equal(id, "card-game-game-1-created");
-  const card = db.store.get("groups/group-1/messages/card-game-game-1-created");
+  assert.equal(id, "card-game-game-1-lifecycle");
+  const card = db.store.get("groups/group-1/messages/card-game-game-1-lifecycle");
   assert.equal(card.senderId, "system");
   assert.equal(card.senderRole, "system");
   assert.equal(card.type, "game");
@@ -106,6 +150,27 @@ test("admin writer posts a system-owned game card clients cannot forge", async (
     (error) => error.code === "invalid-argument",
   );
   assert.equal(typeof writeAdminChatCard, "function");
+});
+
+test("repeated lifecycle projection updates one chat message in place", async () => {
+  const db = createFakeDb({ "groups/group-1": { name: "G" } });
+  const FieldValue = { serverTimestamp: () => ({ now: true }) };
+  const base = {
+    domain: "game",
+    gameId: "game-lifecycle",
+    gameType: "guessCharacter",
+    groupId: "group-1",
+    metadata: { title: "Guess" },
+  };
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_created" });
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_started" });
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_completed" });
+  const cards = [...db.store.keys()].filter((key) =>
+    key === "groups/group-1/messages/card-game-game-lifecycle-lifecycle");
+  assert.equal(cards.length, 1);
+  const card = db.store.get(cards[0]);
+  assert.equal(card.gameActivity.kind, "completed");
+  assert.equal(card.mediaId, "game-lifecycle");
 });
 
 test("registries agree: mafia is excluded from the generic game registry", () => {

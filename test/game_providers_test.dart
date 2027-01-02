@@ -45,6 +45,20 @@ void main() {
     expect(repository.createCalls, 0);
   });
 
+  test('create retries reuse one requestId instead of creating duplicate games', () async {
+    final repository = _FakeGameRepository();
+    final provider = GameCreateProvider(repository: repository);
+    addTearDown(provider.dispose);
+    provider.start(groupId: 'g1', creationSource: 'group_chat');
+    final requestId = provider.draft.requestId;
+    expect(requestId, isNotNull);
+    expect(requestId, isNotEmpty);
+    provider.update(provider.draft.copyWith(title: 'Retry-safe game'));
+    await provider.create();
+    await provider.create();
+    expect(repository.createRequestIds, <String?>[requestId, requestId]);
+  });
+
   test('generic create rejects Mafia drafts', () async {
     final repository = _FakeGameRepository();
     final provider = GameCreateProvider(repository: repository);
@@ -83,6 +97,7 @@ final class _FakeGameRepository implements GameRepository {
   int actionCalls = 0;
   int joinCalls = 0;
   int createCalls = 0;
+  final createRequestIds = <String?>[];
 
   @override
   Future<Result<void>> cancel(String gameId) async => const Success<void>(null);
@@ -90,6 +105,7 @@ final class _FakeGameRepository implements GameRepository {
   @override
   Future<Result<PubgetGame>> create(GameDraft draft) async {
     createCalls += 1;
+    createRequestIds.add(draft.requestId);
     return FailureResult(ValidationError('unused'));
   }
 

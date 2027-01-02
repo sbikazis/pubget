@@ -9,9 +9,9 @@ const { writeAdminChatCard } = require("./groupChat");
 const CREATED_TYPES = new Set(["game_created", "GameCreated"]);
 const COMPLETED_TYPES = new Set(["game_completed", "GameFinished"]);
 const CANCELLED_TYPES = new Set(["game_cancelled", "GameCancelled"]);
-const STARTED_TYPES = new Set(["game_started", "GameStarted"]);
+const STARTED_TYPES = new Set(["game_started", "GameStarted", "MafiaStarted"]);
 const PHASE_TYPES = new Set([
-  "MafiaStarted", "NightStarted", "DayStarted", "PlayerEliminated",
+  "NightStarted", "DayStarted", "PlayerEliminated",
   "Rewards", "MafiaWon", "TownWon",
 ]);
 
@@ -97,7 +97,10 @@ function cardFromActivity(activity) {
     // Reuse the waiting card id when a lobby expires/cancels so the
     // actionable announcement is replaced instead of leaving a stale Join
     // affordance in the chat history.
-    messageId: `card-game-${gameId.trim()}-${cancelled ? "created" : kind}`,
+    // One durable lifecycle card per game: started/completed/cancelled
+    // replace the original lobby card, so an old Join action cannot survive.
+    // Mafia phase updates remain separate activity messages.
+    messageId: `card-game-${gameId.trim()}-${phase ? activity.eventType : "lifecycle"}`,
     extra: {
       gameActivity: {
         kind,
