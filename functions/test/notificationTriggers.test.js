@@ -372,6 +372,18 @@ test("Kirari moderation status changes notify the creator but ignore unchanged s
       after: { data: () => ({ moderationStatus: "approved", creatorId: "creator" }) },
     },
   });
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-4",
+    data: {
+      before: { data: () => ({ moderationStatus: "restricted" }) },
+      after: { data: () => ({
+        moderationStatus: "approved",
+        moderationResolutionSource: "appeal",
+        creatorId: "creator",
+      }) },
+    },
+  });
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].recipientIds, ["creator"]);
   assert.equal(calls[0].type, "kirari_moderation_update");
