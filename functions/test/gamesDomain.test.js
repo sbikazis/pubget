@@ -610,8 +610,18 @@ test("pause, resume, and admin end are rejected; cancellation is authoritative",
     (error) => error.code === "failed-precondition");
   await assert.rejects(games.endGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
     (error) => error.code === "failed-precondition");
+  db.store.set("groups/g1", {
+    ...db.store.get("groups/g1"),
+    activeGameId: created.gameId,
+    gameStatus: "IN_PROGRESS",
+    hasRunningGame: true,
+  });
   await games.cancelGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "CANCELLED");
+  assert.equal(db.store.get("groups/g1").activeGameId, undefined);
+  assert.equal(db.store.get("groups/g1").hasRunningGame, false);
+  const cancelledCard = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
+  assert.equal(cancelledCard.gameActivity.kind, "cancelled");
 });
 
 test("leave is idempotent and concurrent joins do not duplicate participants", async () => {
