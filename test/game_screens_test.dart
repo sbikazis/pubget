@@ -42,6 +42,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Mafia is the fourth playable Game Center entry, but its own domain
+    // explicitly forbids generic Games creation.
+    expect(find.text('Mafia'), findsOneWidget);
+    expect(GameTypeRegistry.of(GameType.mafia).genericCreate, isFalse);
+
     // The Center opens on "Available"; the empty copy belongs to a list tab.
     await tester.tap(find.byType(Tab).at(1));
     await tester.pumpAndSettle();
