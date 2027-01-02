@@ -705,6 +705,10 @@ test("initialize moves a created game to waiting", async () => {
   await games.initializeGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "WAITING");
   assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 1);
+  assert.equal(
+    db.store.get(`games/${created.gameId}/events/${created.gameId}_initialized`).type,
+    "game_initialized",
+  );
 });
 
 test("games post chat cards through the activity contract, not groupChat internals", async () => {
