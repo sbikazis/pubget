@@ -187,7 +187,23 @@ abstract final class PubgetLinks {
     PubgetSnackbars.showInfo(context, message);
   }
 
-  static Future<bool> share(
+  static Future<void> share(
+    BuildContext context, {
+    required String url,
+    String? title,
+    String type = 'link',
+    String? text,
+  }) async {
+    await shareWithResult(
+      context,
+      url: url,
+      title: title,
+      type: type,
+      text: text,
+    );
+  }
+
+  static Future<bool> shareWithResult(
     BuildContext context, {
     required String url,
     String? title,
