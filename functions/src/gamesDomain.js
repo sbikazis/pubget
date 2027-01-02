@@ -1301,7 +1301,12 @@ function createGamesDomain({
     const ref = gameRef(db, gameId);
     const person = participantRef(db, gameId, uid);
     const actionId = action.clientActionId || db.collection("_").doc().id;
-    const stored = actionRef(db, gameId, actionId);
+    // Scope client keys to the authenticated actor so two players cannot
+    // collide on the same game-level receipt ID.
+    const actionDocumentId = action.clientActionId
+      ? `${uid}_${action.clientActionId}`
+      : actionId;
+    const stored = actionRef(db, gameId, actionDocumentId);
     const refSecret = secretRef(ref);
     let completed = null;
     let completedGame = null;
