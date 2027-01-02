@@ -867,7 +867,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                     tooltip: 'Share',
                     onPressed: () async {
                       final url = PubgetLinks.reel(reel.id);
-                      await PubgetLinks.share(
+                      final shared = await PubgetLinks.share(
                         context,
                         url: url,
                         title: 'Pubget Reel',
@@ -877,7 +877,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                           url: url,
                         ),
                       );
-                      if (context.read<AuthProvider>().currentUser != null) {
+                      if (shared &&
+                          context.read<AuthProvider>().currentUser != null) {
                         await _runAction(reel.id, 'share', index: index);
                       }
                     },
