@@ -827,7 +827,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                   Text('${reel.commentsCount}', style: const TextStyle(color: Colors.white)),
                   IconButton(
                     color: Colors.white,
-                    tooltip: 'Respect',
+                    tooltip: copy.giveRespect,
                     onPressed: () => _giveRespect(reel.creatorId),
                     icon: const Icon(Icons.volunteer_activism_outlined, size: 26),
                   ),
@@ -876,7 +876,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                   ),
                   IconButton(
                     color: Colors.white,
-                    tooltip: 'Share',
+                    tooltip: copy.share,
                     onPressed: () async {
                       final url = PubgetLinks.reel(reel.id);
                       final shared = await PubgetLinks.shareWithResult(
