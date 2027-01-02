@@ -670,7 +670,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
             children: [
               Text(value.round().toString(), style: Theme.of(context).textTheme.headlineMedium),
               Slider(
-                min: 1, max: 7, divisions: 6, value: value,
+                min: 0, max: 7, divisions: 7, value: value,
                 onChanged: (next) => update(() => value = next),
               ),
             ],
