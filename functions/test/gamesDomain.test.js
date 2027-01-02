@@ -651,6 +651,7 @@ test("resign enforces stateVersion, writes history, and replays exactly once", a
   assert.equal(replay.replay, true);
   assert.equal(replay.result.summary.reason, "resign");
   assert.equal(db.store.get(`games/${created.gameId}`).status, "COMPLETED");
+  assert.equal(db.store.get(`games/${created.gameId}`).joinLocked, true);
   assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, currentVersion + 1);
   assert.ok(db.store.get(`game_history/${created.gameId}`));
   assert.equal(
@@ -703,6 +704,8 @@ test("pause, resume, and admin end are rejected; cancellation is authoritative",
   });
   await games.cancelGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "CANCELLED");
+  assert.equal(db.store.get(`games/${created.gameId}`).deadlineAt, null);
+  assert.equal(db.store.get(`games/${created.gameId}`).waitingDeadlineAt, null);
   assert.equal(db.store.get("groups/g1").activeGameId, undefined);
   assert.equal(db.store.get("groups/g1").hasRunningGame, false);
   const cancelledCard = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
