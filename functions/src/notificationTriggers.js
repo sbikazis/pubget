@@ -428,6 +428,68 @@ function createNotificationTriggers({ db, builder }) {
     });
   }
 
+  async function kirariAppealResolved(event) {
+    const before = event.data && event.data.before.data();
+    const after = event.data && event.data.after.data();
+    if (!before || before.status !== "pending" ||
+        !after || !["approved", "rejected"].includes(after.status) ||
+        !after.uid || !after.reelId || !event.id) return;
+    return builder.build({
+      id: `kirari_appeal_${event.params.appealId}_${event.id}`,
+      recipientIds: [after.uid],
+      type: after.status === "approved"
+        ? "kirari_appeal_approved" : "kirari_appeal_rejected",
+      actorId: after.resolvedBy || null,
+      targetId: after.reelId,
+      action: "appeal_resolved",
+      destination: "/reel/" + encodeURIComponent(after.reelId),
+      metadata: {
+        reelId: after.reelId,
+        decision: after.status,
+        reviewNote: String(after.reviewNote || "").slice(0, 500),
+      },
+      groupKey: null,
+      pushWorthy: false,
+      title: "Kirari moderation update",
+      body: after.status === "approved"
+        ? "Your appeal was approved."
+        : "Your appeal was reviewed.",
+    });
+  }
+
+  async function kirariModerationChanged(event) {
+    const before = event.data && event.data.before.data();
+    const after = event.data && event.data.after.data();
+    if (!before || !after || !event.id || !after.creatorId ||
+        before.moderationStatus === after.moderationStatus) return;
+    const state = after.moderationStatus;
+    if (!["review_pending", "rejected", "restricted", "removed"].includes(state)) return;
+    return builder.build({
+      id: `kirari_moderation_${event.params.reelId}_${event.id}`,
+      recipientIds: [after.creatorId],
+      type: "kirari_moderation_update",
+      actorId: after.moderationReviewedBy || after.moderatedBy || null,
+      targetId: event.params.reelId,
+      action: "moderation_status_changed",
+      destination: "/notifications",
+      metadata: {
+        reelId: event.params.reelId,
+        moderationStatus: state,
+        reason: String(after.moderationReason || "").slice(0, 500),
+      },
+      groupKey: null,
+      pushWorthy: false,
+      title: "Kirari moderation update",
+      body: state === "review_pending"
+        ? "Your video is awaiting moderation review."
+        : state === "restricted"
+          ? "Your video has restricted visibility."
+          : state === "removed"
+            ? "Your video was removed after moderation review."
+            : "Your video did not pass moderation review.",
+    });
+  }
+
   async function groupRankAudit(event) {
     const audit = event.data && event.data.data();
     if (!audit || !audit.targetUid || !audit.type ||
@@ -478,6 +540,8 @@ function createNotificationTriggers({ db, builder }) {
     kirariComment,
     kirariLike,
     kirariCommentLike,
+    kirariAppealResolved,
+    kirariModerationChanged,
     groupMessage,
     privateMessage,
     joinRequest,
