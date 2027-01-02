@@ -74,6 +74,10 @@ class _AudioPageState extends State<AudioPage> {
       final audioTrack = results[2] as KirariAudioTrack?;
       if (!mounted) return;
       final reels = result.valueOrNull ?? const <Edit>[];
+      if (result.failureOrNull != null &&
+          kirariReels.isEmpty && audioTrack == null) {
+        throw StateError('Legacy audio content could not be loaded.');
+      }
       final original = _oldest(reels);
       PublicProfile? creator;
       final creatorId = audioTrack.creatorId ?? original?.displayCreatorId;
