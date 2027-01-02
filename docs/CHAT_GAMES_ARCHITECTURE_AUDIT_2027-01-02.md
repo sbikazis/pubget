@@ -233,3 +233,10 @@ Changes committed on the same audit branch:
 - Added regression tests for expired join cleanup, interrupted/concurrent start recovery, recovery authorization, stale action rejection (including resign), stateVersion changes, create retry idempotency, conflicting request-ID reuse, cross-player action-key isolation, and cancellation cleanup/card replacement.
 
 **Validation:** GitHub Actions was triggered for the implementation commits. No test is recorded as passed until the latest commit's workflow jobs finish successfully. Session 2 remains open; remaining work includes final callable/idempotency review, completion/reward recovery review, broader transaction/concurrency tests, and fixing every failure found by CI before moving to Session 3.
+
+
+## CI failure repair — 2027-01-02
+
+- Inspected the failing Functions test logs from both CI and Kirari CI. All three failing jobs reported the same deterministic regression: `cancelGame` referenced an undefined `gameId` while building the cancellation chat-card event (`ReferenceError` in `functions/src/gamesDomain.js`).
+- Fixed cancellation card publication to derive the normalized game ID from the already-validated request payload after `mutateStatus` succeeds.
+- No test was weakened or skipped. The fix is committed as `d2da568fc969b54bf12959da32b8ed872a74941f`; fresh CI runs on this commit are required before declaring the failure resolved.
