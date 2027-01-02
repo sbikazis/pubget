@@ -888,6 +888,7 @@ function createGamesDomain({
       transaction.update(ref, {
         status: "WAITING",
         updatedAt: now,
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         participantsCount: person.exists && !person.data().leftAt
           ? current.participantsCount
           : (current.participantsCount || 0) + 1,
@@ -990,6 +991,7 @@ function createGamesDomain({
       transaction.update(ref, {
         participantsCount: FieldValue.increment(1),
         playerOrder: [...(current.playerOrder || []), uid],
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         updatedAt: now,
       });
       writeEvent(transaction, db, FieldValue, {
@@ -1050,6 +1052,7 @@ function createGamesDomain({
       });
       transaction.update(ref, {
         participantsCount: FieldValue.increment(-1),
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
         updatedAt: now,
       });
       writeEvent(transaction, db, FieldValue, {
