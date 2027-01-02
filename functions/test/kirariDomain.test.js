@@ -2593,6 +2593,13 @@ test("comment creation is idempotent across retries and resolves canonical menti
   const first = await domain.addComment(request);
   const retry = await domain.addComment(request);
   assert.equal(first.commentId, retry.commentId);
+  await assert.rejects(
+    domain.addComment({
+      ...request,
+      data: { ...request.data, text: "A different payload" },
+    }),
+    (error) => error.code === "already-exists",
+  );
   assert.equal(created.length, 1);
   const comment = values.get(`kirari/reel-1/comments/${first.commentId}`);
   assert.deepEqual(comment.mentions, ["mentioned-user"]);
