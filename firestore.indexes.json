@@ -1174,6 +1174,20 @@
       ]
     },
     {
+      "collectionGroup": "kirariAppeals",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "submittedAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "kirari",
       "queryScope": "COLLECTION",
       "fields": [
