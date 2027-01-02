@@ -326,7 +326,7 @@ Changes committed on the same audit branch:
 
 ### Master Spec checks and fixes
 - Re-read locked Master Spec §12 and §13. Generic Games remains limited to Guess Character, Anime Chain, and Emoji Anime Guess; Mafia remains a separate domain and collection.
-- Found that GameTypeRegistry.all already listed Mafia as the fourth Game Center game with genericCreate: false, but the Game Center shared create callback still routed every card to /games/create. Updated GameListScreen to call MafiaProvider.create(groupId: ...) and navigate to /mafia/{gameId}; generic game cards retain the generic create route.
+- Verified that GameTypeRegistry.all lists Mafia as the fourth Game Center game with genericCreate: false, and GameCreatePage branches Mafia to MafiaProvider.create (the dedicated createMafiaGame callable) before navigating to /mafia/{gameId}. The generic server registry excludes Mafia entirely; no shared Games engine or collection is used.
 - Firestore mafiaGameCreate rules allowed direct client creation with legacy bounds (2–50), bypassing the server's SAMURAI+ and 7–15 policy. Removed that client create path; mafia_games creation is now callable/server-only. Added a rules regression test using a valid-looking legacy 2–50 lobby payload.
 - Unknown Mafia phases previously fell back to NIGHT. Both Functions and Worker phase flow now return no transition for unknown phases, and both schedulers fail explicitly rather than silently restarting a corrupted game at night.
 - Night actions now reject players whose canUseAbility is false and reject expired phase deadlines. Votes and discussion end-turn actions also reject expired server deadlines. Functions and Worker action handlers were kept in parity.
