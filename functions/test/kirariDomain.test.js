@@ -1488,6 +1488,7 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
           return {
             path: collectionPath,
             isQuery: true,
+            limit() { return this; },
             async get() {
               const docs = [...values.entries()]
                 .filter(([key, value]) => key.startsWith(collectionPath + "/") &&
