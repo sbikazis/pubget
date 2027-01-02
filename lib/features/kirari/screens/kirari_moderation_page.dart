@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../core/widgets/pubget_states.dart';
 import '../../../app/app_back_button.dart';
 import '../../../core/widgets/app_image_loader.dart';
+import '../../../core/widgets/pubget_states.dart';
 import '../data/kirari_repository.dart';
+import '../l10n/kirari_copy.dart';
 
 class KirariModerationPage extends StatefulWidget {
   const KirariModerationPage({super.key});
@@ -24,37 +25,94 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
     _future = context.read<KirariRepository>().getModerationQueue();
   }
 
-  void _reload() {
-    setState(() => _future = context.read<KirariRepository>().getModerationQueue());
+  Future<void> _reload() async {
+    final next = context.read<KirariRepository>().getModerationQueue();
+    setState(() => _future = next);
+    await next;
   }
 
-  Future<void> _review(Map<String, dynamic> item, String decision) async {
+  Future<String?> _appealReviewNote(KirariCopy copy) async {
+    final controller = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(copy.moderationReviewAppeal),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 1000,
+          maxLines: 4,
+          textDirection: Directionality.of(dialogContext),
+          decoration: InputDecoration(
+            labelText: copy.moderationReviewNote,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(copy.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: Text(copy.moderationSubmitDecision),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return note;
+  }
+
+  Future<void> _review(
+    Map<String, dynamic> item,
+    String decision,
+    KirariCopy copy,
+  ) async {
     final id = item['id'] as String? ?? '';
-    if (id.isEmpty) return;
+    if (id.isEmpty || _busyId != null) return;
+    String? note;
+    if (item['contentType'] == 'appeal') {
+      note = await _appealReviewNote(copy);
+      if (note == null || !mounted) return;
+    }
     setState(() => _busyId = id);
     try {
       final repository = context.read<KirariRepository>();
-      if (item['contentType'] == 'audio') {
-        await repository.reviewAudioTrack(
-          audioId: item['audioId'] as String? ?? '',
-          decision: decision,
-        );
-      } else {
-        await repository.reviewContent(
-          reelId: item['reelId'] as String? ?? '',
-          commentId: item['commentId'] as String?,
-          decision: decision,
-        );
+      switch (item['contentType']) {
+        case 'audio':
+          await repository.reviewAudioTrack(
+            audioId: item['audioId'] as String? ?? '',
+            decision: decision,
+          );
+        case 'appeal':
+          await repository.resolveKirariAppeal(
+            appealId: item['appealId'] as String? ?? id,
+            decision: decision,
+            note: note,
+          );
+        default:
+          await repository.reviewContent(
+            reelId: item['reelId'] as String? ?? '',
+            commentId: item['commentId'] as String?,
+            decision: decision,
+          );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(decision == 'approved' ? 'Content approved.' : 'Content rejected.')),
+        SnackBar(
+          content: Text(
+            decision == 'approved'
+                ? copy.moderationApproved
+                : copy.moderationRejected,
+          ),
+        ),
       );
-      _reload();
+      await _reload();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Review failed. Check administrator access and retry.')),
+          SnackBar(content: Text(copy.moderationReviewFailed)),
         );
       }
     } finally {
@@ -64,11 +122,18 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = KirariCopy.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Kirari moderation'),
-        actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh))],
+        title: Text(copy.moderationTitle),
+        actions: [
+          IconButton(
+            tooltip: copy.analyticsRefresh,
+            onPressed: _busyId == null ? () => _reload() : null,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
@@ -78,18 +143,36 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
           }
           if (snapshot.hasError) {
             return Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Administrator access is required to view this queue.'),
-                TextButton(onPressed: _reload, child: const Text('Retry')),
-              ]),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      copy.moderationAccessRequired,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _reload,
+                      child: Text(copy.retry),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
           final items = snapshot.data ?? const <Map<String, dynamic>>[];
           if (items.isEmpty) {
-            return const Center(child: Text('The moderation queue is empty.'));
+            return Center(
+              child: Text(
+                copy.moderationQueueEmpty,
+                textAlign: TextAlign.center,
+              ),
+            );
           }
           return RefreshIndicator(
-            onRefresh: () async => _reload(),
+            onRefresh: _reload,
             child: ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: items.length,
@@ -97,8 +180,20 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
               itemBuilder: (context, index) {
                 final item = items[index];
                 final id = item['id'] as String? ?? '';
-                final isComment = item['contentType'] == 'comment';
-                final isAudio = item['contentType'] == 'audio';
+                final type = item['contentType'];
+                final isComment = type == 'comment';
+                final isAudio = type == 'audio';
+                final isAppeal = type == 'appeal';
+                final title = isAppeal
+                    ? copy.moderationAppeal
+                    : isComment
+                        ? copy.moderationReportedComment
+                        : isAudio
+                            ? copy.moderationReportedAudio
+                            : copy.moderationReportedVideo;
+                final reason = item['reason'] as String? ?? '';
+                final content = item['content'] as String? ?? '';
+                final busy = _busyId == id;
                 return Card(
                   clipBehavior: Clip.antiAlias,
                   child: Padding(
@@ -106,50 +201,72 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          isComment ? 'Reported comment' : isAudio ? 'Reported audio' : 'Reported video',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        Text(title, style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 6),
-                        Text('Reason: ${item['reason'] as String? ?? 'Community report'}'),
-                        if (isComment) ...[
-                          const SizedBox(height: 10),
-                          Text(item['content'] as String? ?? ''),
-                        ] else if (isAudio) ...[
-                          const SizedBox(height: 10),
-                          Text(item['content'] as String? ?? ''),
-                          Text('Artist: ${item['artist'] as String? ?? 'unknown'}'),
-                          Text('License: ${item['license'] as String? ?? 'not provided'}'),
-                          Text('Attribution: ${item['attribution'] as String? ?? 'not provided'}'),
-                        ] else ...[
-                          if (item['videoPreviewUrl'] is String)
-                            _ModerationVideoPreview(url: item['videoPreviewUrl'] as String)
-                          else if (item['coverPreviewUrl'] is String)
-                            AppImageLoader(imageUrl: item['coverPreviewUrl'] as String,
-                              fit: BoxFit.cover, errorWidget: const SizedBox.shrink()),
-                          const SizedBox(height: 10),
-                          Text(item['content'] as String? ?? ''),
-                          Text('Creator: ${item['creatorId'] as String? ?? 'unknown'}'),
+                        if (reason.isNotEmpty)
+                          Text('${copy.moderationReason}: $reason'),
+                        if (isAppeal) ...[
+                          const SizedBox(height: 6),
+                          Text('${copy.moderationCreator}: ${item['creatorId'] as String? ?? copy.unknown}'),
+                          if (item['evidenceUrl'] is String) ...[
+                            const SizedBox(height: 6),
+                            SelectableText(
+                              '${copy.moderationEvidence}: ${item['evidenceUrl']}',
+                              textDirection: Directionality.of(context),
+                            ),
+                          ],
                         ],
+                        if (!isComment && !isAudio && item['videoPreviewUrl'] is String)
+                          _ModerationVideoPreview(url: item['videoPreviewUrl'] as String)
+                        else if (!isComment && !isAudio && item['coverPreviewUrl'] is String)
+                          AppImageLoader(
+                            imageUrl: item['coverPreviewUrl'] as String,
+                            fit: BoxFit.cover,
+                            errorWidget: const SizedBox.shrink(),
+                          ),
+                        if (content.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(content, textDirection: Directionality.of(context)),
+                        ],
+                        if (isAudio) ...[
+                          const SizedBox(height: 6),
+                          Text('${copy.moderationArtist}: ${item['artist'] as String? ?? copy.unknown}'),
+                          Text('${copy.moderationLicense}: ${item['license'] as String? ?? copy.notProvided}'),
+                          Text('${copy.moderationAttribution}: ${item['attribution'] as String? ?? copy.notProvided}'),
+                          if (item['rightsHolder'] is String &&
+                              (item['rightsHolder'] as String).isNotEmpty)
+                            Text('${copy.moderationRightsHolder}: ${item['rightsHolder']}'),
+                        ],
+                        if (!isComment && !isAudio && !isAppeal)
+                          Text('${copy.moderationCreator}: ${item['creatorId'] as String? ?? copy.unknown}'),
                         const SizedBox(height: 14),
-                        Row(children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _busyId == id ? null : () => _review(item, 'rejected'),
-                              child: const Text('Reject'),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _busyId == null
+                                    ? () => _review(item, 'rejected', copy)
+                                    : null,
+                                child: Text(copy.moderationReject),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _busyId == id ? null : () => _review(item, 'approved'),
-                              child: _busyId == id
-                                  ? const SizedBox(width: 18, height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2))
-                                  : const Text('Approve'),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _busyId == null
+                                    ? () => _review(item, 'approved', copy)
+                                    : null,
+                                child: busy
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : Text(copy.moderationApprove),
+                              ),
                             ),
-                          ),
-                        ]),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -194,7 +311,8 @@ class _ModerationVideoPreviewState extends State<_ModerationVideoPreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const Center(child: Text('Preview unavailable'));
+    final copy = KirariCopy.of(context);
+    if (_failed) return Center(child: Text(copy.moderationPreviewUnavailable));
     if (!_controller.value.isInitialized) {
       return const AspectRatio(
         aspectRatio: 9 / 16,
@@ -203,15 +321,18 @@ class _ModerationVideoPreviewState extends State<_ModerationVideoPreview> {
     }
     return AspectRatio(
       aspectRatio: _controller.value.aspectRatio,
-      child: Stack(alignment: Alignment.center, children: [
-        VideoPlayer(_controller),
-        IconButton.filledTonal(
-          onPressed: () => setState(() {
-            _controller.value.isPlaying ? _controller.pause() : _controller.play();
-          }),
-          icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
-        ),
-      ]),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          VideoPlayer(_controller),
+          IconButton.filledTonal(
+            onPressed: () => setState(() {
+              _controller.value.isPlaying ? _controller.pause() : _controller.play();
+            }),
+            icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
+          ),
+        ],
+      ),
     );
   }
 }
