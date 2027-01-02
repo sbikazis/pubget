@@ -187,28 +187,32 @@ abstract final class PubgetLinks {
     PubgetSnackbars.showInfo(context, message);
   }
 
-  static Future<void> share(
+  static Future<bool> share(
     BuildContext context, {
     required String url,
     String? title,
     String type = 'link',
     String? text,
   }) async {
-    if (url.trim().isEmpty) return;
+    if (url.trim().isEmpty) return false;
     analytics?.logEvent('share_started', parameters: {'type': type});
     try {
       if (debugNativeShare != null) {
         await debugNativeShare!(url, title);
         analytics?.logEvent('share_completed', parameters: {'type': type});
-        return;
+        return true;
       }
-      await SharePlus.instance.share(
+      final result = await SharePlus.instance.share(
         ShareParams(text: text ?? url, title: title, subject: title),
       );
-      analytics?.logEvent('share_completed', parameters: {'type': type});
+      if (result.status == ShareResultStatus.success) {
+        analytics?.logEvent('share_completed', parameters: {'type': type});
+        return true;
+      }
+      return false;
     } catch (_) {
-      if (!context.mounted) return;
-      await copy(context, url, type: type);
+      if (context.mounted) await copy(context, url, type: type);
+      return false;
     }
   }
 }
