@@ -46,6 +46,11 @@ test("rebirth exposes only the three generic games and fixed cardinalities", () 
     3,
     "Anime Chain retains its own minimum chain length",
   );
+  assert.equal(GAME_TYPE_REGISTRY.guessCharacter.capabilities.usesRounds, false);
+  assert.equal(
+    normalizeConfiguration({}, GAME_TYPE_REGISTRY.guessCharacter).roundCount,
+    1,
+  );
 });
 
 test("rebirth state machine has no pause/resume or force-complete transitions", () => {
