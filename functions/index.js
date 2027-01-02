@@ -1285,6 +1285,14 @@ exports.onKirariCommentLike = onDocumentCreated(
   "kirari/{reelId}/comments/{commentId}/likes/{uid}",
   notificationTriggers.kirariCommentLike,
 );
+exports.onKirariAppealResolved = onDocumentUpdated(
+  "kirariAppeals/{appealId}",
+  notificationTriggers.kirariAppealResolved,
+);
+exports.onKirariModerationChanged = onDocumentUpdated(
+  "kirari/{reelId}",
+  notificationTriggers.kirariModerationChanged,
+);
 exports.unblockUser = onCall(
   { region: "us-central1" },
   socialGraph.unblockUser,
