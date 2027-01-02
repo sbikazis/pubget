@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HashtagPage), findsOneWidget);
-    expect(find.text('Used in 1 Reel'), findsOneWidget);
+    expect(find.text('Used in 1 Reel+'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('reel-tile-r3')), findsOneWidget);
   });
 
@@ -139,7 +139,12 @@ void main() {
       feed: <Edit>[testEdit(id: 'r4', videoUrl: '', audioId: 'a9')],
     );
 
-    await pumpRoute(tester, repository, '/reel/r4');
+    await pumpRoute(
+      tester,
+      repository,
+      '/reel/r4',
+      kirariRepository: _FakeKirariRepository(),
+    );
     await tester.tap(find.byKey(const Key('reel-audio-attribution')));
     await tester.pumpAndSettle();
 
@@ -161,7 +166,7 @@ void main() {
     await pumpRoute(tester, repository, '/hashtag/anime');
 
     expect(find.byType(HashtagPage), findsOneWidget);
-    expect(find.text('Used in 2 Reels'), findsOneWidget);
+    expect(find.text('Used in 2 Reels+'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('reel-tile-h1')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('reel-tile-h2')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('reel-tile-h3')), findsNothing);
