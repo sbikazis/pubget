@@ -1781,6 +1781,7 @@ function createKirariDomain({
           moderationReason: decision === "restricted" ? "moderator_restriction" : null,
           moderationReviewedBy: request.auth.uid,
           moderationReviewedAt: FieldValue.serverTimestamp(),
+          moderationResolutionSource: null,
         });
         tx.set(queueRef, {
           status: "resolved", decision, reviewedBy: request.auth.uid,
@@ -2586,6 +2587,7 @@ async function getSavedReels(request) {
           moderationReason: FieldValue.delete(),
           moderationReviewedBy: request.auth.uid,
           moderationReviewedAt: FieldValue.serverTimestamp(),
+          moderationResolutionSource: "appeal",
         });
         restored = true;
       }
