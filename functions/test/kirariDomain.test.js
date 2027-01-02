@@ -130,7 +130,7 @@ test("private Kirari callables reject unauthenticated requests before touching F
 
 test("public Kirari reads are explicitly allowlisted for guests", () => {
   assert.deepEqual([...require("../src/kirariDomain").KIRARI_PUBLIC_READS].sort(), [
-    "getAudioLibrary", "getComments", "getCreatorReels", "getFeed",
+    "getAudioLibrary", "getAudioTrack", "getComments", "getCreatorReels", "getFeed",
     "getHashtagFeed", "getReel", "getReelsByAudio",
   ]);
 });
@@ -1568,7 +1568,11 @@ test("sticker comments are stored server-side with a validated catalog key", asy
   );
   await domain.addComment({
     auth: { uid: "viewer" },
-    data: { reelId: "reel-1", stickerKey: "reactions/heart" },
+    data: {
+      reelId: "reel-1",
+      stickerKey: "reactions/heart",
+      idempotencyKey: "sticker-comment-001",
+    },
   });
   const comment = created.find((entry) => entry.path.startsWith("kirari/reel-1/comments/"));
   assert.ok(comment, "a sticker comment must be created");
