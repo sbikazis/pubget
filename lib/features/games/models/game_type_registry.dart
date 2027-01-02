@@ -202,7 +202,6 @@ abstract final class GameTypeRegistry {
   /// Default configuration for a type. Only implemented options are filled.
   static GameConfiguration configurationFor(GameType type) {
     final spec = of(type);
-    final quiz = spec.capabilities.usesRounds && spec.capabilities.usesScoring;
     return GameConfiguration(
       minPlayers: spec.capabilities.minPlayers,
       maxPlayers: spec.capabilities.maxPlayers,
