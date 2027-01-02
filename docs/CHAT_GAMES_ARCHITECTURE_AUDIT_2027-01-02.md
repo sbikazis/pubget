@@ -321,3 +321,24 @@ Changes committed on the same audit branch:
 - Verify terminal cards expose no Join action in the actual chat widget and that card taps resolve the same gameId.
 - Verify group chat entry point and role-based create/manage permissions against the Master Spec.
 - Run chat-card, game-domain, Worker and Flutter route/widget tests and inspect latest CI results.
+
+## Session 6 — Mafia Integration & Game Separation (in progress)
+
+### Master Spec checks and fixes
+- Re-read locked Master Spec §12 and §13. Generic Games remains limited to Guess Character, Anime Chain, and Emoji Anime Guess; Mafia remains a separate domain and collection.
+- Found that GameTypeRegistry.all already listed Mafia as the fourth Game Center game with genericCreate: false, but the Game Center shared create callback still routed every card to /games/create. Updated GameListScreen to call MafiaProvider.create(groupId: ...) and navigate to /mafia/{gameId}; generic game cards retain the generic create route.
+- Firestore mafiaGameCreate rules allowed direct client creation with legacy bounds (2–50), bypassing the server's SAMURAI+ and 7–15 policy. Removed that client create path; mafia_games creation is now callable/server-only. Added a rules regression test using a valid-looking legacy 2–50 lobby payload.
+- Unknown Mafia phases previously fell back to NIGHT. Both Functions and Worker phase flow now return no transition for unknown phases, and both schedulers fail explicitly rather than silently restarting a corrupted game at night.
+- Night actions now reject players whose canUseAbility is false and reject expired phase deadlines. Votes and discussion end-turn actions also reject expired server deadlines. Functions and Worker action handlers were kept in parity.
+- Disconnect expiry is terminal for that player's reconnect window: inactive players are not repeatedly rewritten, and a heartbeat after inactiveAt is rejected. Functions and Worker paths were updated together.
+- Vote tie/skip transitions now re-check phase, day, vote round and the resolved-round marker inside the transaction, so overlapping schedulers cannot advance a revote twice. Added concurrent tie-resolution coverage.
+- MafiaStarted now replaces the original waiting/Join card instead of creating a separate phase card that left the Join affordance behind. Added a regression test.
+- Vote eliminations now emit Mafia chat activity. Lobby expiry, invalid starting rosters and a host leaving during STARTING now project a cancellation card. Existing night elimination, phase, win, reward and history paths were reviewed.
+- Added pending finalization recovery: once GAME_OVER is committed, finalizationState=pending is recoverable by the scheduled path; history/reward writes are idempotent and the state moves to complete only after they finish. Added a composite Firestore index and recovery test. Mirrored recovery in the Cloudflare Worker scheduler and win adapter.
+
+### Current acceptance status
+- Static review confirms Mafia is excluded from functions/src/gamesDomain.js generic GAME_TYPES and has its own mafia_games collection, callables, role assignment and phase engine.
+- Added coverage for unknown phase rejection, action deadline evaluation, concurrent revote transition, pending finalization recovery, server-only Mafia creation and Mafia Game Center visibility.
+- Latest changes have triggered CI, Worker validation and Flutter validation. Their results are not yet available; do not mark Session 6 closed until the latest commit's checks finish and failures are fixed.
+- Still to verify before closure: end-to-end disconnect/reconnect against both Worker and Functions adapters; role privacy after elimination and after final reveal; all role-specific actions and the complete phase sequence against the locked spec; reward/history recovery after injected failures; Mafia cancellation and vote-elimination chat cards; and the Game Center's Active/Waiting/Recent/History aggregation for the separate mafia_games collection.
+- Session 5's durable chat-projection retry/outbox finding (CG-06) remains open; this session does not silently close that earlier acceptance item.
