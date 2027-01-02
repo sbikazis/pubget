@@ -2059,8 +2059,9 @@ test("anime and character context rails return only approved published Kirari re
   const guestAnime = await domain.getReelsByEntity({
     data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
   });
-  assert.equal(guestAnime.items.length, 1);
-  assert.equal(guestAnime.items[0].id, "reel-1");
+  // Guests have no viewer-specific block/mute graph; only public publication
+  // and moderation state can be applied without an authenticated identity.
+  assert.equal(guestAnime.items.length, 3);
 
   queryCalls.length = 0;
   const character = await domain.getReelsByEntity({
