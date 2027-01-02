@@ -169,7 +169,12 @@ void main() {
   testWidgets('audio surface with no reels shows the empty state', (
     tester,
   ) async {
-    await pumpRoute(tester, FakeEditsRepository(feed: <Edit>[]), '/audio/a0');
+    await pumpRoute(
+      tester,
+      FakeEditsRepository(feed: <Edit>[]),
+      '/audio/a0',
+      kirariRepository: _FakeKirariRepository(),
+    );
 
     expect(find.text('No Reels use this audio yet'), findsOneWidget);
   });
