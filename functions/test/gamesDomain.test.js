@@ -335,7 +335,7 @@ test("concurrent joins cannot exceed lobby capacity", async () => {
   });
   const results = await Promise.allSettled([
     games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
-    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "outsider" }, data: { gameId: created.gameId } }),
   ]);
   assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
   const rejected = results.find((item) => item.status === "rejected");
@@ -388,7 +388,7 @@ test("founder can create, members can join once, and start is idempotent", async
   assert.ok(notifications.sent.some((item) => item.type === "game_invite"));
   assert.ok(notifications.sent.some((item) => item.type === "game_started"));
   const createdCard = db.store.get(
-    `groups/g1/messages/card-game-${created.gameId}-created`,
+    `groups/g1/messages/card-game-${created.gameId}-lifecycle`,
   );
   assert.equal(createdCard.type, "game");
   assert.equal(createdCard.senderId, "system");
@@ -748,7 +748,7 @@ test("pause, resume, and admin end are rejected; cancellation is authoritative",
   assert.equal(db.store.get(`games/${created.gameId}`).waitingDeadlineAt, null);
   assert.equal(db.store.get("groups/g1").activeGameId, undefined);
   assert.equal(db.store.get("groups/g1").hasRunningGame, false);
-  const cancelledCard = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
+  const cancelledCard = db.store.get(`groups/g1/messages/card-game-${created.gameId}-lifecycle`);
   assert.equal(cancelledCard.gameActivity.kind, "cancelled");
 });
 
@@ -927,7 +927,7 @@ test("an empty waiting game is cancelled by timeout and stops being announced", 
   assert.equal(group.activeGameId, undefined);
   assert.equal(group.hasRunningGame, false);
   // The Join affordance is replaced in place instead of being left behind.
-  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
+  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-lifecycle`);
   assert.equal(card.type, "game");
   assert.equal(card.senderId, "system");
   assert.equal(card.gameActivity.status, "cancelled");
