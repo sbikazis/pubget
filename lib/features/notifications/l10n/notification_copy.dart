@@ -67,6 +67,14 @@ final class NotificationCopy {
   String get reelPublished => _strings.pick('Reel published', 'تم نشر الريل');
   String get reelFailed => _strings.pick('Reel processing failed', 'فشلت معالجة الريل');
   String get reelReview => _strings.pick('Reel held for review', 'الريل قيد المراجعة');
+  String get kirariModerationUpdate =>
+      _strings.pick('Kirari moderation update', 'تحديث مراجعة كيراري');
+  String get kirariAppealApproved =>
+      _strings.pick('Your Kirari appeal was approved', 'تم قبول طعنك في كيراري');
+  String get kirariAppealRejected =>
+      _strings.pick('Your Kirari appeal was reviewed', 'تمت مراجعة طعنك في كيراري');
+  String get kirariModerationBody =>
+      _strings.pick('Your video moderation status has changed.', 'تم تحديث حالة مراجعة الفيديو الخاص بك.');
   String get rankPromoted => _strings.pick('Rank promoted', 'تمت ترقية الرتبة');
   String get rankDemoted => _strings.pick('Rank demoted', 'تم تخفيض الرتبة');
   String get memberWarning => _strings.pick('Member warning', 'تنبيه عضو');
