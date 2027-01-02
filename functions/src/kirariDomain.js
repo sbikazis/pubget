@@ -1855,13 +1855,25 @@ function createKirariDomain({
   async function getAudioLibrary(request) {
     optionalAuth(request);
     const limit = Math.round(clamp(request.data?.limit || 30, 1, 50));
-    const snap = await db.collection("kirariAudio")
+    const collection = db.collection("kirariAudio");
+    let query = collection
       .where("status", "==", "approved")
       .where("allowReuse", "==", true)
-      .orderBy("publishedAt", "desc")
-      .limit(limit).get();
+      .orderBy("publishedAt", "desc");
+    if (request.data?.before) {
+      const before = await collection.doc(inputId(request.data.before, "before")).get();
+      if (!before.exists || before.data()?.status !== "approved" ||
+          before.data()?.allowReuse !== true) {
+        fail("invalid-argument", "The audio library cursor is no longer valid.");
+      }
+      query = query.startAfter(before);
+    }
+    const snap = await query.limit(limit + 1).get();
+    const docs = snap.docs.slice(0, limit);
     return {
-      items: snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+      items: docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+      hasMore: snap.docs.length > limit,
+      nextCursor: docs.length ? docs[docs.length - 1].id : null,
     };
   }
 
