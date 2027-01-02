@@ -2267,7 +2267,7 @@ test("hashtag context derives related tags and catalog aggregates from approved 
   assert.deepEqual(context.relatedHashtags[0], { id: "luffy", label: "luffy", count: 2 });
   assert.deepEqual(context.anime[0], { id: "jikan:21", label: "One Piece", count: 2 });
   assert.equal(context.characters.length, 2);
-  const bounded = hashtagContextFromReels([{ hashtags: ["one_piece"] }], "one_piece", 100);
+  const bounded = hashtagContextFromReels([{ hashtags: ["one_piece"] }], "one_piece", 101);
   assert.equal(bounded.complete, false, "a truncated scan must not claim complete aggregates");
 });
 
