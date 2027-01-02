@@ -1138,6 +1138,11 @@ function createGamesDomain({
           throw new HttpsError("failed-precondition", "Too many players for this game.");
         }
       }
+      if (target === "CANCELLED") {
+        // Clear a matching group-level active-game pointer before any writes.
+        // The helper is a no-op for groups that do not maintain this pointer.
+        await clearWaitingAnnouncement(transaction, { ...current, id: ref.id }, "cancelled");
+      }
       const now = FieldValue.serverTimestamp();
       const update = {
         status: target,
@@ -1258,6 +1263,18 @@ function createGamesDomain({
         throw new HttpsError("failed-precondition", "This game is already finished.");
       }
       return { ok: true, skipped: true };
+    }
+    if (result.game) {
+      await emitChatCard(
+        buildGameEvent({
+          eventId: `${gameId.trim()}_cancelled`,
+          gameId: gameId.trim(),
+          type: "game_cancelled",
+          actorId: request.auth.uid,
+          payload: { reason: "cancelled" },
+        }),
+        { ...result.game, id: gameId.trim() },
+      );
     }
     return { ok: true };
   }
