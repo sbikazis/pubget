@@ -537,6 +537,10 @@ abstract interface class KirariRepository {
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30});
   Future<KirariAudioTrack> getAudioTrack(String audioId);
   Future<void> reportAudioTrack(String audioId, {required String reason});
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  });
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24});
   Future<List<KirariReel>> getReelsByEntity({
     required String entityType,
@@ -1069,6 +1073,17 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  }) async {
+    await _call('reviewKirariAudioTrack', {
+      'audioId': audioId,
+      'decision': decision,
+    });
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> getComments(
     String reelId, {
     String? before,
@@ -1385,6 +1400,11 @@ class UnavailableKirariRepository implements KirariRepository {
   @override
   Future<void> reportAudioTrack(String audioId, {required String reason}) async =>
       throw _unavailable();
+  @override
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  }) async => throw _unavailable();
   @override
   Future<String> getPlaybackUrl(
     KirariReel reel, {
