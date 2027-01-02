@@ -521,7 +521,8 @@ function createNotificationTriggers({ db, builder }) {
     const before = event.data && event.data.before.data();
     const after = event.data && event.data.after.data();
     if (!before || !after || !event.id || !after.creatorId ||
-        before.moderationStatus === after.moderationStatus) return;
+        before.moderationStatus === after.moderationStatus ||
+        after.moderationResolutionSource === "appeal") return;
     const state = after.moderationStatus;
     if (!["review_pending", "approved", "rejected", "restricted", "removed"].includes(state)) return;
     return builder.build({
