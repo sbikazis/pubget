@@ -74,6 +74,7 @@ async function finishGame(gameId, gameRef, winner, playersSnap, groupId, rolesBy
        status: "GAME_OVER",
        currentPhase: "GAME_OVER",
       winner,
+      finalizationState: "pending",
       endedAt: deps.FieldValue.serverTimestamp(),
       phaseEndsAt: deps.FieldValue.delete(),
       serverEndsAt: deps.FieldValue.delete(),
@@ -164,7 +165,69 @@ async function finishGame(gameId, gameRef, winner, playersSnap, groupId, rolesBy
       // Rewards are authoritative; the chat projection is best effort.
     }
   }
+  await gameRef.update({
+    finalizationState: "complete",
+    finalizationCompletedAt: deps.FieldValue.serverTimestamp(),
+  });
   return true;
 }
 
-module.exports = { checkWinCondition, winnerFromAliveTeams };
+async function recoverFinishedGame(gameId, gameData, deps = {}) {
+  const firestore = deps.db;
+  const gameRef = firestore.collection("mafia_games").doc(gameId);
+  const gameSnap = await gameRef.get();
+  if (!gameSnap.exists) return false;
+  const game = gameSnap.data() || {};
+  if (game.status !== "GAME_OVER" || game.finalizationState !== "pending") {
+    return false;
+  }
+  const playersSnap = await gameRef.collection("players").get();
+  const privateSnaps = await Promise.all(
+    playersSnap.docs.map((doc) => doc.ref.collection("private").doc("data").get()),
+  );
+  const rolesById = {};
+  playersSnap.docs.forEach((doc, index) => {
+    const privateData = privateSnaps[index].exists ? privateSnaps[index].data() : {};
+    rolesById[doc.id] = {
+      role: privateData.role || playersSnap.docs[index].data().role || "citizen",
+      team: privateData.team || "citizens",
+    };
+  });
+  const winner = game.winner || null;
+  await deps.writeHistory(gameId, gameRef, winner, playersSnap);
+  if (winner && game.rewardsDistributed !== true) {
+    await deps.distributeRewards(gameId, gameRef, winner, playersSnap);
+  }
+  if (game.groupId) {
+    try {
+      await deps.postFromActivity(
+        firestore,
+        deps.FieldValue,
+        toMafiaActivity(
+          {
+            type: "GameFinished",
+            actorId: "system",
+            payload: {
+              winner,
+              revealedRoles: playersSnap.docs.map((doc) => ({
+                playerId: doc.id,
+                displayName: doc.data()?.displayName || null,
+                role: (rolesById[doc.id] || {}).role || "citizen",
+              })),
+            },
+          },
+          { id: gameId, groupId: game.groupId, type: "mafia" },
+        ),
+      );
+    } catch (_) {
+      // Retryable finalization state remains authoritative.
+    }
+  }
+  await gameRef.update({
+    finalizationState: "complete",
+    finalizationCompletedAt: deps.FieldValue.serverTimestamp(),
+  });
+  return true;
+}
+
+module.exports = { checkWinCondition, winnerFromAliveTeams, recoverFinishedGame };
