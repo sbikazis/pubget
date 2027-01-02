@@ -233,9 +233,8 @@ abstract final class EventValidation {
     if (options.any((option) => option.label.trim().isEmpty)) {
       return 'ev.optionLabelRequired';
     }
-    if (options.any((option) => !_isHttpImage(option.imageUrl))) {
-      return 'ev.optionImageRequired';
-    }
+    // Master Spec §14.7: an image is optional for every Poll option.
+    // EventImageUploader validates and stores a reference when one is supplied.
     return null;
   }
 }
