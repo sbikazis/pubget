@@ -268,3 +268,31 @@ Changes committed on the same audit branch:
 - The first full Flutter CI run after the engine configuration alignment failed in the existing `product_engines_screens_test.dart` check: the create sheet no longer rendered its Rules section because it incorrectly treated `usesRounds` as a prerequisite for all scoring-game settings.
 - Updated the create sheet to show Rules for every scoring game, while only showing the rounds selector for games whose engine actually uses rounds. Configuration edits now preserve the registered `usesRounds` capability instead of forcing it to true.
 - Updated the regression test to explicitly assert that Guess Character's Rules section remains visible. This addresses the observed failure without disabling or weakening tests.
+
+## Session 4 — Multiplayer, Matchmaking & Recovery (in progress)
+
+### Verified scheduler/recovery path
+- The Cloudflare Worker's minute-level scheduled handler calls runGameSchedulers.
+- runGameSchedulers invokes the generic Games domain's processExpiredGames before Mafia disconnect/phase processing.
+- Generic waiting rooms are queried by WAITING + waitingDeadlineAt; expired rooms are transactionally cancelled, their group active-game pointer is cleared, and the existing announcement is replaced with a cancellation card.
+- Active games are queried by IN_PROGRESS + deadlineAt; the owning engine's onTimeout settles expired turns/rounds, with reward settlement guarded against duplicate distribution.
+- Client game and participant state are Firestore snapshot streams; after connectivity returns, the repository re-subscribes to the authoritative documents rather than rebuilding state from local guesses.
+
+### Session 4 defect found and fixed
+- Re-entry capacity bypass: joinGame previously exempted a participant with leftAt from the max-player check. A departed player could rejoin a full lobby, exceeding its configured capacity.
+- Duplicate turn-order entry: Rejoining appended the same UID to playerOrder again.
+- Fixed both in functions/src/gamesDomain.js: all joins now obey the same capacity bound, and playerOrder is deduplicated while the participant count is incremented only for a valid re-entry.
+- Added regression tests for simultaneous competing joins and re-entry into a full lobby.
+
+### Existing coverage confirmed
+- Concurrent duplicate join requests for the same UID are idempotent.
+- Concurrent start requests promote only once.
+- Interrupted STARTING state can be promoted after an authorization recheck.
+- Expired waiting rooms clear group pointers and replace stale lobby cards.
+- Expired active-game deadlines invoke the game engine timeout path; a second scheduler pass does not distribute rewards twice.
+
+### Remaining Session 4 acceptance work
+- Verify latest branch CI for the new concurrency/re-entry tests.
+- Extend explicit tests for full-room rejection, rejoin after terminal state, and scheduler retry behavior where the current fake Firestore can model transaction contention.
+- Confirm no generic-game session can be revived after COMPLETED/CANCELLED; retain server terminal-state rejection.
+- Keep PR #274 open until the full Session 4 acceptance matrix and later sessions are complete.
