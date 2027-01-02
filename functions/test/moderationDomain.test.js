@@ -403,6 +403,7 @@ test("Kirari reel takedown blocks media resolution and restores the exact prior 
   });
   assert.equal(db.store.get("kirari/reel-1").moderationStatus, "removed");
   assert.equal(db.store.get("kirari/reel-1").status, "published");
+  assert.equal(db.store.get("kirariModerationQueue/reel_reel-1").status, "removed");
   const restored = await domain.restoreContent({
     ...staff(),
     data: { kind: "kirariReel", targetId: "reel-1", previous: removed.previous },
@@ -428,6 +429,7 @@ test("Kirari comment and audio takedowns hide content and can restore their prev
   });
   assert.equal(db.store.get("kirari/reel-1/comments/comment-1").status, "removed");
   assert.equal(db.store.get("kirari/reel-1/comments/comment-1").text, null);
+  assert.equal(db.store.get("kirariModerationQueue/comment_reel-1_comment-1").status, "removed");
   await domain.restoreContent({
     ...staff(),
     data: {
@@ -444,6 +446,7 @@ test("Kirari comment and audio takedowns hide content and can restore their prev
   });
   assert.equal(db.store.get("kirariAudio/audio-1").status, "removed");
   assert.equal(db.store.get("kirariAudio/audio-1").allowReuse, false);
+  assert.equal(db.store.get("kirariModerationQueue/audio_audio-1").status, "removed");
   await domain.restoreContent({
     ...staff(),
     data: { kind: "kirariAudio", targetId: "audio-1", previous: audioRemoval.previous },
