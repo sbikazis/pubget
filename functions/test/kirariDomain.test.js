@@ -2690,3 +2690,57 @@ test("audio reports are idempotent per account and suspend reuse at the review t
   assert.equal(values.get("kirariAudio/track-a").allowReuse, true);
   assert.equal(values.get("kirariModerationQueue/audio_track-a").status, "resolved");
 });
+
+
+test("audio library cursor pages approved tracks without repeating the boundary", async () => {
+  const all = ["a1", "a2", "a3"].map((id, index) => ({
+    id,
+    data: () => ({
+      title: id, status: "approved", allowReuse: true,
+      publishedAt: { toMillis: () => 300 - index * 100 },
+    }),
+  }));
+  let cursorId = null;
+  const query = {
+    where() { return this; },
+    orderBy() { return this; },
+    limit() { return this; },
+    startAfter(doc) { cursorId = doc.id; return this; },
+    async get() {
+      const index = cursorId ? all.findIndex((doc) => doc.id === cursorId) + 1 : 0;
+      return { docs: all.slice(index, index + 3) };
+    },
+  };
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        if (name !== "kirariAudio") throw new Error("unexpected collection " + name);
+        return {
+          ...query,
+          doc(id) {
+            return {
+              async get() {
+                const doc = all.find((item) => item.id === id);
+                return { exists: Boolean(doc), data: () => doc?.data() };
+              },
+            };
+          },
+        };
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const first = await domain.getAudioLibrary({ data: { limit: 2 } });
+  assert.deepEqual(first.items.map((item) => item.id), ["a1", "a2"]);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.nextCursor, "a2");
+  cursorId = null;
+  const second = await domain.getAudioLibrary({
+    data: { limit: 2, before: first.nextCursor },
+  });
+  assert.deepEqual(second.items.map((item) => item.id), ["a3"]);
+  assert.equal(second.hasMore, false);
+  assert.equal(second.nextCursor, "a3");
+});
