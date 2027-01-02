@@ -58,21 +58,24 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
         }
         final alreadyActive = chat.groupId == id;
         final previousFailure = chat.failure;
-        await chat.open(groupId: id, currentUserId: user.id);
-        await chat.sendText(
-          groupId: id,
-          senderId: user.id,
-          senderName: user.displayName?.trim().isNotEmpty == true
-              ? user.displayName!.trim()
-              : user.email,
-          senderAvatar: user.avatarUrl ?? '',
-          senderRole: '',
-          text: message,
-        );
-        final failure = chat.failure;
-        if (!alreadyActive) await chat.leaveGroup(groupId: id);
-        if (failure != null && !identical(failure, previousFailure)) {
-          throw StateError(failure.message);
+        try {
+          await chat.open(groupId: id, currentUserId: user.id);
+          await chat.sendText(
+            groupId: id,
+            senderId: user.id,
+            senderName: user.displayName?.trim().isNotEmpty == true
+                ? user.displayName!.trim()
+                : user.email,
+            senderAvatar: user.avatarUrl ?? '',
+            senderRole: '',
+            text: message,
+          );
+          final failure = chat.failure;
+          if (failure != null && !identical(failure, previousFailure)) {
+            throw StateError(failure.message);
+          }
+        } finally {
+          if (!alreadyActive) await chat.leaveGroup(groupId: id);
         }
       } else {
         final chat = context.read<PrivateChatProvider>();
@@ -81,20 +84,23 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
         }
         final alreadyActive = chat.chatId == id;
         final previousFailure = chat.failure;
-        await chat.open(chatId: id, currentUserId: user.id);
-        await chat.sendText(
-          chatId: id,
-          senderId: user.id,
-          senderName: user.displayName?.trim().isNotEmpty == true
-              ? user.displayName!.trim()
-              : user.email,
-          senderAvatar: user.avatarUrl ?? '',
-          text: message,
-        );
-        final failure = chat.failure;
-        if (!alreadyActive) await chat.leaveChat();
-        if (failure != null && !identical(failure, previousFailure)) {
-          throw StateError(failure.message);
+        try {
+          await chat.open(chatId: id, currentUserId: user.id);
+          await chat.sendText(
+            chatId: id,
+            senderId: user.id,
+            senderName: user.displayName?.trim().isNotEmpty == true
+                ? user.displayName!.trim()
+                : user.email,
+            senderAvatar: user.avatarUrl ?? '',
+            text: message,
+          );
+          final failure = chat.failure;
+          if (failure != null && !identical(failure, previousFailure)) {
+            throw StateError(failure.message);
+          }
+        } finally {
+          if (!alreadyActive) await chat.leaveChat();
         }
       }
       if (!mounted) return;
