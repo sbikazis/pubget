@@ -259,3 +259,6 @@ Changes committed on the same audit branch:
 ### Validation status
 - Code and regression tests are committed on this same branch. CI must complete on the latest PR head before this change can be called validated.
 - Remaining Session 3 work: complete the action/turn/timeout edge-case matrix for all three engines, verify catalog outage and ID rejection behavior, inspect Flutter/server rule parity and match-creation constraints, and close every test failure. No Session 3 acceptance is claimed yet.
+### Client/server configuration alignment
+- The Flutter registry previously sent a shared `roundCount: 5` and `timerSeconds: 20` for all games, overriding server-specific defaults. The Flutter capability metadata now declares and sends the same defaults as the server: Guess Character (no displayed multi-round count; 20-second phase timer), Anime Chain (8-link target; 25-second turn timer), and Emoji Anime Guess (one turn per player by default; 25-second round timer).
+- Added Flutter registry assertions for all three defaults and server assertions for the Guess Character single-match contract.
