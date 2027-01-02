@@ -46,6 +46,8 @@ test("mafia state machine follows the server-owned uppercase lifecycle", () => {
   assert.equal(nextPhase("RESOLUTION"), "NIGHT");
   assert.equal(nextPhase("GAME_OVER"), "GAME_OVER");
   assert.equal(nextPhase("CANCELLED"), "CANCELLED");
+  assert.equal(nextPhase("BROKEN_PHASE"), null, "unknown phases must never restart at NIGHT");
+  assert.equal(nextPhase(""), null, "empty phases must be rejected");
   assert.ok(durationOf("NIGHT") > 0);
   assert.deepEqual(PLAY_ORDER[PLAY_ORDER.length - 1], "RESOLUTION");
   // The machine has no legacy revote or finished states.
