@@ -250,6 +250,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         ? decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
         : <Map<String, dynamic>>[];
     if (!mounted || drafts.isEmpty) return;
+    final copy = KirariCopy.of(context);
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -257,14 +258,14 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('Saved drafts'), subtitle: Text('Choose a draft to continue editing')),
+            ListTile(title: Text(copy.savedDrafts), subtitle: Text(copy.chooseDraft)),
             for (final draft in drafts.reversed)
               ListTile(
                 leading: const Icon(Icons.video_file_outlined),
                 title: Text((draft['caption'] as String?)?.trim().isNotEmpty == true
                     ? (draft['caption'] as String).trim()
                     : 'Untitled video draft'),
-                subtitle: Text((draft['savedAt'] as String?) ?? 'Saved on this device'),
+                subtitle: Text((draft['savedAt'] as String?) ?? copy.savedOnDevice),
                 onTap: () => Navigator.pop(sheetContext, draft),
               ),
           ],
@@ -499,10 +500,10 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
       if (!mounted) return;
       setState(() {
         _submitted = true;
-        _status = 'Upload queued. You can continue using Pubget.';
+        _status = KirariCopy.of(context).uploadQueued;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kirari upload added to the global queue.')),
+        SnackBar(content: Text(KirariCopy.of(context).uploadAddedToQueue)),
       );
     } catch (error) {
       if (mounted) {
@@ -873,10 +874,10 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                   ),
                 )
               else if (_audioTracks.isEmpty)
-                const ListTile(title: Text('No approved reusable audio is available yet.')),
+                ListTile(title: Text(copy.noReusableAudio)),
               if (_audioHasMore)
                 ListTile(
-                  title: Text(_audioLoadingMore ? 'Loading…' : 'Load more audio'),
+                  title: Text(_audioLoadingMore ? copy.loading : copy.loadMoreAudio),
                   trailing: _audioLoadingMore
                       ? const SizedBox(
                           width: 18,
@@ -1050,7 +1051,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
               child: TextButton.icon(
                 onPressed: _busy || _session != null ? null : _chooseSavedDraft,
                 icon: const Icon(Icons.folder_open_outlined),
-                label: Text('Saved drafts (${_savedDrafts.length})'),
+                label: Text(copy.savedDraftsCount(_savedDrafts.length)),
               ),
             ),
           ],
@@ -1082,7 +1083,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                 _savePendingUpload();
               },
             ),
-            Text('Crop position — horizontal', style: Theme.of(context).textTheme.titleMedium),
+            Text(copy.cropHorizontal, style: Theme.of(context).textTheme.titleMedium),
             Slider(
               min: 0, max: 1, divisions: 100, value: _cropX,
               label: '${(_cropX * 100).round()}%',
@@ -1091,7 +1092,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                 _savePendingUpload();
               },
             ),
-            Text('Crop position — vertical', style: Theme.of(context).textTheme.titleMedium),
+            Text(copy.cropVertical, style: Theme.of(context).textTheme.titleMedium),
             Slider(
               min: 0, max: 1, divisions: 100, value: _cropY,
               label: '${(_cropY * 100).round()}%',
@@ -1146,11 +1147,11 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             DropdownButtonFormField<String>(
               value: _filter,
               items: const [
-                DropdownMenuItem(value: 'none', child: Text('Original')),
-                DropdownMenuItem(value: 'warm', child: Text('Warm')),
-                DropdownMenuItem(value: 'cool', child: Text('Cool')),
-                DropdownMenuItem(value: 'mono', child: Text('Mono')),
-                DropdownMenuItem(value: 'vivid', child: Text('Vivid')),
+                DropdownMenuItem(value: 'none', child: Text(copy.filterOriginal)),
+                DropdownMenuItem(value: 'warm', child: Text(copy.filterWarm)),
+                DropdownMenuItem(value: 'cool', child: Text(copy.filterCool)),
+                DropdownMenuItem(value: 'mono', child: Text(copy.filterMono)),
+                DropdownMenuItem(value: 'vivid', child: Text(copy.filterVivid)),
               ],
               onChanged: _busy || _session != null ? null : (value) {
                 if (value != null) setState(() => _filter = value);
