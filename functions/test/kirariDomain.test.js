@@ -424,12 +424,14 @@ test("audio catalog returns only approved reusable tracks with a bounded page si
   const result = await domain.getAudioLibrary({
     auth: { uid: "viewer" }, data: { limit: 500 },
   });
-  assert.equal(requestedLimit, 50);
+  assert.equal(requestedLimit, 51);
   assert.deepEqual(filters.slice(0, 2), [
     ["status", "==", "approved"],
     ["allowReuse", "==", true],
   ]);
   assert.equal(result.items[0].id, "theme_1");
+  assert.equal(result.hasMore, false);
+  assert.equal(result.nextCursor, "theme_1");
 });
 
 test("audio publishing requires explicit reuse approval and preserves attribution", async () => {
@@ -2035,7 +2037,7 @@ test("guest audio catalog reads do not require a Firebase identity", async () =>
     bucket: {},
   });
   const result = await domain.getAudioLibrary({ data: { limit: 5 } });
-  assert.deepEqual(result, { items: [] });
+  assert.deepEqual(result, { items: [], hasMore: false, nextCursor: null });
 });
 
 test("guest For You feed reads only the public reel stream", async () => {
