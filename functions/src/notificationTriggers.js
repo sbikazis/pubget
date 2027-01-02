@@ -272,13 +272,16 @@ function createNotificationTriggers({ db, builder }) {
       .filter((uid) => typeof uid === "string" && uid.length > 0 &&
         uid !== actorId && uid !== creatorId))];
     const checks = await Promise.all(ids.map(async (uid) => {
-      const [blockedAuthor, mutedAuthor, blockedCreator] = await Promise.all([
+      const [blockedAuthor, mutedAuthor, blockedCreator, mutedCreator] = await Promise.all([
         isBlockedPair(uid, actorId),
         isMuted(uid, actorId),
         creatorId && creatorId !== actorId
           ? isBlockedPair(uid, creatorId) : Promise.resolve(false),
+        creatorId && creatorId !== actorId
+          ? isMuted(uid, creatorId) : Promise.resolve(false),
       ]);
-      return !blockedAuthor && !mutedAuthor && !blockedCreator ? uid : null;
+      return !blockedAuthor && !mutedAuthor && !blockedCreator && !mutedCreator
+        ? uid : null;
     }));
     return checks.filter(Boolean);
   }
