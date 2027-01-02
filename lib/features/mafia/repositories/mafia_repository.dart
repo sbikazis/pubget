@@ -8,6 +8,11 @@ abstract interface class MafiaRepository {
     int maxPlayers = MafiaLimits.maxPlayers,
   });
 
+  Future<Result<List<MafiaGame>>> getGroupGames(
+    String groupId, {
+    int limit = 20,
+  });
+
   Future<Result<void>> join(String gameId);
 
   Future<Result<void>> start(String gameId);
