@@ -51,8 +51,8 @@ const GAME_TYPE_REGISTRY = {
     implemented: true,
     genericCreate: true,
     capabilities: {
-      usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 2,
-      defaultRounds: 5, defaultTimer: 20,
+      usesRounds: false, usesScoring: true, minPlayers: 2, maxPlayers: 2,
+      defaultRounds: 1, defaultTimer: 20,
     },
   },
   animeChain: {
