@@ -305,6 +305,8 @@ Changes committed on the same audit branch:
 - Updated functions/src/chatCardWriter.js so all generic game lifecycle events (created, started, completed, cancelled) use one deterministic message ID per game: card-game-{gameId}-lifecycle.
 - Mafia phase activity messages retain distinct IDs so phase updates do not overwrite the lifecycle card.
 - Added regression assertions proving started, cancelled, and completed projections reuse the created lobby-card ID.
+
+- Added an integration-style writer test that sends created → started → completed activities and asserts the group contains exactly one lifecycle message whose final state is completed and whose mediaId remains the exact gameId.
 - writeAdminChatCard uses deterministic document set(), so the lifecycle projection updates the existing message rather than appending duplicates.
 
 ### Existing integration path confirmed
