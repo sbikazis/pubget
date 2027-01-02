@@ -761,10 +761,10 @@ test("the exposed kind lists stay in sync with the supported set", () => {
     "fanWork",
     "fanWorkComment",
     "groupMessage",
-    "privateMessage",
     "kirariAudio",
     "kirariComment",
     "kirariReel",
+    "privateMessage",
   ]);
   assert.deepEqual([...REVIEW_KINDS].sort(), ["animeReview", "edit", "fanWork"]);
 });
