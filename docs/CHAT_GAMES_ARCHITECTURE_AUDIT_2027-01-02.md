@@ -62,7 +62,7 @@ No locked Master Spec requirement is changed by this audit.
 | Locked requirement | Current implementation evidence | Existing test/evidence | Audit status |
 |---|---|---|---|
 | §12.1 Create only from Group Chat; two creations/day; state machine; waiting timeout; no orphan; server rewards; resume after disconnect | `gamesDomain.js`, `GAME_ROUTES` in `worker/src/callables.ts`, `game_list_screen.dart`, game repository/provider | `functions/test/gamesDomain.test.js`, `gamesDomainRebirth.test.js`, Flutter game tests | **PARTIAL** — core is present; timeout/recovery and full multi-user behavior need stronger current end-to-end proof |
-| §12.1 Game Center: four available games + Active/Waiting/Recent/History/Rules + details | `game_list_screen.dart`, `game_type_registry.dart`, `game_details_screen.dart` | `game_screens_test.dart`, `product_engines_screens_test.dart` | **IMPLEMENTED locally**; full live interaction and current build still require final gates |
+| §12.1 Game Center: four available games + Active/Waiting/Recent/History/Rules + details | `game_list_screen.dart`, `game_type_registry.dart`, `game_details_screen.dart` | `game_screens_test.dart`, `product_engines_screens_test.dart` | **PARTIAL** — tabs exist, but home Active/Waiting queries use lowercase values while server writes uppercase values (CG-09) |
 | §12.1 Pipeline from group chat → announcement → lobby → game → result → reward → archive | `gamesDomain.js`, `chatCardWriter.js`, Game Center/room widgets, `game_history`, Economy domain | `gamesDomain.test.js`, `chatCardWriter.test.js`, economy tests | **PARTIAL** — best-effort card write/error handling and full end-to-end proof require closure |
 | §12.2 Canonical catalog and real IDs only | `animeCatalogDomain.js`, `gameEngines/helpers.js`, catalog repository/provider/picker | `animeCatalogDomain.test.js`, engine tests, catalog/provider tests | **IMPLEMENTED**; result cap is 25 and no pagination (documented limitation) |
 | §12.2 Guess Character exact 1v1, selection, yes/no question, guess, timers, draw/resign | `gameEngines/guessCharacter.js`, `game_play_panels.dart` | `guessCharacterRebirth.test.js`, engine and widget tests | **PARTIAL** — inspect all timeout/resume branches and prove them in integration tests |
@@ -126,6 +126,33 @@ Remove the direct client-create path (deny client create; Admin SDK callable rem
 - `functions/src/mafia/mafiaDomain.js` catches chat-card projection errors and ignores them so lobby creation is not rolled back.
 - The required lifecycle includes announcement and result cards. Without durable retry/outbox semantics, a transient failure can leave a created game without its chat announcement.
 - Audit the generic Games path and Worker chat-card path too; close with an idempotent retryable projection/outbox or another durable mechanism. Do not make a chat failure roll back an already committed game transaction.
+
+
+### CG-08 — Mafia repository contract still advertises obsolete 4–8 defaults
+
+**Evidence**
+- `lib/features/mafia/repositories/mafia_repository.dart` declares `create(... minPlayers = 4, maxPlayers = 8)`.
+- `lib/features/mafia/repositories/unavailable_mafia_repository.dart` repeats those obsolete defaults.
+- `MafiaProvider.create` and the Firebase implementation default to the Master Spec's 7–15, and the Game Type Registry also advertises 7–15.
+
+**Impact**
+The public repository abstraction and unavailable fallback disagree with the provider, concrete Firebase repository, server, and Master Spec. Current provider calls pass explicit 7–15 values, so this is a latent contract defect rather than proof that the live UI currently creates 4–8 lobbies.
+
+**Required closure**
+Align all interface and fallback defaults to `MafiaLimits`, and add a contract test that constructs/calls through the interface without explicit bounds.
+
+### CG-09 — High: Game Center Active/Waiting home queries use obsolete lowercase status values
+
+**Evidence**
+- `functions/src/gamesDomain.js` writes the canonical uppercase status machine (`CREATED`, `WAITING`, `STARTING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`).
+- `lib/features/games/repositories/firebase_game_repository.dart` queries `status == 'active'` for Active and `status == 'waiting'` for Waiting.
+- The same repository's group query correctly uses uppercase wire values.
+
+**Impact**
+The non-group Game Center Active/Waiting queries do not match documents written by the current server, so valid active/waiting games can be missing from the home Game Center. This is a confirmed client/server wire-contract mismatch.
+
+**Required closure**
+Query the canonical uppercase values and add repository/provider tests using server-shaped fixtures for both sections. Do not reintroduce lowercase server statuses.
 
 ### CG-07 — Runtime evidence gaps carried by Phase 06
 
