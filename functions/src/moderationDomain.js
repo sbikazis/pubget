@@ -487,6 +487,7 @@ function createModerationDomain({
       moderatedAt: FieldValue.serverTimestamp(),
       moderatedBy: staff.uid,
       updatedAt: FieldValue.serverTimestamp(),
+      ...(kind === "kirariReel" ? { moderationResolutionSource: null } : {}),
     };
     if (kind === "groupMessage" || kind === "privateMessage" ||
         kind === "editComment" || kind === "fanWorkComment" ||
