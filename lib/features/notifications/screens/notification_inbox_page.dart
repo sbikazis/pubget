@@ -225,6 +225,9 @@ class _NotificationTile extends StatelessWidget {
     'kirari_comment' || 'kirari_comment_reply' => Icons.mode_comment_outlined,
     'kirari_comment_like' || 'kirari_like' => Icons.favorite_outline,
     'kirari_published' => Icons.play_circle_outline,
+    'kirari_appeal_approved' || 'kirari_appeal_rejected' =>
+      Icons.gavel_outlined,
+    'kirari_moderation_update' => Icons.policy_outlined,
     'game_invite' || 'game_started' || 'game_completed' =>
       Icons.sports_esports_outlined,
     'achievement_unlocked' => Icons.emoji_events_outlined,
@@ -277,6 +280,9 @@ class _NotificationTile extends StatelessWidget {
       'kirari_comment_like' => copy.commentLiked,
       'kirari_like' => copy.videoLiked,
       'kirari_published' => copy.creatorPublished,
+      'kirari_appeal_approved' => copy.kirariAppealApproved,
+      'kirari_appeal_rejected' => copy.kirariAppealRejected,
+      'kirari_moderation_update' => copy.kirariModerationUpdate,
       'game_invite' => copy.gameInvite,
       'game_started' => copy.gameStarted,
       'game_completed' => copy.gameResult,
@@ -300,6 +306,9 @@ class _NotificationTile extends StatelessWidget {
     if (item.type == 'kirari_comment_like') return copy.commentLikedBody;
     if (item.type == 'kirari_like') return copy.videoLikedBody;
     if (item.type == 'kirari_published') return copy.creatorPublishedBody;
+    if (item.type == 'kirari_appeal_approved') return copy.kirariAppealApproved;
+    if (item.type == 'kirari_appeal_rejected') return copy.kirariAppealRejected;
+    if (item.type == 'kirari_moderation_update') return copy.kirariModerationBody;
     final fromMeta = _metadataText(item, 'body');
     if (fromMeta.isNotEmpty &&
         (item.type == 'rank_promoted' ||
