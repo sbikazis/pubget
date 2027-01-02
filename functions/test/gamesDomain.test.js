@@ -510,11 +510,13 @@ test("leave is idempotent and concurrent joins do not duplicate participants", a
     games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
   ]);
   assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 2);
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 1);
   await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 1);
   const bob = db.store.get(`games/${created.gameId}/participants/bob`);
   assert.equal(bob.status, "left");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 2);
 });
 
 test("initialize moves a created game to waiting", async () => {
@@ -525,8 +527,10 @@ test("initialize moves a created game to waiting", async () => {
     data: { type: "guessCharacter", title: "Draft", groupId: "g1", asDraft: true, creationSource: "group_chat" },
   });
   assert.equal(created.status, "CREATED");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 0);
   await games.initializeGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`games/${created.gameId}`).status, "WAITING");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, 1);
 });
 
 test("games post chat cards through the activity contract, not groupChat internals", async () => {
