@@ -136,11 +136,17 @@ class _HashtagPageState extends State<HashtagPage> {
                     const SizedBox(height: AppSpacing.sm),
                     ReelChip(
                       key: const Key('hashtag-usage'),
-                      label: copy.usedInReels(
-                        (_context['reelCount'] is num
-                            ? (_context['reelCount'] as num).toInt()
-                            : 0) + _reels.length,
-                      ),
+                      label: _context['complete'] == true
+                          ? copy.usedInReels(
+                              (_context['reelCount'] is num
+                                  ? (_context['reelCount'] as num).toInt()
+                                  : 0) + _reels.length,
+                            )
+                          : '${copy.usedInReels(
+                              (_context['reelCount'] is num
+                                  ? (_context['reelCount'] as num).toInt()
+                                  : 0) + _reels.length,
+                            )}+',
                       icon: Icons.tag,
                       highlighted: true,
                     ),
