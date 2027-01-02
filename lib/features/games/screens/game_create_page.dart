@@ -69,7 +69,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
     // genericCreate: false while still being listed here.
     final types = GameTypeRegistry.all;
     final spec = GameTypeRegistry.of(creator.draft.type);
-    final quiz = spec.capabilities.usesRounds && spec.capabilities.usesScoring;
+    final quiz = spec.capabilities.usesScoring;
     final isMafia = creator.draft.type == GameType.mafia;
     return Scaffold(
       appBar: AppBar(
@@ -149,7 +149,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                     configuration: GameConfiguration(
                       minPlayers: spec.capabilities.minPlayers,
                       maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
+                      usesRounds: spec.capabilities.usesRounds,
                       roundCount: creator.draft.configuration.roundCount,
                       timerSeconds: creator.draft.configuration.timerSeconds,
                       difficulty: value,
@@ -158,7 +158,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                 );
               },
             ),
-            const SizedBox(height: AppSpacing.sm),
+            if (spec.capabilities.usesRounds) ...[
             DropdownButtonFormField<int>(
               value: creator.draft.configuration.roundCount,
               decoration: InputDecoration(labelText: copy.roundsLabel),
@@ -176,7 +176,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                     configuration: GameConfiguration(
                       minPlayers: spec.capabilities.minPlayers,
                       maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
+                      usesRounds: spec.capabilities.usesRounds,
                       roundCount: value,
                       timerSeconds: creator.draft.configuration.timerSeconds,
                       difficulty: creator.draft.configuration.difficulty,
@@ -185,6 +185,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                 );
               },
             ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<int>(
               value: creator.draft.configuration.timerSeconds,
@@ -203,7 +204,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                     configuration: GameConfiguration(
                       minPlayers: spec.capabilities.minPlayers,
                       maxPlayers: spec.capabilities.maxPlayers,
-                      usesRounds: true,
+                      usesRounds: spec.capabilities.usesRounds,
                       roundCount: creator.draft.configuration.roundCount,
                       timerSeconds: value,
                       difficulty: creator.draft.configuration.difficulty,
@@ -247,7 +248,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                         MafiaLimits.minPlayers,
                         MafiaLimits.maxPlayers,
                       ).toInt(),
-                      usesRounds: true,
+                      usesRounds: spec.capabilities.usesRounds,
                     ),
                   ),
                 );
@@ -281,7 +282,7 @@ class _GameCreatePageState extends State<GameCreatePage> {
                         MafiaLimits.maxPlayers,
                       ).toInt(),
                       maxPlayers: value,
-                      usesRounds: true,
+                      usesRounds: spec.capabilities.usesRounds,
                     ),
                   ),
                 );
