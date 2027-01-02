@@ -3,6 +3,8 @@
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
 const { assignRoles } = require("./roleAssigner");
+const { postFromActivity } = require("../chatCardWriter");
+const { toMafiaActivity } = require("./mafiaActivity");
 
 const db = require("../lazyAdmin").firestore;
 
@@ -67,6 +69,14 @@ async function cancelLobby(gameId, gameData) {
     systemEventType: "mafiaGameCancelled",
     gameId,
   });
+  await postFromActivity(
+    db,
+    admin.firestore.FieldValue,
+    toMafiaActivity(
+      { type: "GameCancelled", actorId: "system", payload: { reason: "not_enough_players" } },
+      { id: gameId, groupId: gameData.groupId, type: "mafia" },
+    ),
+  );
 }
 
 async function beginGame(gameId, gameData) {
