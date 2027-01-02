@@ -294,6 +294,25 @@
       "density": "SPARSE_ALL"
     },
     {
+      "collectionGroup": "mafia_games",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "finalizationState",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ],
+      "density": "SPARSE_ALL"
+    },
+    {
       "collectionGroup": "privateChats",
       "queryScope": "COLLECTION",
       "fields": [
