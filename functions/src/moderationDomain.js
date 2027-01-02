@@ -403,7 +403,7 @@ function createModerationDomain({
     if (kind.startsWith("kirari") && current.status === "deleted") {
       throw new HttpsError(
         "failed-precondition",
-        "Deleted Kirari content cannot be restored.",
+        "Deleted Kirari content cannot be moderated.",
       );
     }
     if (current.moderationStatus === "removed" ||
@@ -451,6 +451,12 @@ function createModerationDomain({
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new HttpsError("not-found", "Content not found.");
     const current = snapshot.data() || {};
+    if (kind.startsWith("kirari") && current.status === "deleted") {
+      throw new HttpsError(
+        "failed-precondition",
+        "Deleted Kirari content cannot be restored.",
+      );
+    }
 
     // Prefer the caller-supplied snapshot (the case row holds it) and fall back
     // to `approved`, which is the only status the read rules will serve. It
