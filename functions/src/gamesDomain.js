@@ -212,9 +212,9 @@ function normalizeConfiguration(raw, spec) {
     usesRounds: input.usesRounds === true || caps.usesRounds === true,
     roundCount: clampInt(
       input.roundCount ?? extra.roundCount,
-      caps.defaultRounds || 5,
-      3,
-      10,
+      caps.defaultRounds ?? 5,
+      caps.minRounds ?? 3,
+      caps.maxRounds ?? 10,
     ),
     timerSeconds: clampInt(
       input.timerSeconds ?? extra.timerSeconds,
