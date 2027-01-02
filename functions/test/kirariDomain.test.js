@@ -2050,6 +2050,13 @@ test("anime and character context rails return only approved published Kirari re
     field === "moderationStatus" && op === "==" && value === "approved"));
 
   queryCalls.length = 0;
+  const guestAnime = await domain.getReelsByEntity({
+    data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
+  });
+  assert.equal(guestAnime.items.length, 1);
+  assert.equal(guestAnime.items[0].id, "reel-1");
+
+  queryCalls.length = 0;
   const character = await domain.getReelsByEntity({
     auth: { uid: "viewer" },
     data: { entityType: "character", entityId: "anilist:22", limit: 8 },
