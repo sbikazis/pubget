@@ -218,6 +218,7 @@ final class KirariCopy {
   String get privateChats => _strings.pick('Private chats', 'المحادثات الخاصة');
   String get shareSent => _strings.pick('Kirari link sent.', 'تم إرسال رابط كيراري.');
   String get shareFailed => _strings.pick('Could not send the Kirari link. Please retry.', 'تعذّر إرسال رابط كيراري. حاول مجددًا.');
+  String get shareChatBusy => _strings.pick('Another conversation is active. Close it and retry sharing.', 'هناك محادثة أخرى نشطة. أغلقها ثم أعد محاولة المشاركة.');
   String shareMessage(String content) => _strings.pick(
     'Watch this Kirari video:\n$content',
     'شاهد فيديو كيراري هذا:\n$content',
