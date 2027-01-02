@@ -72,6 +72,7 @@ const GAME_TYPE_REGISTRY = {
     genericCreate: true,
     capabilities: {
       usesRounds: true, usesScoring: true, minPlayers: 2, maxPlayers: 4,
+      minRounds: 1, maxRounds: 3,
       defaultRounds: 1, defaultTimer: 25,
     },
   },
