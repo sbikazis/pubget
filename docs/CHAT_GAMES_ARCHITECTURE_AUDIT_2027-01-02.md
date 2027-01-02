@@ -1,0 +1,189 @@
+# Chat Games — Complete Architecture & Documentation Audit
+Date: 2027-01-02
+Repository: `sbikazis/pubget`
+Audit branch: `feature/chat-games-complete-audit`
+Authority: `docs/PUBGET_MASTER_SPEC.md` (locked)
+
+## 1. Executive verdict
+
+**Session 1 status: AUDIT COMPLETE WITH BLOCKING FINDINGS. Implementation must not start until the findings below are resolved in the planned single PR.**
+
+The repository already contains a substantial Games system: three generic server-owned engines (Guess Character, Anime Chain, Emoji Anime Guess), a separate Mafia domain, Game Center UI, Firestore history, activity contracts, and a server-owned chat-card projection. Rebuilding these systems from scratch would be wasteful and would violate the Master Spec's "do not break what works" rule.
+
+The audit found one confirmed security-boundary defect in the Firestore Mafia creation rule, plus documented/runtime contract mismatches and lifecycle, localization, pagination, and test-evidence gaps. Historical audit documents were not treated as current truth without checking current source.
+
+## 2. Authority and conflict resolution
+
+1. `docs/PUBGET_MASTER_SPEC.md` is locked and wins every conflict.
+2. `docs/PRODUCT_ENGINES.md` is the current architecture description, but it contains a known contract mismatch (Anime Chain player range).
+3. `docs/PHASE_06_COMPLETION_REPORT.md` is useful implementation evidence, but its verdict is explicitly **PASS WITH NOT VERIFIED**, not full acceptance.
+4. `docs/CURRENT_STATE_MASTER.md` declares a September 2026 baseline and includes historical snapshots; use it for discovery only, not as proof of the current live state.
+5. `docs/GAP_AUDIT.md` labels itself historical and is not a current acceptance source.
+
+No locked Master Spec requirement is changed by this audit.
+
+## 3. Current architecture verified in source
+
+### Generic Games
+
+- Domain: `functions/src/gamesDomain.js`.
+- Engine registry: `functions/src/gameEngines/index.js`.
+- Engines: `guessCharacter.js`, `animeChain.js`, `emojiAnimeGuess.js`.
+- Canonical anime/character catalog: `functions/src/animeCatalogDomain.js` and `functions/src/gameEngines/helpers.js`.
+- Root state: `games/{gameId}`; participants/actions/events/private/secret subcollections are used by the domain.
+- Server callables: create, initialize, join, leave, start, submit action, end/cancel, catalog search.
+- Server-owned state machine in code: `CREATED → WAITING → STARTING → IN_PROGRESS → COMPLETED | CANCELLED`.
+- Generic Mafia creation is deliberately excluded from `createGame`.
+
+### Mafia
+
+- Separate domain: `functions/src/mafia/**`, collection `mafia_games/{gameId}`.
+- Five closed roles; server role assignment and private role projections.
+- Phase flow, night/vote resolution, win checks, rewards, history, leave/disconnect and scheduler modules are present.
+- Creation callable enforces group membership, SAMURAI+ rank, and 7–15 players in server code.
+- The Flutter Mafia client is under `lib/features/mafia/**`; the generic Games client is under `lib/features/games/**`.
+
+### Chat integration
+
+- Games/Mafia emit activity contracts rather than importing chat internals.
+- `functions/src/chatCardWriter.js` maps activity events to system game cards.
+- Worker projection exists at `worker/src/chatCardWorker.js`.
+- Chat routes render the game card and route to the relevant game.
+- The product architecture explicitly prohibits Games/Mafia from owning chat message construction.
+
+### Runtime / scheduler path
+
+- The current Worker bridge is `worker/src/callables.ts` and `worker/src/index.ts`.
+- Worker-side game/Mafia scheduling is wired through `runGameSchedulers` and the scheduler modules.
+- Firebase Functions source still contains legacy domain/scheduler modules; deployment/runtime ownership must be kept explicit so two schedulers do not race.
+
+## 4. Master Spec traceability matrix
+
+| Locked requirement | Current implementation evidence | Existing test/evidence | Audit status |
+|---|---|---|---|
+| §12.1 Create only from Group Chat; two creations/day; state machine; waiting timeout; no orphan; server rewards; resume after disconnect | `gamesDomain.js`, `GAME_ROUTES` in `worker/src/callables.ts`, `game_list_screen.dart`, game repository/provider | `functions/test/gamesDomain.test.js`, `gamesDomainRebirth.test.js`, Flutter game tests | **PARTIAL** — core is present; timeout/recovery and full multi-user behavior need stronger current end-to-end proof |
+| §12.1 Game Center: four available games + Active/Waiting/Recent/History/Rules + details | `game_list_screen.dart`, `game_type_registry.dart`, `game_details_screen.dart` | `game_screens_test.dart`, `product_engines_screens_test.dart` | **IMPLEMENTED locally**; full live interaction and current build still require final gates |
+| §12.1 Pipeline from group chat → announcement → lobby → game → result → reward → archive | `gamesDomain.js`, `chatCardWriter.js`, Game Center/room widgets, `game_history`, Economy domain | `gamesDomain.test.js`, `chatCardWriter.test.js`, economy tests | **PARTIAL** — best-effort card write/error handling and full end-to-end proof require closure |
+| §12.2 Canonical catalog and real IDs only | `animeCatalogDomain.js`, `gameEngines/helpers.js`, catalog repository/provider/picker | `animeCatalogDomain.test.js`, engine tests, catalog/provider tests | **IMPLEMENTED**; result cap is 25 and no pagination (documented limitation) |
+| §12.2 Guess Character exact 1v1, selection, yes/no question, guess, timers, draw/resign | `gameEngines/guessCharacter.js`, `game_play_panels.dart` | `guessCharacterRebirth.test.js`, engine and widget tests | **PARTIAL** — inspect all timeout/resume branches and prove them in integration tests |
+| §12.3 Anime Chain exact 1v1, valid related unique anime, turns/timer | `gameEngines/animeChain.js`, `game_play_panels.dart` | `animeChainRebirth.test.js`, `gameEngines.test.js` | **PARTIAL** — core engine exists; no multi-user recovery proof identified |
+| §12.4 Emoji Anime Guess 2–4, 3–4 emoji clue, turn fairness, score/round timeout | `gameEngines/emojiAnimeGuess.js`, `game_play_panels.dart` | `emojiAnimeGuessRebirth.test.js`, engine/widget tests | **PARTIAL** — core exists; fairness and disconnect/recovery need integrated proof |
+| §12.5 Immutable archive with players/result/duration/reward | `game_history` writer and rules; `GameHistoryEntry` / Game Center history | `firestore.rules.test.js`, game-domain tests | **PARTIAL** — history query is a single bounded page with no pagination; rules emulator evidence is not verified in Phase 06 report |
+| §13.2 Mafia creation Game Center only, SAMURAI+, 7–15, no late join | `mafiaDomain.js`, Mafia create UI, `MafiaLimits` | `mafiaDomain.test.js`, Mafia tests | **BLOCKED** — Firestore direct-create rule does not enforce the same rank/player bounds (Finding CG-01) |
+| §13.3–13.4 closed roles and private player state | `roleAssigner.js`, Mafia private subcollection, `firestore.rules` | Mafia engine/rules tests | **PARTIAL** — source-level separation exists; full emulator proof required |
+| §13.5–13.7 win conditions, phases, deterministic night/vote resolution | `phaseFlow.js`, `nightResolver.js`, `voteResolver.js`, `winConditionChecker.js`, `phaseScheduler.js` | `mafiaPhaseResolution.test.js`, `mafiaEngine.test.js` | **PARTIAL** — phase fallback behavior requires strict transition tests (CG-04) |
+| §13.8 disconnect/rejoin and explicit leave semantics | Mafia disconnect handler / Worker disconnect modules and client screens | Unit tests exist; Phase 06 report says no Mafia disconnect E2E emulator case | **PARTIAL** — missing end-to-end disconnect/rejoin evidence |
+| §13.9 anti-cheat and idempotent actions | `actionDomain.js`, rules, receipts, server-owned state | Mafia action/rules tests | **PARTIAL** — direct create bypass is a security boundary mismatch |
+| §13.10–13.11 final rewards and immutable history | `rewardDistributor.js`, `historyWriter.js`, worker adapters | `mafiaHistory.test.js`, reward/phase tests | **PARTIAL** — require integrated exactly-once proof across retry/scheduler |
+| §13.12 complete Arabic interactive UI and reconnect states | `lib/features/mafia/**`, `mafia_game_screen.dart`, localization files | Mafia screen/widget tests | **PARTIAL** — complete locale/RTL and lifecycle-state coverage needs audit and tests |
+| §02/§01.4 all user-facing copy localized, Arabic default + English, true RTL | Game localization and chat card projection | Game localization/widget tests | **GAP** — generic lifecycle chat-card copy is hardcoded English (CG-05) |
+| §01.5/§02 isolation and no fake data | Separate Games/Mafia domains and activity contract | Architecture tests in domain/chatCardWriter tests | **PASS at domain boundary**; verify all call paths stay on this contract |
+
+## 5. Confirmed findings and risks
+
+### CG-01 — Critical: direct Firestore Mafia create bypasses server creation policy
+
+**Evidence**
+- `firestore.rules` defines `mafiaGameCreate(gameId)` and permits `allow create: if mafiaGameCreate(gameId)`.
+- That rule accepts `minPlayers >= 2` and `maxPlayers <= 50`.
+- The authoritative `functions/src/mafia/mafiaDomain.js` callable enforces SAMURAI+ and clamps the lobby to 7–15.
+- `docs/CURRENT_STATE_MASTER.md` explicitly says the constrained client-create rule exists but the Flutter repository does not use it.
+
+**Impact**
+A modified client can create a Mafia lobby directly through Firestore, avoiding the server callable's SAMURAI rank gate and the Master Spec's 7–15 player bounds. This is a confirmed policy bypass even if the official Flutter UI currently uses the callable.
+
+**Required closure**
+Remove the direct client-create path (deny client create; Admin SDK callable remains authoritative), or make the rule provably enforce every creation constraint without weakening other rules. Add positive/negative emulator tests proving below-SAMURAI and invalid player counts cannot create, and valid server callable creation still works. Do not merely hide the client path.
+
+### CG-02 — Documentation mismatch: Anime Chain player range
+
+- Master Spec §12.3: Anime Chain is 1v1.
+- Live generic server registry in `gamesDomain.js`: 2–2.
+- `docs/PRODUCT_ENGINES.md`: 2–8.
+- Master Spec wins. Update the descriptive architecture documentation during implementation; do not change server behavior to 2–8.
+
+### CG-03 — History and catalog pagination limitations
+
+- Phase 06 report states catalog search is capped at 25 and not paginated.
+- `FirebaseGameRepository.getHistory` reads a single `limit` page and sorts client-side; no cursor pagination exists.
+- Global Master Spec §01.3/§25 requires pagination where appropriate and bounded queries.
+- Determine a stable cursor/index design and implement it if needed; preserve deterministic newest-first history.
+
+### CG-04 — Mafia phase fallback weakens strict state-machine behavior
+
+- `functions/src/mafia/phaseFlow.js` returns `"NIGHT"` when `nextPhase(current)` receives an unknown phase.
+- Master Spec §13.6 prohibits illegal phase jumps.
+- Replace silent fallback with an explicit invalid-transition result/error at the appropriate boundary and test unknown/terminal states. Confirm scheduler retries remain safe.
+
+### CG-05 — Game system chat-card copy is not fully localized
+
+- `functions/src/chatCardWriter.js` emits English generic created/started/cancelled/completed messages.
+- Master Spec §01.4 requires Arabic and English coverage across the entire app.
+- Introduce locale-safe message payloads / localized rendering according to the existing system contract; do not store only a client-localized string if recipients use different locales.
+
+### CG-06 — Chat-card delivery is best-effort and errors are swallowed in Mafia domain
+
+- `functions/src/mafia/mafiaDomain.js` catches chat-card projection errors and ignores them so lobby creation is not rolled back.
+- The required lifecycle includes announcement and result cards. Without durable retry/outbox semantics, a transient failure can leave a created game without its chat announcement.
+- Audit the generic Games path and Worker chat-card path too; close with an idempotent retryable projection/outbox or another durable mechanism. Do not make a chat failure roll back an already committed game transaction.
+
+### CG-07 — Runtime evidence gaps carried by Phase 06
+
+The Phase 06 report records **PASS WITH NOT VERIFIED**:
+- Firestore/Storage emulator rules tests could not boot because the environment had JDK 17 while firebase-tools required JDK 21.
+- Final debug APK build was not rerun after the final client changes.
+- Mafia disconnect resolver had unit coverage but no end-to-end emulator case.
+These are not proof of current failures; they are unclosed evidence requirements that must be rerun against the current PR branch.
+
+## 6. Test inventory found
+
+### Functions
+- `functions/test/gamesDomain.test.js`
+- `functions/test/gamesDomainRebirth.test.js`
+- `functions/test/gameEngines.test.js`
+- `functions/test/guessCharacterRebirth.test.js`
+- `functions/test/animeChainRebirth.test.js`
+- `functions/test/emojiAnimeGuessRebirth.test.js`
+- `functions/test/chatCardWriter.test.js`
+- `functions/test/mafiaDomain.test.js`
+- `functions/test/mafiaEngine.test.js`
+- `functions/test/mafiaHistory.test.js`
+- `functions/test/mafiaLeaveGame.test.js`
+- `functions/test/mafiaPhaseResolution.test.js`
+- `functions/test/firestore.rules.test.js`
+
+### Flutter
+- `test/game_engine_test.dart`
+- `test/game_screens_test.dart`
+- `test/game_providers_test.dart`
+- `test/product_engines_screens_test.dart`
+- Mafia model/provider/screen/widget tests under `test/**` (inventory to be consolidated in implementation audit).
+
+### Worker
+- `worker/src/gameSystemWorker.test.ts`
+- Worker scheduler and chat-card integration coverage must be expanded to cover end-to-end retries, duplicate ticks, recovery and card projection.
+
+## 7. Final implementation map (same branch / same PR)
+
+The audit supports the following order. These are implementation work packages inside the one Chat Games PR, not separate PRs:
+
+1. **Security and contract alignment:** close CG-01; align schema, rules, server, Flutter, and docs.
+2. **Generic lifecycle + game engines:** close state transitions, deadlines, idempotency, turn correctness, recovery and terminal settlement for all three games.
+3. **Mafia lifecycle:** strict phases, private roles, disconnect/rejoin, leave, scheduler races, resolution, rewards and history.
+4. **Chat activity projection:** durable/idempotent create/start/phase/result/cancel cards and failure recovery.
+5. **Game Center + room UI:** all sections, states, localized copy, Arabic/English/RTL, history/archive and pagination.
+6. **Cross-domain correctness:** economy ledger, achievements, notifications, group membership/ban/disband and permission changes.
+7. **Full acceptance:** Flutter analyze/tests/build, Functions check/tests, Firestore Rules emulator, Worker tests/build, multi-user E2E and regression.
+
+## 8. Session 1 closure criteria
+
+- [x] Master Spec read for §§01–02, 12–13, 19–20, 21, 23–27 as relevant to Games.
+- [x] Product architecture, current-state, Phase 06 report and historical gap audit inspected.
+- [x] Generic Games, Mafia, chat-card, Worker callable/scheduler, Rules, indexes and client surfaces identified.
+- [x] Existing test suites identified.
+- [x] Confirmed policy bypass and documented contract mismatches recorded.
+- [x] Implementation order and acceptance evidence defined.
+- [ ] Runtime test commands rerun — intentionally reserved for implementation/final acceptance; this is an architecture audit, not a code-change session.
+- [ ] No open scope remains: confirm every test file and every callable/scheduler export during implementation inventory before coding.
+
+**Final session verdict: AUDIT COMPLETE, but Chat Games is not yet implementation-ready for acceptance until CG-01 through CG-07 are closed and the remaining inventory checkbox is resolved.**
