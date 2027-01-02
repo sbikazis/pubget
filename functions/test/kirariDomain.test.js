@@ -2399,6 +2399,7 @@ test("creator appeals are idempotent, owner-only and moderator-resolved", async 
   });
   assert.equal(resolved.status, "approved");
   assert.equal(values.get("kirari/reel-1").moderationStatus, "approved");
+  assert.equal(values.get("kirari/reel-1").moderationResolutionSource, "appeal");
   assert.equal(values.get("kirariAppeals/reel-1_alice").reviewNote, "caption was misflagged");
 });
 
