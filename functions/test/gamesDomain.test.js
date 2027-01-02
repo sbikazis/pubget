@@ -438,6 +438,43 @@ test("only the creator or a game manager can recover a STARTING game", async () 
   assert.equal(db.store.get(`games/${created.gameId}`).status, "STARTING");
 });
 
+test("createGame requestId is idempotent and rejects a conflicting replay", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const request = {
+    auth: { uid: "alice" },
+    data: {
+      type: "guessCharacter",
+      title: "One creation",
+      groupId: "g1",
+      creationSource: "group_chat",
+      requestId: "create-once-1",
+    },
+  };
+  const first = await games.createGame(request);
+  const replay = await games.createGame(request);
+  assert.equal(replay.gameId, first.gameId);
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith("games/") && !path.includes("/")).length,
+    1,
+  );
+  assert.equal(db.store.get("gameCreationLimits/alice_2026-09-03").createdCount, 1);
+  await assert.rejects(
+    games.createGame({
+      ...request,
+      data: { ...request.data, title: "Different payload" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    games.createGame({
+      ...request,
+      data: { ...request.data, requestId: "bad/request" },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
 test("join after start and actions from non-participants are rejected", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
