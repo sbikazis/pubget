@@ -98,6 +98,10 @@ function validString(value, max) {
     value.trim().length <= max;
 }
 
+function validIdempotencyKey(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim());
+}
+
 function requireAuth(request, HttpsError) {
   if (!request || !request.auth || !validString(request.auth.uid, 128)) {
     throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -240,7 +244,7 @@ function validateActionShape(input, HttpsError) {
     throw new HttpsError("invalid-argument", "Action payload is too large.");
   }
   if (input.clientActionId != null &&
-      !validString(input.clientActionId, GAME_ID_MAX)) {
+      !validIdempotencyKey(input.clientActionId)) {
     throw new HttpsError("invalid-argument", "clientActionId is invalid.");
   }
   if (input.playerId != null && !validString(input.playerId, 128)) {
@@ -717,16 +721,34 @@ function createGamesDomain({
     const nowDate = nowOf();
     const dayKey = dayKeyOf(nowDate);
     const limitRef = creationLimitRef(db, uid, dayKey);
-    const requestKey = validString(input.requestId, GAME_ID_MAX) ? input.requestId.trim() : null;
+    if (input.requestId != null && !validIdempotencyKey(input.requestId)) {
+      throw new HttpsError("invalid-argument", "requestId is invalid.");
+    }
+    const requestKey = input.requestId == null ? null : input.requestId.trim();
     const requestRef = requestKey
       ? db.collection("game_request_idempotency").doc(`${uid}_${requestKey}`)
       : null;
+    const requestFingerprint = JSON.stringify({
+      type: input.type,
+      title,
+      description: typeof input.description === "string" ? input.description.trim() : "",
+      groupId: input.groupId.trim(),
+      asDraft,
+      configuration,
+    });
     let replay = null;
     await db.runTransaction(async (transaction) => {
       if (requestRef) {
         const priorRequest = await transaction.get(requestRef);
         if (priorRequest.exists) {
-          replay = priorRequest.data() || null;
+          const prior = priorRequest.data() || {};
+          if (prior.requestFingerprint && prior.requestFingerprint !== requestFingerprint) {
+            throw new HttpsError(
+              "failed-precondition",
+              "requestId was already used for a different game creation request.",
+            );
+          }
+          replay = prior;
           return;
         }
       }
@@ -772,6 +794,7 @@ function createGamesDomain({
         transaction.create(requestRef, {
           userId: uid,
           requestId: requestKey,
+          requestFingerprint,
           gameId: ref.id,
           status,
           createdAt: now,
