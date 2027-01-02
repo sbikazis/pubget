@@ -377,3 +377,37 @@ test("Kirari moderation status changes notify the creator but ignore unchanged a
   assert.equal(calls[0].type, "kirari_moderation_update");
   assert.equal(calls[0].destination, "/notifications");
 });
+
+test("Kirari comment and audio moderation changes notify only their owner", async () => {
+  const { triggers, calls } = setup();
+  await triggers.kirariCommentModerationChanged({
+    id: "comment-moderation-1",
+    params: { reelId: "reel-1", commentId: "comment-1" },
+    data: {
+      before: { data: () => ({ status: "published", moderationStatus: "approved" }) },
+      after: { data: () => ({
+        status: "removed",
+        moderationStatus: "removed",
+        authorId: "comment-author",
+      }) },
+    },
+  });
+  await triggers.kirariAudioModerationChanged({
+    id: "audio-moderation-1",
+    params: { audioId: "audio-1" },
+    data: {
+      before: { data: () => ({ status: "approved" }) },
+      after: { data: () => ({
+        status: "review_pending",
+        creatorId: "audio-creator",
+      }) },
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["comment-author"]);
+  assert.deepEqual(calls[1].recipientIds, ["audio-creator"]);
+  assert.equal(calls[0].type, "kirari_moderation_update");
+  assert.equal(calls[1].type, "kirari_moderation_update");
+  assert.equal(calls[0].destination, "/notifications");
+  assert.equal(calls[1].destination, "/notifications");
+});
