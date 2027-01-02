@@ -227,6 +227,8 @@ const KIRARI_ROUTES: Record<string, string> = {
   getKirariFeed: "getFeed",
   getKirariHashtagFeed: "getHashtagFeed",
   getKirariAudioLibrary: "getAudioLibrary",
+  getKirariAudioTrack: "getAudioTrack",
+  reportKirariAudioTrack: "reportAudioTrack",
   publishKirariAudioTrack: "publishAudioTrack",
   getKirariComments: "getComments",
   getKirariReelsByAudio: "getReelsByAudio",
@@ -356,6 +358,7 @@ export const PUBLIC_CALLABLE_ROUTES = new Set([
   "getKirariReelsByAudio",
   "getKirariCreatorReels",
   "getKirariAudioLibrary",
+  "getKirariAudioTrack",
   "getKirariComments",
 ]);
 
