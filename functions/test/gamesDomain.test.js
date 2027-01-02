@@ -500,6 +500,43 @@ test("join after start and actions from non-participants are rejected", async ()
   );
 });
 
+test("clientActionId receipts are isolated per player", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Scoped action IDs", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  let game = db.store.get(`games/${created.gameId}`);
+  await games.submitGameAction({
+    auth: { uid: "alice" },
+    data: {
+      gameId: created.gameId,
+      actionType: "select",
+      payload: { characterId: "jikan:2001", stateVersion: game.stateVersion },
+      clientActionId: "shared-client-key",
+    },
+  });
+  game = db.store.get(`games/${created.gameId}`);
+  await games.submitGameAction({
+    auth: { uid: "bob" },
+    data: {
+      gameId: created.gameId,
+      actionType: "select",
+      payload: { characterId: "jikan:2003", stateVersion: game.stateVersion },
+      clientActionId: "shared-client-key",
+    },
+  });
+  game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.publicState.phase, "ask");
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    2,
+  );
+});
+
 test("submitAction is idempotent and rejects impersonation", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
