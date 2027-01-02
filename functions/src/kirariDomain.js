@@ -1349,7 +1349,17 @@ function createKirariDomain({
       const [currentReel, rate, existingComment] = await Promise.all([
         tx.get(ref), tx.get(rateRef), tx.get(commentRef),
       ]);
-      if (existingComment.exists) return;
+      if (existingComment.exists) {
+        const previous = existingComment.data() || {};
+        const sameMentions = Array.isArray(previous.mentions) &&
+          previous.mentions.length === mentions.length &&
+          previous.mentions.every((id, index) => id === mentions[index]);
+        if (previous.text !== text || (previous.stickerKey || null) !== (stickerKey || null) ||
+            (previous.parentId || null) !== (parentId || null) || !sameMentions) {
+          fail("already-exists", "This comment retry key was already used for a different payload.");
+        }
+        return;
+      }
       if (!currentReel.exists || currentReel.data()?.status !== "published" ||
           currentReel.data()?.moderationStatus !== "approved" ||
           await isBlockedPairInTransaction(tx, uid, currentReel.data()?.creatorId)) {
