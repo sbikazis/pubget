@@ -1537,6 +1537,12 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
           writes.push({ kind: "create", path: ref.path });
           values.set(ref.path, data);
         },
+        set(ref, data, options) {
+          writes.push({ kind: "set", path: ref.path, data });
+          values.set(ref.path, options?.merge
+            ? { ...(values.get(ref.path) || {}), ...data }
+            : data);
+        },
         delete(ref) {
           writes.push({ kind: "delete", path: ref.path });
           values.delete(ref.path);
@@ -1622,7 +1628,10 @@ test("sticker comments are stored server-side with a validated catalog key", asy
         });
       },
     },
-    FieldValue: { serverTimestamp: () => "now", increment: (value) => value },
+    FieldValue: {
+      serverTimestamp: () => "now",
+      increment: (value) => ({ __increment: value }),
+    },
     HttpsError: TestHttpsError,
     bucket: {},
   });
@@ -2699,7 +2708,16 @@ test("audio reports are idempotent per account and suspend reuse at the review t
           return { exists: value != null, data: () => value ? { ...value } : undefined };
         },
         create(ref, data) { values.set(ref.path, data); },
-        update(ref, patch) { values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch }); },
+        update(ref, patch) {
+          const current = values.get(ref.path) || {};
+          const resolved = Object.fromEntries(Object.entries(patch).map(([key, value]) => [
+            key,
+            value && typeof value === "object" && "__increment" in value
+              ? (Number(current[key]) || 0) + value.__increment
+              : value,
+          ]));
+          values.set(ref.path, { ...current, ...resolved });
+        },
         set(ref, patch) { values.set(ref.path, { ...(values.get(ref.path) || {}), ...patch }); },
       });
     },
@@ -2764,7 +2782,7 @@ test("audio library cursor pages approved tracks without repeating the boundary"
             return {
               async get() {
                 const doc = all.find((item) => item.id === id);
-                return { exists: Boolean(doc), data: () => doc?.data() };
+                return { id, exists: Boolean(doc), data: () => doc?.data() };
               },
             };
           },
@@ -2812,7 +2830,7 @@ test("hashtag feed cursor pages reels and returns related-tag context", async ()
     id,
     async get() {
       const doc = docs.find((item) => item.id === id);
-      return { exists: Boolean(doc), data: () => doc?.data() };
+      return { id, exists: Boolean(doc), data: () => doc?.data() };
     },
     collection() { return { doc: () => ({ get: async () => ({ exists: false }) }) }; },
   });
