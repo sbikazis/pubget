@@ -39,6 +39,13 @@ final class AnimeCastProvider extends ChangeNotifier {
         .where(
           (item) =>
               item.name.toLowerCase().contains(needle) ||
+              (item.nameKanji ?? '').toLowerCase().contains(needle) ||
+              item.nicknames.any(
+                (name) => name.toLowerCase().contains(needle),
+              ) ||
+              item.voiceActors.any(
+                (actor) => actor.name.toLowerCase().contains(needle),
+              ) ||
               (item.role ?? '').toLowerCase().contains(needle),
         )
         .toList(growable: false);

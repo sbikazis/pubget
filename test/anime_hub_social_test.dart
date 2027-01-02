@@ -84,6 +84,44 @@ void main() {
     expect(social.userCharacters.single.characterId, 'erwin');
   });
 
+  test('late rating completion cannot switch the social panel back to an old anime', () async {
+    final repository = _FakeHubSocialRepository();
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+    await social.loadAnime('16498');
+
+    final gate = Completer<Result<AnimeReview>>();
+    repository.ratingGate = gate;
+    final save = social.saveRating(
+      criteria: const AnimeCriteriaScores(
+        story: 8,
+        art: 8,
+        characters: 8,
+        action: 8,
+        sound: 8,
+        enjoyment: 8,
+      ),
+      title: 'Attack on Titan',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    await social.loadAnime('52991');
+    gate.complete(
+      const Success(
+        AnimeReview(
+          animeId: '16498',
+          userId: 'alice',
+          title: 'Attack on Titan',
+          overall: 8,
+        ),
+      ),
+    );
+    await save;
+
+    expect(social.stats?.animeId, '52991');
+    expect(social.myRating?.animeId, '16498');
+  });
+
   test('character discussion failures are retained for truthful UI feedback', () async {
     final repository = _FakeHubSocialRepository()
       ..discussionListResult = FailureResult<List<CharacterDiscussion>>(
@@ -189,6 +227,59 @@ void main() {
     expect(social.animeState, LoadingState.loaded);
   });
 
+  test('late rating completion cannot cross an authentication switch', () async {
+    final repository = _FakeHubSocialRepository();
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+    social.bindUser('alice');
+    await social.loadAnime('16498');
+
+    final gate = Completer<Result<AnimeReview>>();
+    repository.ratingGate = gate;
+    final save = social.saveRating(
+      criteria: const AnimeCriteriaScores(
+        story: 8,
+        art: 8,
+        characters: 8,
+        action: 8,
+        sound: 8,
+        enjoyment: 8,
+      ),
+      title: 'Attack on Titan',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    social.bindUser('bob');
+    gate.complete(
+      const Success(
+        AnimeReview(
+          animeId: '16498',
+          userId: 'alice',
+          title: 'Attack on Titan',
+          overall: 8,
+        ),
+      ),
+    );
+    await save;
+
+    expect(social.myRating, isNull);
+    expect(social.saving, isFalse);
+  });
+
+  test('partial user library failures remain isolated to their own tab', () async {
+    final repository = _FakeHubSocialRepository()..failUserList = true;
+    final social = AnimeHubSocialProvider(repository: repository);
+    addTearDown(social.dispose);
+
+    await social.loadUser('alice');
+
+    expect(social.userState, LoadingState.loaded);
+    expect(social.userListState, LoadingState.offline);
+    expect(social.userListFailure, isNotNull);
+    expect(social.userRatingsState, LoadingState.loaded);
+    expect(social.userCharactersState, LoadingState.loaded);
+  });
+
   test('unweighted mean of the six default criteria', () {
     const scores = AnimeCriteriaScores(
       story: 8,
@@ -206,6 +297,8 @@ void main() {
 final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   bool throwUserReads = false;
   bool throwAnimeReads = false;
+  bool failUserList = false;
+  Completer<Result<AnimeReview>>? ratingGate;
   Result<List<CharacterDiscussion>> discussionListResult =
       const Success<List<CharacterDiscussion>>(<CharacterDiscussion>[]);
   Result<CharacterDiscussion> discussionPostResult = const Success(
@@ -284,6 +377,8 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
       overall: (criteria.overall * 10).round() / 10,
       comment: comment,
     );
+    final gate = ratingGate;
+    if (gate != null) return gate.future;
     return Success(mine);
   }
 
@@ -344,6 +439,11 @@ final class _FakeHubSocialRepository implements AnimeHubSocialRepository {
   @override
   Future<Result<List<AnimeListEntry>>> listUserAnimeList(String userId) async {
     if (throwUserReads) throw StateError('user social read failed');
+    if (failUserList) {
+      return const FailureResult<List<AnimeListEntry>>(
+        NetworkError('The public anime list is unavailable.'),
+      );
+    }
     return
       const Success(<AnimeListEntry>[
         AnimeListEntry(

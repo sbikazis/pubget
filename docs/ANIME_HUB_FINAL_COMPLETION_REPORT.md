@@ -92,8 +92,9 @@ that touches the anime hub — client and backend — is green.
 
 - `anime_hub_page.dart` is unreferenced dead code (present on `main`; left
   untouched to avoid scope creep).
-- The dual source of truth for *anime* favourites (profile `favoriteAnimeIds`
-  vs. library `isFavorite`) is inherited and unchanged (contract §31.4).
+- The anime favorite source-of-truth gap was resolved in Session 6:
+  authenticated Anime Library writes own the favorite flag, and the server
+  synchronizes the profile `favoriteAnimeIds` read projection atomically.
 - Discovery cards show a Pubget aggregate only once the server holds one; the
   external score remains the fallback. This is by design, not a gap.
 

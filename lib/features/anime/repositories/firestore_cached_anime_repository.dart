@@ -126,14 +126,17 @@ final class FirestoreCachedAnimeRepository implements AnimeRepository {
       );
 
   @override
-  Future<Result<AnimePage>> getThisSeason({int page = 1, int limit = 20}) =>
-      _durable(
-        'season-now:$page:$limit',
-        AnimeCacheTtl.thisSeason,
-        () => _inner.getThisSeason(page: page, limit: limit),
-        encode: AnimeCacheCodec.pageToMap,
-        decode: AnimeCacheCodec.pageFromMap,
-      );
+  Future<Result<AnimePage>> getThisSeason({int page = 1, int limit = 20}) {
+    final now = _clock();
+    final season = AnimeSeason.fromDate(now);
+    return _durable(
+      'season-now:${now.year}:${season.name}:$page:$limit',
+      AnimeCacheTtl.thisSeason,
+      () => _inner.getThisSeason(page: page, limit: limit),
+      encode: AnimeCacheCodec.pageToMap,
+      decode: AnimeCacheCodec.pageFromMap,
+    );
+  }
 
   @override
   Future<Result<AnimePage>> getLatest({int page = 1, int limit = 20}) =>
@@ -289,9 +292,19 @@ final class FirestoreCachedAnimeRepository implements AnimeRepository {
     final cached = await _read(key);
     if (cached != null) {
       final decoded = tryDecodeDurableCache<T>(cached, decode);
-      if (decoded != null) return Success<T>(decoded);
+      if (decoded != null) return Success<T>(_markCached(decoded));
     }
     return result;
+  }
+
+  T _markCached<T>(T value) {
+    if (value is AnimePage) {
+      return value.copyWith(fromCache: true) as T;
+    }
+    if (value is Anime) {
+      return value.copyWith(fromCache: true) as T;
+    }
+    return value;
   }
 
   bool _alreadyCached(Object? value) {

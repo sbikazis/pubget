@@ -7,6 +7,7 @@ import '../../../app/app_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/links/pubget_links.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -568,7 +569,9 @@ class AnimeHomeStrip extends StatelessWidget {
     if (hub.state == LoadingState.initial) {
       Future<void>.microtask(hub.load);
     }
-    final trending = hub.section(AnimeCatalogKind.thisSeason).items;
+    final seasonal = hub.section(AnimeCatalogKind.thisSeason);
+    final trending = seasonal.items;
+    final copy = AnimeCopy.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       child: Column(
@@ -576,21 +579,48 @@ class AnimeHomeStrip extends StatelessWidget {
         children: <Widget>[
           PubgetSectionHeader(
             title: AppStrings.of(context).sectionAnime,
-            actionLabel: AnimeCopy.of(context).seeAll,
+            actionLabel: copy.seeAll,
             onAction: () => AnimeLinks.openHub(context),
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (hub.state == LoadingState.loading && trending.isEmpty)
+          if ((seasonal.state == LoadingState.initial ||
+                  seasonal.state == LoadingState.loading) &&
+              trending.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: PubgetSkeleton.card(height: 180),
             )
+          else if (seasonal.state == LoadingState.error && trending.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: animeFailureMessage(copy, seasonal.failure),
+                failure: seasonal.failure,
+                onRetry: () => hub.ensureSectionLoaded(
+                  AnimeCatalogKind.thisSeason,
+                  refresh: true,
+                ),
+                retryLabel: copy.retry,
+              ),
+            )
+          else if (seasonal.state == LoadingState.offline && trending.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: PubgetOfflineState(
+                message: copy.checkConnection,
+                onRetry: () => hub.ensureSectionLoaded(
+                  AnimeCatalogKind.thisSeason,
+                  refresh: true,
+                ),
+              ),
+            )
           else if (trending.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: PubgetCard(
-                onTap: () => AnimeLinks.openHub(context),
-                child: Text(AnimeCopy.of(context).hubTitle),
+              child: PubgetEmptyState(
+                title: copy.emptyCatalog,
+                icon: Icons.movie_filter_outlined,
               ),
             )
           else
@@ -617,11 +647,13 @@ class AnimePaginatedList extends StatefulWidget {
     required this.list,
     this.header,
     this.itemBuilder,
+    this.alwaysScrollable = false,
     super.key,
   });
 
   final AnimeListProvider list;
   final Widget? header;
+  final bool alwaysScrollable;
 
   /// Overrides the default poster-wall tile. Ranking pages pass a list-shaped
   /// card here instead of forking the whole paginated scroller.
@@ -713,6 +745,9 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
       // banner and the footer states stay full width above and below the grid.
       child: CustomScrollView(
         controller: _controller,
+        physics: widget.alwaysScrollable
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
         slivers: <Widget>[
           if (widget.header != null) SliverToBoxAdapter(child: widget.header!),
           if (list.fromCache)
@@ -748,19 +783,40 @@ class _AnimePaginatedListState extends State<AnimePaginatedList> {
             // A custom item builder means a row-shaped card, which cannot live
             // in the three-column poster grid, so the sliver switches shape.
             sliver: widget.itemBuilder == null
-                ? SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: AppSpacing.md,
-                          crossAxisSpacing: AppSpacing.md,
-                          childAspectRatio: 0.56,
+                ? SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = constraints.crossAxisExtent >= 900
+                          ? 5
+                          : constraints.crossAxisExtent >= 640
+                          ? 4
+                          : 3;
+                      final spacing = AppSpacing.md;
+                      final cellWidth =
+                          (constraints.crossAxisExtent -
+                              spacing * (columns - 1)) /
+                          columns;
+                      final textScale = MediaQuery.textScalerOf(context)
+                          .scale(1)
+                          .clamp(1.0, 2.0)
+                          .toDouble();
+                      return SliverGrid(
+                        gridDelegate:
+                            SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: columns,
+                              mainAxisSpacing: spacing,
+                              crossAxisSpacing: spacing,
+                              mainAxisExtent:
+                                  cellWidth * 4 / 3 + (82 * textScale),
+                            ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => AnimeResultTile(
+                            anime: list.items[index],
+                            grid: true,
+                          ),
+                          childCount: list.items.length,
                         ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) =>
-                          AnimeResultTile(anime: list.items[index], grid: true),
-                      childCount: list.items.length,
-                    ),
+                      );
+                    },
                   )
                 : SliverList(
                     delegate: SliverChildBuilderDelegate(

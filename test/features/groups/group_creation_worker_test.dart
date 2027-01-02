@@ -61,6 +61,23 @@ Map<String, dynamic> createdGroup() => <String, dynamic>{
 };
 
 void main() {
+  test('related-group lookup bridges canonical MAL and legacy Jikan IDs', () {
+    expect(
+      animeGroupLookupIds('21'),
+      <String>['21', 'jikan:21'],
+    );
+    expect(
+      animeGroupLookupIds('jikan:21'),
+      <String>['jikan:21', '21'],
+    );
+    expect(
+      animeGroupLookupIds('anilist:987'),
+      <String>['anilist:987'],
+    );
+    expect(animeGroupLookupIds(''), isEmpty);
+  });
+
+
   group('group creation through the Worker', () {
     test('posts the draft to /groups/create and returns the group', () async {
       final worker = FakeGroupWorkerClient(response: createdGroup());

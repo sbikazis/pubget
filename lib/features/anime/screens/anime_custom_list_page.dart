@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/app_back_button.dart';
+import '../../../core/errors/failure.dart';
 import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
@@ -103,7 +104,15 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           if (widget.own && list != null) _EditMenu(list: list),
         ],
       ),
-      body: failure != null
+      body: failure is NetworkError || failure is TimeoutError
+          ? PubgetOfflineState(
+              message: copy.offlineCached,
+              onRetry: () {
+                _titleLookupAttempted.clear();
+                Future<void>.microtask(_loadListAndTitles);
+              },
+            )
+          : failure != null
           ? PubgetErrorState(
               title: copy.unableToLoad,
               message: animeFailureMessage(copy, failure),
@@ -121,7 +130,10 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
           message: copy.libraryEmptyMessage,
           icon: Icons.list,
         ),
-        child: ListView.separated(
+        child: RefreshIndicator(
+          onRefresh: _loadListAndTitles,
+          child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(AppSpacing.md),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
@@ -149,6 +161,7 @@ class _AnimeCustomListPageState extends State<AnimeCustomListPage> {
               ),
             );
           },
+          ),
         ),
       ),
     );

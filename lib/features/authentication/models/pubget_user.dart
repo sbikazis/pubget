@@ -122,7 +122,8 @@ final class PubgetUser {
       'animeTwin': animeTwin,
       'socialLinks': socialLinks.map((link) => link.toMap()).toList(),
       'favoriteAnimes': favoriteAnimes,
-      'favoriteAnimeIds': favoriteAnimeIds,
+      // favoriteAnimeIds is a server-owned Anime Library projection and is
+      // intentionally read-only in this profile serialization.
       'profileVisibility': profileVisibility,
       'activityVisibility': activityVisibility,
       'whoCanMessageMe': whoCanMessageMe,

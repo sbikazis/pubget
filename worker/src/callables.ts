@@ -299,6 +299,7 @@ const GROUP_DISBAND_ROUTES: Record<string, string> = {
 const ANIME_LIST_ROUTES: Record<string, string> = {
   getAnimeList: "getAnimeList",
   setAnimeListEntry: "setAnimeListEntry",
+  syncAnimeFavorites: "syncAnimeFavorites",
   removeAnimeListEntry: "removeAnimeListEntry",
   getCharacterFavorites: "getCharacterFavorites",
   setCharacterFavorite: "setCharacterFavorite",

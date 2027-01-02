@@ -50,7 +50,16 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   List<CharacterFavorite> _userCharacters = const <CharacterFavorite>[];
   LoadingState _userState = LoadingState.initial;
   Failure? _userFailure;
+  LoadingState _userRatingsState = LoadingState.initial;
+  Failure? _userRatingsFailure;
+  LoadingState _userListState = LoadingState.initial;
+  Failure? _userListFailure;
+  LoadingState _userCustomListsState = LoadingState.initial;
+  Failure? _userCustomListsFailure;
+  LoadingState _userCharactersState = LoadingState.initial;
+  Failure? _userCharactersFailure;
   String? _userId;
+  String? _boundUserId;
 
   final Map<String, List<CharacterDiscussion>> _discussions =
       <String, List<CharacterDiscussion>>{};
@@ -85,12 +94,48 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
   LoadingState get popularCharactersState => _charactersState;
   Failure? get popularCharactersFailure => _charactersFailure;
 
+  /// Invalidates user-scoped work when authentication changes. This method
+  /// intentionally does not notify during ProxyProvider updates; AuthProvider
+  /// already drives the dependent widget rebuild.
+  void bindUser(String? userId) {
+    if (_boundUserId == userId) return;
+    _boundUserId = userId;
+    _userId = userId;
+    _userGeneration += 1;
+    _animeGeneration += 1;
+    _saving = false;
+    _myRating = null;
+    _discussionFailure = null;
+    _userRatings = const <AnimeReview>[];
+    _userList = const <AnimeListEntry>[];
+    _userCustomLists = const <AnimeCustomList>[];
+    _userCharacters = const <CharacterFavorite>[];
+    _userState = LoadingState.initial;
+    _userRatingsState = LoadingState.initial;
+    _userListState = LoadingState.initial;
+    _userCustomListsState = LoadingState.initial;
+    _userCharactersState = LoadingState.initial;
+    _userFailure = null;
+    _userRatingsFailure = null;
+    _userListFailure = null;
+    _userCustomListsFailure = null;
+    _userCharactersFailure = null;
+  }
+
   List<AnimeReview> get userRatings => _userRatings;
   List<AnimeListEntry> get userList => _userList;
   List<AnimeCustomList> get userCustomLists => _userCustomLists;
   List<CharacterFavorite> get userCharacters => _userCharacters;
   LoadingState get userState => _userState;
   Failure? get userFailure => _userFailure;
+  LoadingState get userRatingsState => _userRatingsState;
+  Failure? get userRatingsFailure => _userRatingsFailure;
+  LoadingState get userListState => _userListState;
+  Failure? get userListFailure => _userListFailure;
+  LoadingState get userCustomListsState => _userCustomListsState;
+  Failure? get userCustomListsFailure => _userCustomListsFailure;
+  LoadingState get userCharactersState => _userCharactersState;
+  Failure? get userCharactersFailure => _userCharactersFailure;
 
   List<CharacterDiscussion> get discussions =>
       _discussions[_discussionCharacterId] ?? const <CharacterDiscussion>[];
@@ -105,6 +150,7 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       _reviews = const <AnimeReview>[];
     }
     _animeId = animeId;
+    _saving = false;
     _animeState = LoadingState.loading;
     _animeFailure = null;
     _safeNotify();
@@ -154,6 +200,9 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     if (animeId == null) {
       return const FailureResult(ValidationError('Anime is required.'));
     }
+    final animeGeneration = _animeGeneration;
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     _saving = true;
     _safeNotify();
     late final Result<AnimeReview> result;
@@ -166,13 +215,25 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
         comment: comment,
       );
     } on Object catch (error) {
-      if (_disposed) return FailureResult<void>(mapFirebaseFailure(error));
-      _animeFailure = mapFirebaseFailure(error);
-      _saving = false;
-      _safeNotify();
-      return FailureResult<void>(_animeFailure!);
+      final failure = mapFirebaseFailure(error);
+      if (!_disposed &&
+          animeGeneration == _animeGeneration &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId &&
+          _animeId == animeId) {
+        _animeFailure = failure;
+        _saving = false;
+        _safeNotify();
+      }
+      return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        animeGeneration != _animeGeneration ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId ||
+        _animeId != animeId) {
+      return _asVoid(result);
+    }
     result.fold(
       onSuccess: (review) {
         _myRating = review;
@@ -372,7 +433,15 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     }
     _userId = userId;
     _userState = LoadingState.loading;
+    _userRatingsState = LoadingState.loading;
+    _userListState = LoadingState.loading;
+    _userCustomListsState = LoadingState.loading;
+    _userCharactersState = LoadingState.loading;
     _userFailure = null;
+    _userRatingsFailure = null;
+    _userListFailure = null;
+    _userCustomListsFailure = null;
+    _userCharactersFailure = null;
     _safeNotify();
     try {
       final values = await Future.wait<Object>([
@@ -392,22 +461,69 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       _userList = list.valueOrNull ?? const <AnimeListEntry>[];
       _userCustomLists = customs.valueOrNull ?? const <AnimeCustomList>[];
       _userCharacters = characters.valueOrNull ?? const <CharacterFavorite>[];
-      _userFailure =
-          ratings.failureOrNull ??
-          list.failureOrNull ??
-          customs.failureOrNull ??
-          characters.failureOrNull;
-      _userState = LoadingState.loaded;
+      _userRatingsFailure = ratings.failureOrNull;
+      _userListFailure = list.failureOrNull;
+      _userCustomListsFailure = customs.failureOrNull;
+      _userCharactersFailure = characters.failureOrNull;
+      _userRatingsState = _userResourceState(
+        _userRatingsFailure,
+        _userRatings.isNotEmpty,
+      );
+      _userListState = _userResourceState(
+        _userListFailure,
+        _userList.isNotEmpty,
+      );
+      _userCustomListsState = _userResourceState(
+        _userCustomListsFailure,
+        _userCustomLists.isNotEmpty,
+      );
+      _userCharactersState = _userResourceState(
+        _userCharactersFailure,
+        _userCharacters.isNotEmpty,
+      );
+      _userFailure = _userRatingsFailure ??
+          _userListFailure ??
+          _userCustomListsFailure ??
+          _userCharactersFailure;
+      final failures = <Failure?>[
+        _userRatingsFailure,
+        _userListFailure,
+        _userCustomListsFailure,
+        _userCharactersFailure,
+      ];
+      _userState = failures.every((failure) => failure != null)
+          ? (_userFailure is NetworkError
+                ? LoadingState.offline
+                : LoadingState.error)
+          : LoadingState.loaded;
     } on Object catch (error) {
       if (_disposed || generation != _userGeneration || _userId != userId) {
         return;
       }
-      _userFailure = mapFirebaseFailure(error);
-      _userState = _userList.isEmpty && _userRatings.isEmpty
-          ? LoadingState.error
-          : LoadingState.loaded;
+      final failure = mapFirebaseFailure(error);
+      _userFailure = failure;
+      _userRatingsFailure = failure;
+      _userListFailure = failure;
+      _userCustomListsFailure = failure;
+      _userCharactersFailure = failure;
+      _userState = failure is NetworkError
+          ? LoadingState.offline
+          : LoadingState.error;
+      _userRatingsState = _userState;
+      _userListState = _userState;
+      _userCustomListsState = _userState;
+      _userCharactersState = _userState;
     }
     if (!_disposed && generation == _userGeneration) _safeNotify();
+  }
+
+  LoadingState _userResourceState(Failure? failure, bool hasContent) {
+    if (failure == null) {
+      return hasContent ? LoadingState.loaded : LoadingState.empty;
+    }
+    return failure is NetworkError
+        ? LoadingState.offline
+        : LoadingState.error;
   }
 
   Future<void> loadCharacterDiscussion(
@@ -467,6 +583,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String text,
   }) async {
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     _saving = true;
     _safeNotify();
     late final Result<CharacterDiscussion> result;
@@ -477,14 +595,20 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       );
     } on Object catch (error) {
       final failure = mapFirebaseFailure(error);
-      if (!_disposed) {
+      if (!_disposed &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId) {
         _discussionFailure = failure;
         _saving = false;
         _safeNotify();
       }
       return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId) {
+      return _asVoid(result);
+    }
     result.fold(
       onSuccess: (post) {
         final current =
@@ -504,6 +628,8 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
     required String characterId,
     required String postId,
   }) async {
+    final userGeneration = _userGeneration;
+    final boundUserId = _boundUserId;
     late final Result<void> result;
     try {
       result = await _repository.deleteCharacterDiscussion(
@@ -512,13 +638,19 @@ final class AnimeHubSocialProvider extends ChangeNotifier {
       );
     } on Object catch (error) {
       final failure = mapFirebaseFailure(error);
-      if (!_disposed) {
+      if (!_disposed &&
+          userGeneration == _userGeneration &&
+          boundUserId == _boundUserId) {
         _discussionFailure = failure;
         _safeNotify();
       }
       return FailureResult<void>(failure);
     }
-    if (_disposed) return _asVoid(result);
+    if (_disposed ||
+        userGeneration != _userGeneration ||
+        boundUserId != _boundUserId) {
+      return _asVoid(result);
+    }
     if (result.isSuccess) {
       final current =
           _discussions[characterId] ?? const <CharacterDiscussion>[];

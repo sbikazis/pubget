@@ -59,6 +59,43 @@ void main() {
     expect(updated, isA<Success<AnimeListEntry>>());
     expect((updated as Success<AnimeListEntry>).value.status, AnimeListStatus.completed);
 
+    final favorite = await repository.setFavorite(
+      animeId: '21',
+      favorite: true,
+      title: 'One Piece',
+    );
+    expect(favorite, isA<Success<AnimeListEntry?>>());
+    final favoriteEntry = (favorite as Success<AnimeListEntry?>).value!;
+    expect(favoriteEntry.status, AnimeListStatus.completed);
+    expect(favoriteEntry.rating, 10);
+    expect(favoriteEntry.favorite, isTrue);
+    expect(worker.calls[2].$2, <String, dynamic>{
+      'animeId': '21',
+      'favorite': true,
+      'title': 'One Piece',
+    });
+
+    final synced = await repository.syncFavorites(
+      favoriteAnimeIds: const <String>['21', '22'],
+      titles: const <String, String>{'21': 'One Piece'},
+    );
+    expect(synced.isSuccess, isTrue);
+    expect(worker.calls[3].$1, '/callables/syncAnimeFavorites');
+    expect(worker.calls[3].$2, <String, dynamic>{
+      'favoriteAnimeIds': <String>['21', '22'],
+      'titles': <String, String>{'21': 'One Piece'},
+    });
+
+    worker.responses['setAnimeListEntry'] = <String, dynamic>{
+      'removed': true,
+    };
+    final clearedLegacyFavorite = await repository.setFavorite(
+      animeId: 'legacy-21',
+      favorite: false,
+    );
+    expect(clearedLegacyFavorite, isA<Success<AnimeListEntry?>>());
+    expect((clearedLegacyFavorite as Success<AnimeListEntry?>).value, isNull);
+
     final characters = await repository.getCharacterFavorites();
     expect(characters, isA<Success<List<CharacterFavorite>>>());
     expect((characters as Success<List<CharacterFavorite>>).value.single.characterId, 'luffy');
@@ -69,6 +106,9 @@ void main() {
 
     expect(worker.calls.map((call) => call.$1), [
       '/callables/getAnimeList',
+      '/callables/setAnimeListEntry',
+      '/callables/setAnimeListEntry',
+      '/callables/syncAnimeFavorites',
       '/callables/setAnimeListEntry',
       '/callables/getCharacterFavorites',
       '/callables/getCustomAnimeLists',

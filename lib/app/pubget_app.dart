@@ -84,6 +84,7 @@ import '../features/anime/screens/anime_character_page.dart';
 import '../features/anime/screens/anime_details_page.dart';
 import '../features/anime/screens/anime_favorite_characters_page.dart';
 import '../features/anime/screens/anime_hub_page.dart';
+import '../features/anime/screens/anime_search_page.dart';
 import '../features/anime/screens/anime_library_page.dart';
 import '../features/anime/screens/anime_my_page.dart';
 import '../features/anime/screens/anime_popular_characters_page.dart';
@@ -188,7 +189,7 @@ class PubgetApp extends StatelessWidget {
     final repositories = _createRepositories();
     // Contract §6: one notifier shared by the provider chain and the UI so a
     // fallback to AniList is visible instead of silently changing catalogs.
-    final animeProviderStatus = ValueNotifier(AnimeProviderStatus.primary);
+    final animeProviderStatus = ValueNotifier(AnimeProviderStatus.unavailable);
 
     return provider.MultiProvider(
       providers: [
@@ -313,8 +314,10 @@ class PubgetApp extends StatelessWidget {
           ),
         ),
         provider.ChangeNotifierProxyProvider<AuthProvider, OnboardingProvider>(
-          create: (context) =>
-              OnboardingProvider(repository: context.read<UserRepository>()),
+          create: (context) => OnboardingProvider(
+            repository: context.read<UserRepository>(),
+            animeLibraryRepository: context.read<AnimeLibraryRepository>(),
+          ),
           update: (_, auth, onboarding) {
             onboarding!.bindUser(auth.currentUser?.id);
             return onboarding;
@@ -475,7 +478,6 @@ class PubgetApp extends StatelessWidget {
         provider.ChangeNotifierProvider<AnimeDetailsProvider>(
           create: (context) => AnimeDetailsProvider(
             repository: context.read<AnimeRepository>(),
-            profiles: context.read<ProfileRepository>(),
             analytics: context.read<Analytics>(),
           ),
         ),
@@ -496,10 +498,21 @@ class PubgetApp extends StatelessWidget {
             return library;
           },
         ),
-        provider.ChangeNotifierProvider<AnimeHubSocialProvider>(
-          create: (context) => AnimeHubSocialProvider(
-            repository: context.read<AnimeHubSocialRepository>(),
-          ),
+        provider.ChangeNotifierProxyProvider<
+          AuthProvider,
+          AnimeHubSocialProvider
+        >(
+          create: (context) {
+            final social = AnimeHubSocialProvider(
+              repository: context.read<AnimeHubSocialRepository>(),
+            );
+            social.bindUser(context.read<AuthProvider>().currentUser?.id);
+            return social;
+          },
+          update: (_, auth, social) {
+            social!.bindUser(auth.currentUser?.id);
+            return social;
+          },
         ),
         ...animeHubRuntimeProviders(),
         provider.ChangeNotifierProvider<GameListProvider>(
@@ -945,6 +958,7 @@ class _PubgetRouterHostState extends State<_PubgetRouterHost> {
             templateId: parameters['templateId'],
           );
         },
+        '/anime/search': (_) => const AnimeSearchPage(),
         '/anime/details': (parameters) =>
             AnimeDetailsPage(animeId: parameters['animeId'] ?? ''),
         '/anime/cast': (parameters) =>

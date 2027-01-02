@@ -45,12 +45,17 @@ wrapper and is consulted only when every inner tier fails.
 1. Every `Anime.id` MUST be the MyAnimeList id when the answering provider can
    supply one.
 2. Jikan supplies the MAL id natively (`mal_id`).
-3. AniList MUST map `idMal` to the canonical id and fall back to AniList's
-   native `id` **only** when `idMal` is absent.
-4. Related-anime edges and character animeography MUST use the same canonical
+3. AniList MUST map `idMal` to the canonical id whenever present.
+4. When `idMal` is absent, AniList MUST use the namespaced key
+   `anilist:<id>`; a bare native id can collide with an unrelated MAL id.
+5. Related-anime edges and character animeography MUST use the same canonical
    rule so navigation never crosses id spaces.
-5. Batch summaries MUST be requested and matched in the canonical id space.
-6. Community/library stores MUST be keyed on the canonical id.
+6. Batch summaries MUST be requested and matched in the canonical id space.
+7. Community/library stores MUST be keyed on the canonical id.
+8. Legacy unprefixed numeric AniList-native IDs remain ambiguous because the
+   old contract did not persist provider provenance. They are resolved MAL-first
+   for backward compatibility; a destructive automatic migration is forbidden
+   until each stored ID can be safely reconciled.
 
 ## 5. Provider precedence and fallback contract
 
@@ -63,7 +68,9 @@ space (see §4).
 
 `ProviderChainAnimeRepository` exposes `AnimeProviderStatus` so the UI can
 state which provider answered. Status MUST reflect the provider that actually
-produced the returned data, not the provider that was attempted first.
+produced the returned data, not the provider that was attempted first. When
+all providers fail, status MUST be `unavailable`; a failed backup attempt is
+not evidence that AniList served data.
 
 ## 7. Freshness and cache contract (Rule 12)
 
@@ -253,9 +260,10 @@ title, and falls back to the external score otherwise. Per-card live
    `animeFailureState`; only genuine provider errors surface as `error`.
 4. **Character favorites** are persisted through the single
    `character_favorites` repository with an idempotent `setCharacterFavorite`.
-   The pre-existing dual source of truth for anime favorites (profile
-   `favoriteAnimeIds` vs. library `isFavorite`) is intentionally left unchanged
-   and remains a documented limitation.
+   Anime favorites use the authenticated Anime Library list entry as the only
+   write source. The server synchronizes the existing profile
+   `favoriteAnimeIds` projection in the same transaction; profile and discovery
+   consumers may read that projection but must not write it directly.
 5. **Reporting** reuses the shared `REPORT_REASONS` catalog
    (`["inappropriate","spam","copyright","harassment","other"]`) on both the
    client and the backend. `reportAnime` mirrors `reportEvent`: the client sends

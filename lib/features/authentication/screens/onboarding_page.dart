@@ -15,6 +15,7 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../anime/models/anime_models.dart';
+import '../../anime/providers/anime_library_provider.dart';
 import '../../anime/repositories/anime_repository.dart';
 import '../../anime/widgets/anime_widgets.dart';
 import '../auth_validators.dart';
@@ -502,6 +503,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
           );
     if (!mounted) return;
     if (result is Success) {
+      await context.read<AnimeLibraryProvider?>()?.load();
+      if (!mounted) return;
       await AppNavigation.go(context, '/home');
     }
   }

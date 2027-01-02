@@ -4,7 +4,9 @@ import 'package:pubget/core/errors/failure.dart';
 import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/features/anime/data/anime_http_client.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
+import 'package:pubget/features/anime/models/anime_list_models.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
+import 'package:pubget/features/anime/repositories/anime_library_repository.dart';
 
 const sampleAnimeJson = '''
 {
@@ -86,6 +88,7 @@ Anime sampleAnime({
 }) => Anime(
   id: id,
   title: title,
+  providerIds: <String>['jikan:$id'],
   alternativeTitles: const <String>["Frieren: Beyond Journey's End"],
   type: type,
   status: 'Finished Airing',
@@ -163,6 +166,7 @@ final class FakeAnimeRepository implements AnimeRepository {
   Object? charactersError;
   Failure? characterDetailsFailure;
   Object? characterDetailsError;
+  String? characterDetailsReturnedId;
   Failure? nextPageFailure;
   Object? summariesError;
   bool filterSearchByQuery;
@@ -336,7 +340,7 @@ final class FakeAnimeRepository implements AnimeRepository {
     final preview = match.isEmpty ? null : match.first;
     return Success<AnimeCharacter>(
       AnimeCharacter(
-        id: characterId,
+        id: characterDetailsReturnedId ?? characterId,
         name: preview?.name ?? 'Frieren',
         imageUrl: preview?.imageUrl,
         role: preview?.role,
@@ -422,3 +426,114 @@ final class FakeAnimeRepository implements AnimeRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+final class FakeAnimeLibraryRepository implements AnimeLibraryRepository {
+  final Map<String, AnimeListEntry> entries = <String, AnimeListEntry>{};
+
+  @override
+  Future<Result<AnimeListPage>> getList({
+    AnimeListStatus? status,
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final items = entries.values
+        .where((entry) => status == null || entry.status == status)
+        .toList(growable: false);
+    return Success(AnimeListPage(items: items, hasMore: false));
+  }
+
+  @override
+  Future<Result<AnimeListEntry>> setEntry({
+    required String animeId,
+    required AnimeListStatus status,
+    String title = '',
+    int? rating,
+    bool? favorite,
+  }) async {
+    final previous = entries[animeId];
+    final entry = AnimeListEntry(
+      animeId: animeId,
+      status: status,
+      title: title,
+      rating: rating,
+      favorite: favorite ?? previous?.favorite ?? false,
+    );
+    entries[animeId] = entry;
+    return Success(entry);
+  }
+
+  @override
+  Future<Result<AnimeListEntry?>> setFavorite({
+    required String animeId,
+    required bool favorite,
+    String title = '',
+  }) async {
+    final previous = entries[animeId];
+    if (!favorite && previous == null) {
+      return const Success<AnimeListEntry?>(null);
+    }
+    final entry = AnimeListEntry(
+      animeId: animeId,
+      status: previous?.status ?? AnimeListStatus.wantToWatch,
+      title: title.isEmpty ? previous?.title ?? '' : title,
+      rating: previous?.rating,
+      favorite: favorite,
+    );
+    entries[animeId] = entry;
+    return Success<AnimeListEntry?>(entry);
+  }
+
+  @override
+  Future<Result<void>> syncFavorites({
+    required List<String> favoriteAnimeIds,
+    Map<String, String> titles = const <String, String>{},
+  }) async {
+    final requested = favoriteAnimeIds.toSet();
+    for (final id in entries.keys.toList(growable: false)) {
+      if (!requested.contains(id) && entries[id]!.favorite) {
+        final current = entries[id]!;
+        entries[id] = AnimeListEntry(
+          animeId: id,
+          status: current.status,
+          title: current.title,
+          rating: current.rating,
+          favorite: false,
+        );
+      }
+    }
+    for (final id in favoriteAnimeIds) {
+      final result = await setFavorite(
+        animeId: id,
+        favorite: true,
+        title: titles[id] ?? '',
+      );
+      if (result.failureOrNull != null) return FailureResult<void>(result.failureOrNull!);
+    }
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<void>> removeEntry(String animeId) async {
+    entries.remove(animeId);
+    return const Success<void>(null);
+  }
+
+  @override
+  Future<Result<List<CharacterFavorite>>> getCharacterFavorites() async =>
+      const Success<List<CharacterFavorite>>(<CharacterFavorite>[]);
+
+  @override
+  Future<Result<List<AnimeCustomList>>> getCustomLists({String? userId}) async =>
+      const Success<List<AnimeCustomList>>(<AnimeCustomList>[]);
+
+  @override
+  Future<Result<List<CustomListMembership>>> getCustomListMembership(
+    String animeId,
+  ) async => const Success<List<CustomListMembership>>(
+    <CustomListMembership>[],
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+

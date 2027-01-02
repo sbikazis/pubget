@@ -349,6 +349,9 @@ test("self-owned presentation fields are writable on update and validated", asyn
   await assertFails(db("alice").doc("users/alice").update({ coinsBalance: 1 }));
   // Another user still cannot touch these fields.
   await assertFails(db("mallory").doc("users/alice").update({ favoriteQuote: "pwned" }));
+  await assertFails(db("alice").doc("users/alice").update({
+    favoriteAnimeIds: ["21"],
+  }));
   // Value guards mirror the updateSocialProfile callable.
   await assertFails(db("alice").doc("users/alice").update({ favoriteQuote: "x".repeat(201) }));
   await assertFails(db("alice").doc("users/alice").update({ animeTwin: "x".repeat(81) }));
@@ -411,7 +414,6 @@ test("users create accepts the full self-owned presentation payload", async () =
     animeTwin: "Levi",
     socialLinks: [{ url: "https://x.example", platform: "x" }],
     favoriteAnimes: [],
-    favoriteAnimeIds: [],
     profileVisibility: "public",
     activityVisibility: "public",
     whoCanMessageMe: "related",
@@ -1579,7 +1581,6 @@ function pubgetUserToMap(overrides = {}) {
     avatarUrl: "https://example.com/avatar.jpg",
     bio: "Mystery enthusiast",
     favoriteAnimes: ["Mystery"],
-    favoriteAnimeIds: ["21"],
     profileVisibility: "public",
     activityVisibility: "public",
     whoCanMessageMe: "related",

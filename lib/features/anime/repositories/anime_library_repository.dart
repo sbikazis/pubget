@@ -16,6 +16,17 @@ abstract interface class AnimeLibraryRepository {
     bool? favorite,
   });
 
+  Future<Result<AnimeListEntry?>> setFavorite({
+    required String animeId,
+    required bool favorite,
+    String title = '',
+  });
+
+  Future<Result<void>> syncFavorites({
+    required List<String> favoriteAnimeIds,
+    Map<String, String> titles = const <String, String>{},
+  });
+
   Future<Result<void>> removeEntry(String animeId);
 
   Future<Result<List<CharacterFavorite>>> getCharacterFavorites();

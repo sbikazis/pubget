@@ -100,21 +100,11 @@ function createUpdateSocialProfile({
 
     const hasLegacyBundle =
       typeof input.bio === "string" &&
-      Array.isArray(input.favoriteAnimeIds) &&
       typeof input.profileVisibility === "string" &&
       typeof input.activityVisibility === "string";
 
     if (input.bio !== undefined && !optionalString(input.bio, 500)) {
       throw new HttpsError("invalid-argument", "Profile update is invalid.");
-    }
-    if (input.favoriteAnimeIds !== undefined) {
-      if (!Array.isArray(input.favoriteAnimeIds) ||
-          input.favoriteAnimeIds.length > 50 ||
-          input.favoriteAnimeIds.some(
-            (id) => typeof id !== "string" || id.length > 128,
-          )) {
-        throw new HttpsError("invalid-argument", "Profile update is invalid.");
-      }
     }
     if (input.favoriteAnimes !== undefined) {
       if (!Array.isArray(input.favoriteAnimes) ||
@@ -196,7 +186,6 @@ function createUpdateSocialProfile({
 
     if (!hasLegacyBundle &&
         input.bio === undefined &&
-        input.favoriteAnimeIds === undefined &&
         input.favoriteAnimes === undefined &&
         input.profileVisibility === undefined &&
         input.activityVisibility === undefined &&
@@ -227,9 +216,6 @@ function createUpdateSocialProfile({
 
     if (input.bio !== undefined) {
       update.bio = input.bio === null ? null : input.bio.trim();
-    }
-    if (input.favoriteAnimeIds !== undefined) {
-      update.favoriteAnimeIds = input.favoriteAnimeIds;
     }
     if (input.favoriteAnimes !== undefined) {
       update.favoriteAnimes = input.favoriteAnimes;

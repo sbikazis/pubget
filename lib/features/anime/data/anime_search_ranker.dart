@@ -19,6 +19,8 @@ abstract final class AnimeSearchRanker {
     if (query.isEmpty) return 99;
     final titles = <String>[
       anime.title,
+      if (anime.titleJapanese != null) anime.titleJapanese!,
+      if (anime.titleArabic != null) anime.titleArabic!,
       ...anime.alternativeTitles,
     ].map(normalize).where((title) => title.isNotEmpty);
 

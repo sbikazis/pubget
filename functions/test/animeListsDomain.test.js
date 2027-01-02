@@ -153,6 +153,181 @@ test("anime list entries are upserted once per anime and reject forged ratings",
   );
 });
 
+test("status-only updates preserve the favorite flag and profile projection", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "completed", rating: 9 },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
+test("favorite changes and list removal update the profile projection atomically", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: false },
+  });
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching", favorite: true },
+  });
+  await lists.removeAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21" },
+  });
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+});
+
+test("legacy profile favorite is retained when its list entry is first created", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["21"] });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", status: "watching" },
+  });
+  assert.equal(db.store.get("users/alice/anime_lists/21").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
+test("batch favorite sync reconciles profile and list entries atomically", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["20", "21"] });
+  db.store.set("users/alice/anime_lists/20", {
+    animeId: "20",
+    userId: "alice",
+    status: "watching",
+    title: "Old favorite",
+    rating: 8,
+    favorite: true,
+  });
+  db.store.set("users/alice/anime_lists/22", {
+    animeId: "22",
+    userId: "alice",
+    status: "completed",
+    title: "Existing title",
+    rating: 9,
+    favorite: false,
+  });
+
+  const result = await lists.syncAnimeFavorites({
+    auth: { uid: "alice" },
+    data: {
+      favoriteAnimeIds: ["22", "23"],
+      titles: { "23": "New favorite" },
+    },
+  });
+
+  assert.deepEqual(result.favoriteAnimeIds, ["22", "23"]);
+  assert.equal(db.store.get("users/alice/anime_lists/20").favorite, false);
+  assert.equal(db.store.get("users/alice/anime_lists/20").status, "watching");
+  assert.equal(db.store.has("users/alice/anime_lists/21"), false);
+  assert.equal(db.store.get("users/alice/anime_lists/22").favorite, true);
+  assert.equal(db.store.get("users/alice/anime_lists/22").status, "completed");
+  assert.equal(db.store.get("users/alice/anime_lists/22").rating, 9);
+  assert.equal(db.store.get("users/alice/anime_lists/23").status, "want_to_watch");
+  assert.equal(db.store.get("users/alice/anime_lists/23").title, "New favorite");
+  assert.equal(db.store.get("users/alice/anime_lists/23").favorite, true);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["22", "23"]);
+});
+
+test("batch favorite sync validates IDs and keeps the 50-title limit", async () => {
+  const { lists } = domain();
+  await assert.rejects(
+    lists.syncAnimeFavorites({
+      auth: { uid: "alice" },
+      data: { favoriteAnimeIds: Array.from({ length: 51 }, (_, index) => String(index + 1)) },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+  await assert.rejects(
+    lists.syncAnimeFavorites({
+      auth: { uid: "alice" },
+      data: { favoriteAnimeIds: ["21"], titles: { "22": "wrong owner" } },
+    }),
+    (error) => error.code === "invalid-argument",
+  );
+});
+
+test("list callables always scope writes to the authenticated account", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: {
+      userId: "bob",
+      animeId: "21",
+      status: "watching",
+      favorite: true,
+    },
+  });
+  assert.equal(db.store.has("users/alice/anime_lists/21"), true);
+  assert.equal(db.store.has("users/bob/anime_lists/21"), false);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, ["21"]);
+});
+
+test("clearing a legacy profile-only favorite does not create a watchlist entry", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", { favoriteAnimeIds: ["21"] });
+  const result = await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", favorite: false },
+  });
+  assert.equal(result.removed, true);
+  assert.equal(db.store.has("users/alice/anime_lists/21"), false);
+  assert.deepEqual(db.store.get("users/alice").favoriteAnimeIds, []);
+});
+
+test("favorite-only writes preserve existing status, title and rating", async () => {
+  const { lists, db } = domain();
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: {
+      animeId: "21",
+      status: "completed",
+      title: "One Piece",
+      rating: 9,
+      favorite: false,
+    },
+  });
+  await lists.setAnimeListEntry({
+    auth: { uid: "alice" },
+    data: { animeId: "21", favorite: true },
+  });
+  const entry = db.store.get("users/alice/anime_lists/21");
+  assert.equal(entry.status, "completed");
+  assert.equal(entry.title, "One Piece");
+  assert.equal(entry.rating, 9);
+  assert.equal(entry.favorite, true);
+});
+
+test("favorite projection enforces the existing 50-title limit", async () => {
+  const { lists, db } = domain();
+  db.store.set("users/alice", {
+    favoriteAnimeIds: Array.from({ length: 50 }, (_, index) => String(index + 1)),
+  });
+  await assert.rejects(
+    lists.setAnimeListEntry({
+      auth: { uid: "alice" },
+      data: { animeId: "51", status: "watching", favorite: true },
+    }),
+    (error) => error.code === "resource-exhausted",
+  );
+  assert.equal(db.store.has("users/alice/anime_lists/51"), false);
+});
+
 test("list writes are cooldown limited on the server clock", async () => {
   let time = 1000;
   const { lists } = domain({ now: () => time });
@@ -516,7 +691,7 @@ test("favourite is a separate flag from the personal state", async () => {
   });
   stored = db.store.get("users/alice/anime_lists/21");
   assert.equal(stored.status, "completed");
-  assert.equal(stored.favorite, false);
+  assert.equal(stored.favorite, true);
 
   // Un-favouriting does not move the title out of its state.
   await lists.setAnimeListEntry({

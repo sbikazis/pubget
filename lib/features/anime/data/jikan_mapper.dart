@@ -16,10 +16,10 @@ Anime? mapJikanAnime(Object? raw) {
   // The Japanese title has its own field, so the page can label it. It also
   // leaves `alternativeTitles` when it differs from the primary title, so the
   // two are never printed twice.
-  final alternatives = <String>[
+  final alternatives = <String>{
     if (english != null && english != title) english,
     ...synonyms.where((value) => value != title),
-  ];
+  }.toList(growable: false);
 
   return Anime(
     id: id,
@@ -27,6 +27,7 @@ Anime? mapJikanAnime(Object? raw) {
     titleArabic: arabic,
     titleJapanese: japanese,
     alternativeTitles: List<String>.unmodifiable(alternatives),
+    providerIds: List<String>.unmodifiable(<String>['jikan:$id']),
     synopsis: _string(map['synopsis']),
     type: _string(map['type']),
     status: _string(map['status']),
@@ -89,9 +90,14 @@ AnimeCharacter? mapJikanCharacterEntry(Object? raw) {
 
 List<AnimeCharacter> mapJikanCharacters(Object? raw) {
   if (raw is! List) return const <AnimeCharacter>[];
-  return List<AnimeCharacter>.unmodifiable(
-    raw.map(mapJikanCharacterEntry).whereType<AnimeCharacter>(),
-  );
+  final items = <AnimeCharacter>[];
+  final seen = <String>{};
+  for (final entry in raw) {
+    final character = mapJikanCharacterEntry(entry);
+    if (character == null || !seen.add(character.id)) continue;
+    items.add(character);
+  }
+  return List<AnimeCharacter>.unmodifiable(items);
 }
 
 /// `GET /anime/{id}/staff` returns `[{person, positions}]`. A person can hold
@@ -99,8 +105,7 @@ List<AnimeCharacter> mapJikanCharacters(Object? raw) {
 /// collapsed into a single card by their MAL id.
 List<AnimeStaff> mapJikanStaff(Object? raw) {
   if (raw is! List) return const <AnimeStaff>[];
-  final staff = <AnimeStaff>[];
-  final seen = <String>{};
+  final staff = <String, AnimeStaff>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
@@ -108,7 +113,7 @@ List<AnimeStaff> mapJikanStaff(Object? raw) {
     if (person is! Map) continue;
     final id = _idOf(person['mal_id']);
     final name = _string(person['name']);
-    if (id == null || name == null || name.isEmpty || !seen.add(id)) continue;
+    if (id == null || name == null || name.isEmpty) continue;
     final positions = map['positions'];
     final roles = <String>[
       if (positions is List)
@@ -117,16 +122,24 @@ List<AnimeStaff> mapJikanStaff(Object? raw) {
             position.trim(),
     ];
     final images = _images(person['images']);
-    staff.add(
-      AnimeStaff(
+    final previous = staff[id];
+    if (previous == null) {
+      staff[id] = AnimeStaff(
         id: id,
         name: name,
         imageUrl: images.largeUrl ?? images.displayUrl,
-        roles: List<String>.unmodifiable(roles),
-      ),
-    );
+        roles: List<String>.unmodifiable(roles.toSet()),
+      );
+    } else {
+      staff[id] = AnimeStaff(
+        id: id,
+        name: previous.name,
+        imageUrl: previous.imageUrl ?? images.largeUrl ?? images.displayUrl,
+        roles: List<String>.unmodifiable(<String>{...previous.roles, ...roles}),
+      );
+    }
   }
-  return List<AnimeStaff>.unmodifiable(staff);
+  return List<AnimeStaff>.unmodifiable(staff.values);
 }
 
 AnimeCharacter? mapJikanCharacterFull(Object? raw) {
@@ -193,6 +206,7 @@ List<AnimeStudio> mapJikanStudios(Object? raw) {
 List<AnimeRelated> mapJikanRelations(Object? raw) {
   if (raw is! List) return const <AnimeRelated>[];
   final items = <AnimeRelated>[];
+  final seen = <String>{};
   for (final group in raw) {
     if (group is! Map) continue;
     final map = Map<String, dynamic>.from(group);
@@ -204,7 +218,8 @@ List<AnimeRelated> mapJikanRelations(Object? raw) {
       final item = Map<String, dynamic>.from(entry);
       final id = _idOf(item['mal_id']);
       final title = _string(item['name']) ?? _string(item['title']);
-      if (id == null || title == null || title.isEmpty) continue;
+      if (id == null || title == null || title.isEmpty ||
+          !seen.add(id + '|' + relation)) continue;
       items.add(
         AnimeRelated(
           id: id,
@@ -280,6 +295,7 @@ List<AnimeGenre> _genresFrom(Map<String, dynamic> map) {
 List<VoiceActor> _voiceActors(Object? raw) {
   if (raw is! List) return const <VoiceActor>[];
   final actors = <VoiceActor>[];
+  final seen = <String>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
@@ -287,11 +303,13 @@ List<VoiceActor> _voiceActors(Object? raw) {
     final id = _idOf(person['mal_id']);
     final name = _string(person['name']);
     if (id == null || name == null) continue;
+    final language = _string(map['language']);
+    if (!seen.add(id + '|' + (language?.toLowerCase() ?? ''))) continue;
     actors.add(
       VoiceActor(
         id: id,
         name: name,
-        language: _string(map['language']),
+        language: language,
         imageUrl: _images(person['images']).displayUrl,
         animeTitle: _string(_map(map['anime'])?['title']),
       ),
@@ -306,13 +324,16 @@ List<CharacterAppearance> _appearances(
 }) {
   if (raw is! List) return const <CharacterAppearance>[];
   final items = <CharacterAppearance>[];
+  final seen = <String>{};
   for (final entry in raw) {
     if (entry is! Map) continue;
     final map = Map<String, dynamic>.from(entry);
     final media = _map(map[mediaKey]) ?? map;
     final id = _idOf(media['mal_id']);
     final title = _string(media['title']);
-    if (id == null || title == null || title.isEmpty) continue;
+    if (id == null || title == null || title.isEmpty || !seen.add(id)) {
+      continue;
+    }
     items.add(
       CharacterAppearance(
         id: id,
@@ -383,13 +404,12 @@ Map<String, dynamic>? _map(Object? raw) {
 
 List<String> _namedList(Object? raw) {
   if (raw is! List) return const <String>[];
-  return raw
-      .map((entry) {
-        if (entry is Map) return _string(entry['name']);
-        return _string(entry);
-      })
-      .whereType<String>()
-      .toList(growable: false);
+  final names = <String>{};
+  for (final entry in raw) {
+    final name = entry is Map ? _string(entry['name']) : _string(entry);
+    if (name != null && name.isNotEmpty) names.add(name);
+  }
+  return names.toList(growable: false);
 }
 
 String? _titleOf(Object? raw) {
@@ -404,10 +424,16 @@ String? _titleOf(Object? raw) {
 }
 
 String? _idOf(Object? raw) {
-  if (raw is int) return '$raw';
-  if (raw is num) return '${raw.toInt()}';
+  if (raw is int) return raw > 0 ? '$raw' : null;
+  if (raw is num) {
+    final value = raw.toInt();
+    return value > 0 ? '$value' : null;
+  }
   final text = _string(raw);
-  return text == null || text.isEmpty ? null : text;
+  if (text == null || text.isEmpty) return null;
+  final numeric = int.tryParse(text);
+  if (numeric != null && numeric <= 0) return null;
+  return text;
 }
 
 String? _string(Object? raw) {

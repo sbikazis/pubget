@@ -5,6 +5,7 @@ import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
+import 'package:pubget/features/anime/data/anime_search_ranker.dart';
 import 'package:pubget/features/groups/models/group_models.dart';
 import 'package:pubget/features/home/models/home_models.dart';
 import 'package:pubget/features/home/repositories/home_repository.dart';
@@ -80,6 +81,15 @@ void main() {
       "Demashita! Powerpuff Girls Z",
       'Demon Slayer',
     ]);
+  });
+
+  test('search ranker matches Japanese and Arabic canonical titles', () {
+    final japanese = sampleAnime().copyWith(
+      titleArabic: 'فرييرين',
+      titleJapanese: '葬送のフリーレン',
+    );
+    expect(AnimeSearchRanker.matchTier(japanese, '葬送のフリーレン'), 0);
+    expect(AnimeSearchRanker.matchTier(japanese, 'فرييرين'), 0);
   });
 
   test('valid query loads results', () async {
@@ -160,6 +170,39 @@ void main() {
     expect(repository.searchCalls, 2);
     expect(repository.lastFilter?.season, AnimeSeason.fall);
     expect(list.items, isNotEmpty);
+  });
+
+  test('filter sorting is preserved when applying combined filters', () async {
+    final repository = FakeAnimeRepository();
+    final list = AnimeListProvider(repository: repository, debounce: Duration.zero);
+    addTearDown(list.dispose);
+
+    list.applyFilter(
+      const AnimeSearchFilter(
+        genreId: '1',
+        studioId: '2',
+        sort: AnimeSearchSort.title,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+
+    expect(repository.lastFilter?.genreId, '1');
+    expect(repository.lastFilter?.studioId, '2');
+    expect(repository.lastFilter?.sort, AnimeSearchSort.title);
+  });
+
+  test('search from a studio browse clears the previous studio scope', () async {
+    final repository = FakeAnimeRepository();
+    final list = AnimeListProvider(repository: repository, debounce: Duration.zero);
+    addTearDown(list.dispose);
+
+    await list.openStudio(const AnimeStudio(id: '2', name: 'Studio'));
+    list.searchChanged('frieren');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+
+    expect(repository.searchCalls, 1);
+    expect(repository.lastQuery, 'frieren');
+    expect(list.studioId, isNull);
   });
 
   test('submitting a name searches immediately', () async {

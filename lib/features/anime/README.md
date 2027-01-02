@@ -76,5 +76,8 @@ Protected like other domains: unauthenticated visits go to login, then return.
 
 ## Favorites
 
-Uses existing `favoriteAnimeIds` on the user profile via
-`updateSocialProfile`. Only opaque anime IDs are stored (max 50).
+Uses the authenticated Anime Library list-entry callable as the only
+favorite writer. Onboarding uses the authenticated batch `syncAnimeFavorites`
+callable; the server updates `users/{uid}.favoriteAnimeIds` in the same
+transaction as `users/{uid}/anime_lists/{animeId}.favorite`. The profile array
+is a read-only projection for public profiles and discovery (max 50).

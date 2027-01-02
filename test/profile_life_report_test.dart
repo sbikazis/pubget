@@ -31,7 +31,6 @@ void main() {
         ProfileSocialLink(url: 'https://x.com/fan'),
       ],
       sectionPrivacy: const ProfileSectionPrivacy(fans: false),
-      favoriteAnimeIds: const <String>['frieren'],
       profileVisibility: 'public',
       activityVisibility: 'public',
     );

@@ -112,7 +112,6 @@ test("profile callable rotates the old token before making profile private", asy
     auth: { uid: "alice" },
     data: {
       bio: "hello",
-      favoriteAnimeIds: ["1"],
       profileVisibility: "private",
       activityVisibility: "public",
     },

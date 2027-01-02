@@ -5,7 +5,14 @@ import '../data/jikan_mapper.dart';
 import '../models/anime_models.dart';
 import 'anime_repository.dart';
 
-final class JikanAnimeRepository implements AnimeRepository {
+String _normalizeJikanAnimeId(String id) {
+  final normalized = id.trim();
+  return normalized.startsWith('jikan:')
+      ? normalized.substring('jikan:'.length)
+      : normalized;
+}
+
+class JikanAnimeRepository implements AnimeRepository {
   JikanAnimeRepository({required AnimeHttpClient http, Uri? baseUri})
     : _http = http,
       _baseUri = baseUri ?? Uri.parse('https://api.jikan.moe/v4');
@@ -50,7 +57,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<Anime>> getAnimeDetails(String id) async {
-    final normalized = id.trim();
+    final normalized = _normalizeJikanAnimeId(id);
     if (normalized.isEmpty) {
       return const FailureResult(ValidationError('Anime id is required.'));
     }
@@ -69,9 +76,24 @@ final class JikanAnimeRepository implements AnimeRepository {
   }) async {
     final cleaned = <String>[
       for (final id in ids)
-        if (id.trim().isNotEmpty) id.trim(),
+        if (_normalizeJikanAnimeId(id).isNotEmpty) _normalizeJikanAnimeId(id),
     ];
     if (cleaned.isEmpty) return const Success(<Anime>[]);
+    if (cleaned.any((id) => id.startsWith('anilist:'))) {
+      // Jikan only understands MAL ids. Let the provider chain send batches
+      // containing explicitly namespaced AniList IDs to the backup provider.
+      return const FailureResult(
+        UnavailableError('This summary batch requires the AniList provider.'),
+      );
+    }
+    if (cleaned.any((id) {
+      final value = int.tryParse(id);
+      return value == null || value <= 0;
+    })) {
+      return const FailureResult(
+        ValidationError('Anime summary IDs must be positive MAL IDs.'),
+      );
+    }
     final unique = cleaned.toSet();
     final size = chunkSize.clamp(1, 100);
     final collected = <Anime>[];
@@ -88,7 +110,7 @@ final class JikanAnimeRepository implements AnimeRepository {
       );
       result.fold(onSuccess: collected.addAll, onFailure: failure.add);
     }
-    if (collected.isEmpty && failure.isNotEmpty) {
+    if (failure.isNotEmpty) {
       return FailureResult<List<Anime>>(failure.first);
     }
     return Success<List<Anime>>(collected);
@@ -169,7 +191,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<List<AnimeCharacter>>> getCharacters(String animeId) {
-    final normalized = animeId.trim();
+    final normalized = _normalizeJikanAnimeId(animeId);
     if (normalized.isEmpty) {
       return Future<Result<List<AnimeCharacter>>>.value(
         const FailureResult(ValidationError('Anime id is required.')),
@@ -200,7 +222,7 @@ final class JikanAnimeRepository implements AnimeRepository {
 
   @override
   Future<Result<List<AnimeStaff>>> getStaff(String animeId) {
-    final normalized = animeId.trim();
+    final normalized = _normalizeJikanAnimeId(animeId);
     if (normalized.isEmpty) {
       return Future<Result<List<AnimeStaff>>>.value(
         const FailureResult(ValidationError('Anime id is required.')),
@@ -331,13 +353,28 @@ final class JikanAnimeRepository implements AnimeRepository {
     };
     final text = filter.text.trim();
     if (text.isNotEmpty) query['q'] = text;
+    final year = filter.year;
+    if (year != null) {
+      final firstMonth = switch (filter.season) {
+        AnimeSeason.winter => 1,
+        AnimeSeason.spring => 4,
+        AnimeSeason.summer => 7,
+        AnimeSeason.fall => 10,
+        null => 1,
+      };
+      final lastMonth = filter.season == null ? 12 : firstMonth + 2;
+      String date(int month, int day) =>
+          '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+      query['start_date'] = date(firstMonth, 1);
+      query['end_date'] = date(lastMonth, DateTime(year, lastMonth + 1, 0).day);
+    }
     final genreId = filter.genreId?.trim();
     if (genreId != null && genreId.isNotEmpty) query['genres'] = genreId;
     final studioId = filter.studioId?.trim();
     if (studioId != null && studioId.isNotEmpty) {
       query['producers'] = studioId;
     }
-    if (filter.type != null) query['type'] = filter.type!.name;
+    if (filter.type != null) query['type'] = filter.type!.wireValue;
     final status = filter.airing;
     if (status != null) {
       query['status'] = switch (status) {
@@ -390,9 +427,27 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
-          final pagination = mapJikanPagination(body['pagination']);
+          final rawItems = body['data'];
+          if (rawItems is! List) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned an invalid anime page.'),
+            );
+          }
+          final items = mapJikanAnimeList(rawItems);
+          if (rawItems.isNotEmpty && items.isEmpty) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned no valid anime records.'),
+            );
+          }
+          final rawPagination = body['pagination'];
+          if (rawPagination is! Map) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('Jikan returned invalid pagination metadata.'),
+            );
+          }
+          final pagination = mapJikanPagination(rawPagination);
           final pageResult = AnimePage(
-            items: mapJikanAnimeList(body['data']),
+            items: items,
             page: pagination.page == 0 ? page : pagination.page,
             hasNextPage: pagination.hasNextPage,
           );
@@ -417,8 +472,14 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
-          final value = map(body['data']);
-          if (value == null) return FailureResult<T>(missing);
+          final raw = body['data'];
+          final value = map(raw);
+          if (value == null) {
+            if (raw == null) return FailureResult<T>(missing);
+            return FailureResult<T>(
+              MalformedDataError('Jikan returned an invalid detail record.'),
+            );
+          }
           return Success<T>(value);
         } on Object catch (error) {
           return animeHttpFailure<T>(error);
@@ -437,7 +498,19 @@ final class JikanAnimeRepository implements AnimeRepository {
     return payload.fold(
       onSuccess: (body) {
         try {
-          return Success<List<T>>(map(body['data']));
+          final rawItems = body['data'];
+          if (rawItems is! List) {
+            return FailureResult<List<T>>(
+              MalformedDataError('Jikan returned an invalid list payload.'),
+            );
+          }
+          final items = map(rawItems);
+          if (rawItems.isNotEmpty && items.isEmpty) {
+            return FailureResult<List<T>>(
+              MalformedDataError('Jikan returned no valid records.'),
+            );
+          }
+          return Success<List<T>>(items);
         } on Object catch (error) {
           return animeHttpFailure<List<T>>(error);
         }

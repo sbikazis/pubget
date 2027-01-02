@@ -260,6 +260,7 @@ final class AnimeCopy {
   String get delete => _t.delete;
   String get removedFromFavorites => _t.removedFromFavorites;
   String get loadingProfile => _t.loadingProfile;
+  String get characterInfoUnavailable => _t.characterInfoUnavailable;
   String get malFavorites => _t.malFavorites;
   String get pubgetFavorites => _t.pubgetFavorites;
 

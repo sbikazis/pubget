@@ -42,12 +42,18 @@ describe("profile patch validation", () => {
     expect(validateProfile({
       username: "pubget_fan",
       bio: "Anime fan",
-      favoriteAnimeIds: ["one", "two"],
+      favoriteAnimes: ["One Piece", "Frieren"],
       profileVisibility: "private",
       sectionPrivacy: { favorites: false, activity: true },
       socialLinks: [{ url: "https://example.com", label: "site" }],
       age: 16,
     })).toBeNull();
+  });
+
+  it("reserves favorite anime IDs for the Anime Library callable", () => {
+    expect(validateProfile({ favoriteAnimeIds: ["one", "two"] })).toBe(
+      "invalid-profile",
+    );
   });
 
   it("rejects unknown and malformed fields", () => {

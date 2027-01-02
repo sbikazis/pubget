@@ -7,9 +7,6 @@ import '../../../core/analytics/analytics.dart';
 import '../../../core/errors/failure.dart';
 import '../../../core/errors/result.dart';
 import '../../../core/loading/loading_state.dart';
-import '../../authentication/models/pubget_user.dart';
-import '../../authentication/providers/onboarding_provider.dart';
-import '../../social/repositories/profile_repository.dart';
 import '../data/anime_http_client.dart';
 import '../data/anime_search_ranker.dart';
 import '../models/anime_models.dart';
@@ -392,7 +389,7 @@ final class AnimeListProvider extends ChangeNotifier {
   void searchChanged(String query) {
     _searchDebounce?.cancel();
     _query = query;
-    _filter = _filter.copyWith(text: query, sort: AnimeSearchSort.members);
+    _filter = _filter.copyWith(text: query);
     _failure = null;
     _previewFromSnapshot();
     _scheduleSearch();
@@ -408,7 +405,7 @@ final class AnimeListProvider extends ChangeNotifier {
 
   void applyFilter(AnimeSearchFilter filter) {
     _searchDebounce?.cancel();
-    _filter = filter.copyWith(text: _query, sort: AnimeSearchSort.members);
+    _filter = filter.copyWith(text: _query);
     _failure = null;
     _previewFromSnapshot();
     _scheduleSearch(immediate: true);
@@ -507,7 +504,10 @@ final class AnimeListProvider extends ChangeNotifier {
 
   Future<void> _runSearch({required int generation}) async {
     _catalog = null;
+    _latest = false;
     _genreId = null;
+    _studioId = null;
+    _studioName = null;
     _year = null;
     _season = null;
     _title = 'Search';
@@ -708,14 +708,11 @@ final class AnimeListProvider extends ChangeNotifier {
 final class AnimeDetailsProvider extends ChangeNotifier {
   AnimeDetailsProvider({
     required AnimeRepository repository,
-    ProfileRepository? profiles,
     Analytics? analytics,
   }) : _repository = repository,
-       _profiles = profiles,
        _analytics = analytics;
 
   final AnimeRepository _repository;
-  final ProfileRepository? _profiles;
   final Analytics? _analytics;
 
   Anime? _anime;
@@ -732,10 +729,7 @@ final class AnimeDetailsProvider extends ChangeNotifier {
   String? _loadedId;
   String? _userId;
   String? _favoriteProfileId;
-  int _favoriteBindingGeneration = 0;
   List<String> _favoriteIds = const <String>[];
-  bool _savingFavorite = false;
-  OnboardingProvider? _onboarding;
   final Map<String, AnimeCharacter> _characterProfiles =
       <String, AnimeCharacter>{};
   final Map<String, Future<AnimeCharacter>> _characterInflight =
@@ -751,27 +745,25 @@ final class AnimeDetailsProvider extends ChangeNotifier {
   Failure? get charactersFailure => _charactersFailure;
   Failure? get staffFailure => _staffFailure;
   bool get fromCache => _fromCache;
-  bool get savingFavorite => _savingFavorite;
   bool get isFavorite {
     final id = _anime?.id;
     if (id == null) return false;
     return _favoriteIds.contains(id);
   }
 
+  /// Binds the profile projection for display only. Favorite mutations go
+  /// through AnimeLibraryProvider; the server updates this projection in the
+  /// same transaction as the canonical anime-list entry.
   void bindFavorites({
     required String? userId,
+    required String? profileId,
     required List<String> favoriteIds,
-    OnboardingProvider? onboarding,
   }) {
-    final profileId = onboarding?.profile?.id;
     if (_userId != userId || _favoriteProfileId != profileId) {
-      _favoriteBindingGeneration += 1;
       _favoriteIds = const <String>[];
     }
     _userId = userId;
     _favoriteProfileId = profileId;
-    _onboarding = onboarding;
-    if (_savingFavorite) return;
     if (userId == null || profileId != userId) {
       _favoriteIds = const <String>[];
       return;
@@ -869,7 +861,8 @@ final class AnimeDetailsProvider extends ChangeNotifier {
       result = FailureResult<AnimeCharacter>(animeFailureFromError(error));
     }
     final merged = result.fold(
-      onSuccess: preview.mergeDetails,
+      onSuccess: (details) =>
+          details.id == preview.id ? preview.mergeDetails(details) : preview,
       onFailure: (_) => preview,
     );
     if (merged.hasFullProfile) {
@@ -882,68 +875,6 @@ final class AnimeDetailsProvider extends ChangeNotifier {
     for (final character in characters.take(8)) {
       unawaited(characterProfile(character));
     }
-  }
-
-  Future<void> toggleFavorite() async {
-    final anime = _anime;
-    final userId = _userId;
-    final profiles = _profiles;
-    if (anime == null ||
-        userId == null ||
-        profiles == null ||
-        _favoriteProfileId != userId ||
-        _savingFavorite) {
-      return;
-    }
-    final bindingGeneration = _favoriteBindingGeneration;
-    final onboarding = _onboarding;
-    final current = [..._favoriteIds];
-    final exists = current.contains(anime.id);
-    if (!exists && current.length >= 50) {
-      _failure = const ValidationError(AnimeStrings.favoriteLimit);
-      _safeNotify();
-      return;
-    }
-    final next = exists
-        ? current.where((id) => id != anime.id).toList(growable: false)
-        : <String>[...current, anime.id];
-    _savingFavorite = true;
-    _favoriteIds = next;
-    _safeNotify();
-    Result<PubgetUser> result;
-    try {
-      result = await profiles.updateProfile(
-        userId,
-        ProfileUpdate(favoriteAnimeIds: next),
-      );
-    } on Object catch (error) {
-      result = FailureResult<PubgetUser>(animeFailureFromError(error));
-    }
-    if (_disposed) return;
-    if (_userId != userId ||
-        _favoriteProfileId != userId ||
-        _favoriteBindingGeneration != bindingGeneration) {
-      _savingFavorite = false;
-      _favoriteIds = const <String>[];
-      _safeNotify();
-      return;
-    }
-    result.fold(
-      onSuccess: (profile) {
-        _favoriteIds = profile.favoriteAnimeIds;
-        onboarding?.applyFavoriteAnimeIds(profile.favoriteAnimeIds);
-        _analytics?.logEvent(
-          exists ? 'anime_unfavorite' : 'anime_favorite',
-          parameters: {'animeId': anime.id},
-        );
-      },
-      onFailure: (failure) {
-        _favoriteIds = current;
-        _failure = failure;
-      },
-    );
-    _savingFavorite = false;
-    _safeNotify();
   }
 
   Future<void> _loadCharacters(String id) async {

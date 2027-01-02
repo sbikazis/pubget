@@ -40,7 +40,9 @@ final class FirebaseUserRepository implements UserRepository {
   @override
   Future<Result<PubgetUser>> createUserProfile(PubgetUser user) async {
     try {
-      final data = user.toMap()..remove('id');
+      final data = user.toMap()
+        ..remove('id')
+        ..remove('favoriteAnimeIds');
       await _users.doc(user.id).set(data);
       return Success<PubgetUser>(user);
     } on Object catch (error) {
@@ -75,7 +77,8 @@ final class FirebaseUserRepository implements UserRepository {
         ..remove('id')
         ..remove('email')
         ..remove('createdAt')
-        ..remove('hasSkippedOnboarding');
+        ..remove('hasSkippedOnboarding')
+        ..remove('favoriteAnimeIds');
       if (user.username == null || user.username!.trim().isEmpty) {
         data.remove('username');
       }

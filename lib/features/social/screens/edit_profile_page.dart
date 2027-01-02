@@ -32,7 +32,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   final _age = TextEditingController();
   final _favoriteQuote = TextEditingController();
   final _animeTwin = TextEditingController();
-  final _favoriteAnimeIds = TextEditingController();
   final _linkUrl = TextEditingController();
   final _linkLabel = TextEditingController();
   bool _loaded = false;
@@ -64,7 +63,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _age.dispose();
     _favoriteQuote.dispose();
     _animeTwin.dispose();
-    _favoriteAnimeIds.dispose();
     _linkUrl.dispose();
     _linkLabel.dispose();
     super.dispose();
@@ -182,12 +180,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
             enabled: !loading,
           ),
           const SizedBox(height: AppSpacing.md),
-          PubgetTextField(
-            controller: _favoriteAnimeIds,
-            label: 'Favorite anime IDs',
-            hint: 'one-piece, frieren',
-            enabled: !loading,
-          ),
           const SizedBox(height: AppSpacing.xl),
           Text('Social links', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
@@ -369,8 +361,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       _age.text = profile?.age?.toString() ?? '';
       _favoriteQuote.text = profile?.favoriteQuote ?? '';
       _animeTwin.text = profile?.animeTwin ?? '';
-      _favoriteAnimeIds.text = (profile?.favoriteAnimeIds ?? const <String>[])
-          .join(', ');
       _profileVisibility = profile?.profileVisibility ?? 'public';
       _activityVisibility = profile?.activityVisibility ?? 'public';
       _whoCanMessageMe = profile?.whoCanMessageMe ?? 'related';
@@ -452,13 +442,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
       if (!coverResult.isSuccess || !mounted) return;
       coverUrl = coverResult.valueOrNull;
     }
-    final favorites = _favoriteAnimeIds.text
-        .split(',')
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .take(50)
-        .toList(growable: false);
     final ageText = _age.text.trim();
     final age = ageText.isEmpty ? null : int.tryParse(ageText);
     final result = await provider.update(
@@ -473,7 +456,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         favoriteQuote: _favoriteQuote.text,
         animeTwin: _animeTwin.text,
         socialLinks: List<ProfileSocialLink>.unmodifiable(_socialLinks),
-        favoriteAnimeIds: favorites,
         profileVisibility: _profileVisibility,
         activityVisibility: _activityVisibility,
         whoCanMessageMe: _whoCanMessageMe,

@@ -518,7 +518,7 @@ service cloud.firestore {
           'nameColor','totalRespect','fansCount','isBanned','coinsBalance',
           'customMaxMembersLimit','customMaxJoinedGroupsLimit',
           'customMaxCreatedGroupsLimit','hasClaimedReferral',
-          'favoriteAnimeIds','profileVisibility','activityVisibility',
+          'profileVisibility','activityVisibility',
           'hasSkippedOnboarding','whoCanMessageMe','language',
           'coverUrl','favoriteQuote','animeTwin','socialLinks','sectionPrivacy'
         ]) &&
@@ -571,7 +571,7 @@ service cloud.firestore {
         ((changedOnly([
           'nickname','displayName','avatarUrl','coverUrl','bio',
           'favoriteAnimes','age','gender','country',
-          'favoriteAnimeIds','favoriteQuote','animeTwin','socialLinks',
+          'favoriteQuote','animeTwin','socialLinks',
           'sectionPrivacy','activityVisibility',
           'whoCanMessageMe',
           'isProfileCompleted','hasSkippedOnboarding','updatedAt','language',
@@ -612,9 +612,6 @@ service cloud.firestore {
            request.resource.data.bio == null ||
            (request.resource.data.bio is string &&
             request.resource.data.bio.size() <= 500)) &&
-          (!request.resource.data.keys().hasAny(['favoriteAnimeIds']) ||
-           (request.resource.data.favoriteAnimeIds is list &&
-            request.resource.data.favoriteAnimeIds.size() <= 50)) &&
           request.resource.data.get('profileVisibility', 'public')
             in ['public','private'] &&
           request.resource.data.get('activityVisibility', 'public')

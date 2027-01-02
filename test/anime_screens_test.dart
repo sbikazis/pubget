@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:pubget/core/analytics/analytics.dart';
 import 'package:pubget/core/errors/failure.dart';
+import 'package:pubget/core/errors/result.dart';
 import 'package:pubget/core/loading/loading_state.dart';
 import 'package:pubget/core/network/network_service.dart';
 import 'package:pubget/core/theme/app_theme.dart';
@@ -14,6 +15,7 @@ import 'package:pubget/features/anime/models/anime_models.dart';
 import 'package:pubget/features/anime/providers/anime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_runtime_providers.dart';
 import 'package:pubget/features/anime/providers/anime_hub_social_provider.dart';
+import 'package:pubget/features/anime/providers/anime_library_provider.dart';
 import 'package:pubget/features/anime/providers/anime_character_provider.dart';
 import 'package:pubget/features/anime/repositories/anime_repository.dart';
 import 'package:pubget/features/anime/repositories/unavailable_anime_hub_social_repository.dart';
@@ -23,6 +25,10 @@ import 'package:pubget/features/anime/screens/anime_browse_page.dart';
 import 'package:pubget/features/anime/screens/anime_character_page.dart';
 import 'package:pubget/features/anime/screens/anime_details_page.dart';
 import 'package:pubget/features/anime/screens/anime_hub_page.dart';
+import 'package:pubget/features/anime/screens/anime_library_page.dart';
+import 'package:pubget/features/anime/screens/anime_search_page.dart';
+import 'package:pubget/features/groups/models/group_models.dart';
+import 'package:pubget/features/groups/repositories/group_repository.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/authentication/models/auth_user.dart';
 import 'package:pubget/features/authentication/providers/auth_provider.dart';
@@ -30,7 +36,6 @@ import 'package:pubget/features/authentication/providers/onboarding_provider.dar
 
 import 'anime_test_support.dart';
 import 'authentication_test_support.dart';
-import 'social_test_support.dart';
 
 void main() {
   testWidgets('community tab has its production recommendation provider', (
@@ -62,7 +67,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(kirari.entityType, 'anime');
-    expect(kirari.entityId, '21');
+    expect(kirari.entityIds, contains('21'));
+    expect(kirari.entityIds, contains('jikan:21'));
     await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
     await tester.pumpAndSettle();
     expect(find.text('A Kirari edit for One Piece'), findsOneWidget);
@@ -146,6 +152,80 @@ void main() {
     expect(find.text(AnimeStrings.retry), findsWidgets);
   });
 
+  testWidgets('community tab exposes failed reads and retry controls', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeHubPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AnimeStrings.communityStats).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text(AnimeStrings.unableToLoad), findsWidgets);
+    expect(find.text(AnimeStrings.retry), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('anime hub remains layout-safe in RTL with enlarged text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.35)),
+          child: const AnimeHubPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AnimeHubPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty library tab remains pull-to-refreshable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        child: const AnimeLibraryPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search grid supports refresh and enlarged RTL text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: const AnimeSearchPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('anime-hub-search')), 'frieren');
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search empty results', (tester) async {
     final repository = FakeAnimeRepository(
       page: const AnimePage(items: <Anime>[]),
@@ -222,6 +302,18 @@ void main() {
     expect(repository.lastFilter?.season, AnimeSeason.fall);
     expect(repository.lastFilter?.year, isNotNull);
     expect(find.text('Frieren'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('anime-search-filter')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filter-sort-title')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter-sort-title')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('filter-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter-apply')));
+    await tester.pumpAndSettle();
+    expect(repository.lastFilter?.sort, AnimeSearchSort.title);
   });
 
   testWidgets('details success, character failure does not hide anime', (
@@ -238,12 +330,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Frieren'), findsWidgets);
     expect(find.text(AnimeStrings.rateAnime), findsWidgets);
+
+    await tester.tap(find.byType(Tab).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text(AnimeStrings.unableToLoad), findsWidgets);
   });
 
-  testWidgets('favorite toggle highlights immediately and persists ids', (
+  testWidgets('character sheet labels a preview without a matching full profile', (
     tester,
   ) async {
-    final profiles = FakeProfileRepository();
+    final repository = FakeAnimeRepository(
+      characters: const <AnimeCharacter>[
+        AnimeCharacter(
+          id: '10',
+          name: 'Jikan character',
+          role: 'Main',
+          imageUrl: 'https://example.test/character.jpg',
+        ),
+      ],
+    )..characterDetailsReturnedId = 'anilist:10';
+    await tester.pumpWidget(
+      _harness(
+        repository: repository,
+        child: const AnimeDetailsPage(animeId: '52991'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Tab).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('character-10')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.byKey(const Key('character-profile-unavailable')), findsOneWidget);
+  });
+
+  testWidgets('related groups are queried with canonical and provider anime IDs', (
+    tester,
+  ) async {
+    final groups = _FakeAnimeLinkedGroups();
+    await tester.pumpWidget(
+      _harness(
+        repository: FakeAnimeRepository(),
+        groupRepository: groups,
+        child: const AnimeDetailsPage(animeId: '52991'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(groups.requestedIds, contains('52991'));
+    expect(groups.requestedIds, contains('jikan:52991'));
+  });
+
+  testWidgets('favorite toggle writes through the canonical anime library', (
+    tester,
+  ) async {
+    final libraryRepository = FakeAnimeLibraryRepository();
     final users = FakeUserRepository();
     final onboarding = OnboardingProvider(repository: users);
     await onboarding.saveProfile(
@@ -258,18 +400,18 @@ void main() {
     await tester.pumpWidget(
       _harness(
         repository: FakeAnimeRepository(),
-        profiles: profiles,
+        libraryRepository: libraryRepository,
         onboarding: onboarding,
         child: const AnimeDetailsPage(animeId: '52991'),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('favorite-anime')));
+    await tester.tap(find.byKey(const Key('anime-favorite-heart')));
     await tester.pump();
     // The heart is icon-only; its state is the accessible tooltip.
     expect(find.byTooltip(AnimeStrings.favorited), findsWidgets);
     await tester.pumpAndSettle();
-    expect(profiles.lastUpdate?.favoriteAnimeIds, contains('52991'));
+    expect(libraryRepository.entries['52991']?.favorite, isTrue);
   });
 
   testWidgets('character sheet opens immediately then fills in Jikan details', (
@@ -382,14 +524,22 @@ void main() {
   });
 }
 
+bool _containsAnimeHubPage(Widget widget) {
+  if (widget is AnimeHubPage) return true;
+  if (widget is MediaQuery) return _containsAnimeHubPage(widget.child);
+  if (widget is Directionality) return _containsAnimeHubPage(widget.child);
+  return false;
+}
+
 Widget _harness({
   required FakeAnimeRepository repository,
   required Widget child,
   ThemeData? theme,
   TextDirection textDirection = TextDirection.ltr,
-  FakeProfileRepository? profiles,
   KirariRepository? kirari,
   OnboardingProvider? onboarding,
+  FakeAnimeLibraryRepository? libraryRepository,
+  GroupRepository? groupRepository,
 }) {
   final network = NetworkService(probe: () async => true);
   final hub = AnimeHubProvider(repository: repository);
@@ -397,10 +547,10 @@ Widget _harness({
     repository: repository,
     debounce: Duration.zero,
   );
-  final details = AnimeDetailsProvider(
-    repository: repository,
-    profiles: profiles,
-  );
+  final details = AnimeDetailsProvider(repository: repository);
+  final library = AnimeLibraryProvider(
+    repository: libraryRepository ?? FakeAnimeLibraryRepository(),
+  )..bindUser('user-1');
   final auth = AuthProvider(
     repository: FakeAuthRepository(
       user: const AuthUser(id: 'user-1', email: 'fan@example.com'),
@@ -417,10 +567,13 @@ Widget _harness({
       ChangeNotifierProvider<AnimeHubProvider>.value(value: hub),
       ChangeNotifierProvider<AnimeListProvider>.value(value: list),
       ChangeNotifierProvider<AnimeDetailsProvider>.value(value: details),
+      ChangeNotifierProvider<AnimeLibraryProvider>.value(value: library),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
       ChangeNotifierProvider<OnboardingProvider>.value(
         value: onboardingProvider,
       ),
+      if (groupRepository != null)
+        Provider<GroupRepository>.value(value: groupRepository),
       if (kirari != null) Provider<KirariRepository>.value(value: kirari),
       if (child is AnimeCharacterPage) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
@@ -430,7 +583,7 @@ Widget _harness({
           ),
         ),
       ],
-      if (child is AnimeHubPage) ...<SingleChildWidget>[
+      if (_containsAnimeHubPage(child)) ...<SingleChildWidget>[
         Provider<AnimeRepository>.value(value: repository),
         Provider<Analytics>.value(value: const _NoopAnalytics()),
         ChangeNotifierProvider<AnimeHubSocialProvider>(
@@ -460,7 +613,7 @@ final class _NoopAnalytics implements Analytics {
 final class _FakeAnimeKirariRepository extends Fake
     implements KirariRepository {
   String? entityType;
-  String? entityId;
+  final List<String> entityIds = <String>[];
 
   @override
   Future<List<KirariReel>> getReelsByEntity({
@@ -469,7 +622,7 @@ final class _FakeAnimeKirariRepository extends Fake
     int limit = 12,
   }) async {
     this.entityType = entityType;
-    this.entityId = entityId;
+    entityIds.add(entityId);
     return const <KirariReel>[
       KirariReel(
         id: 'reel-1',
@@ -483,5 +636,19 @@ final class _FakeAnimeKirariRepository extends Fake
         creatorUsername: 'animefan',
       ),
     ];
+  }
+}
+
+final class _FakeAnimeLinkedGroups extends Fake
+    implements GroupRepository, AnimeLinkedGroupRepository {
+  final List<String> requestedIds = <String>[];
+
+  @override
+  Future<Result<List<Group>>> listGroupsByAnime(
+    String animeId, {
+    int limit = 20,
+  }) async {
+    requestedIds.add(animeId);
+    return const Success<List<Group>>(<Group>[]);
   }
 }

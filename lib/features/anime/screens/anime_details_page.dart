@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -20,6 +22,7 @@ import '../../groups/models/group_models.dart';
 import '../../groups/repositories/group_repository.dart';
 import '../../groups/widgets/group_list_card.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../models/anime_models.dart';
 import '../theme/anime_hub_colors.dart';
@@ -45,6 +48,7 @@ class AnimeDetailsPage extends StatefulWidget {
 class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  String? _authUserId;
   FanWorkFeedProvider? _relatedFanWorks;
   List<Group> _relatedGroups = const <Group>[];
   List<KirariReel> _relatedReels = const <KirariReel>[];
@@ -58,14 +62,15 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
   @override
   void initState() {
     super.initState();
+    _authUserId = context.read<AuthProvider>().currentUser?.id;
     _tabController = TabController(length: 3, vsync: this);
     final details = context.read<AnimeDetailsProvider>();
     final auth = context.read<AuthProvider>();
     final onboarding = context.read<OnboardingProvider>();
     details.bindFavorites(
       userId: auth.currentUser?.id,
+      profileId: onboarding.profile?.id,
       favoriteIds: onboarding.profile?.favoriteAnimeIds ?? const <String>[],
-      onboarding: onboarding,
     );
     final library = maybeAnimeLibrary(context, listen: false);
     final social = maybeAnimeHubSocial(context, listen: false);
@@ -76,35 +81,51 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
       Future<void>.microtask(() => feed.load(animeId: widget.animeId));
     }
     final groups = _animeLinkedGroups(context);
-    if (groups != null) {
-      Future<void>.microtask(() => _loadRelatedGroups(groups));
-    }
     final eventRepo = _eventRepository(context);
     if (eventRepo != null) {
       Future<void>.microtask(() => _loadRelatedEvents(eventRepo));
     }
     final kirari = maybeKirariRepository(context, listen: false);
-    if (kirari != null) {
-      Future<void>.microtask(() => _loadRelatedReels(kirari));
-    }
     Future<void>.microtask(() async {
       await details.load(widget.animeId);
+      final anime = details.anime;
+      final ids = <String>{
+        widget.animeId,
+        if (anime != null) anime.id,
+        ...?anime?.providerIds,
+      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+      if (groups != null) unawaited(_loadRelatedGroups(groups, ids));
+      if (kirari != null) unawaited(_loadRelatedReels(kirari, ids));
       await library?.load();
       await social?.loadAnime(widget.animeId);
       await library?.loadCustomListMembership(widget.animeId);
     });
   }
 
-  Future<void> _loadRelatedGroups(AnimeLinkedGroupRepository repository) async {
+  Future<void> _loadRelatedGroups(
+    AnimeLinkedGroupRepository repository,
+    List<String> animeIds,
+  ) async {
+    final requestedAnimeId = widget.animeId;
     try {
-      final result = await repository.listGroupsByAnime(widget.animeId);
-      if (!mounted) return;
+      final results = await Future.wait(
+        animeIds.map((id) => repository.listGroupsByAnime(id)),
+      );
+      if (!mounted || requestedAnimeId != widget.animeId) return;
+      final groups = <String, Group>{};
+      var failed = false;
+      for (final result in results) {
+        failed = failed || result.failureOrNull != null;
+        for (final group in result.valueOrNull ?? const <Group>[]) {
+          groups[group.id] = group;
+        }
+      }
       setState(() {
-        _relatedGroups = result.valueOrNull ?? const <Group>[];
-        _relatedGroupsFailed = result.failureOrNull != null;
+        _relatedGroups = List<Group>.unmodifiable(groups.values);
+        _relatedGroupsFailed = failed;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestedAnimeId != widget.animeId) return;
       setState(() {
         _relatedGroups = const <Group>[];
         _relatedGroupsFailed = true;
@@ -136,28 +157,68 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     }
   }
 
-  Future<void> _loadRelatedReels(KirariRepository repository) async {
+  Future<void> _loadRelatedReels(
+    KirariRepository repository,
+    List<String> animeIds,
+  ) async {
+    final requestedAnimeId = widget.animeId;
     if (!mounted) return;
     setState(() {
       _loadingReels = true;
       _relatedReelsFailed = false;
     });
     try {
-      final reels = await repository.getReelsByEntity(
-        entityType: 'anime',
-        entityId: widget.animeId,
-        limit: 12,
+      final results = await Future.wait(
+        animeIds.map((id) async {
+          try {
+            return await repository.getReelsByEntity(
+              entityType: 'anime',
+              entityId: id,
+              limit: 12,
+            );
+          } on Object {
+            return null;
+          }
+        }),
       );
-      if (!mounted) return;
-      setState(() => _relatedReels = reels);
+      if (!mounted || requestedAnimeId != widget.animeId) return;
+      final reels = <String, KirariReel>{};
+      var failed = false;
+      for (final result in results) {
+        if (result == null) {
+          failed = true;
+          continue;
+        }
+        for (final reel in result) {
+          reels[reel.id] = reel;
+        }
+      }
+      setState(() {
+        _relatedReels = List<KirariReel>.unmodifiable(reels.values.take(12));
+        _relatedReelsFailed = failed && reels.isEmpty;
+      });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestedAnimeId != widget.animeId) return;
       setState(() {
         _relatedReels = const <KirariReel>[];
         _relatedReelsFailed = true;
       });
     } finally {
-      if (mounted) setState(() => _loadingReels = false);
+      if (mounted && requestedAnimeId == widget.animeId) {
+        setState(() => _loadingReels = false);
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final userId = context.watch<AuthProvider>().currentUser?.id;
+    if (_authUserId == userId) return;
+    _authUserId = userId;
+    final social = maybeAnimeHubSocial(context);
+    if (social != null) {
+      unawaited(social.loadAnime(widget.animeId));
     }
   }
 
@@ -177,8 +238,8 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
     final onboarding = context.watch<OnboardingProvider>();
     details.bindFavorites(
       userId: auth.currentUser?.id,
+      profileId: onboarding.profile?.id,
       favoriteIds: onboarding.profile?.favoriteAnimeIds ?? const <String>[],
-      onboarding: onboarding,
     );
     final anime = details.anime;
     final copy = AnimeCopy.of(context);
@@ -226,7 +287,10 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
         ),
         child: anime == null
             ? const SizedBox.shrink()
-            : TabBarView(
+            : RefreshIndicator(
+                onRefresh: details.retry,
+                notificationPredicate: (notification) => notification.depth > 0,
+                child: TabBarView(
                 controller: _tabController,
                 children: <Widget>[
                   _InfoTab(
@@ -239,7 +303,13 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                     relatedGroupsFailed: _relatedGroupsFailed,
                     onRetryGroups: () {
                       final repository = _animeLinkedGroups(context);
-                      if (repository != null) _loadRelatedGroups(repository);
+                      final currentAnime = context.read<AnimeDetailsProvider>().anime;
+                      final ids = <String>{
+                        widget.animeId,
+                        if (currentAnime != null) currentAnime.id,
+                        ...?currentAnime?.providerIds,
+                      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+                      if (repository != null) _loadRelatedGroups(repository, ids);
                     },
                     relatedReels: _relatedReels,
                     relatedEvents: _relatedEvents,
@@ -247,7 +317,13 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                     relatedReelsFailed: _relatedReelsFailed,
                     onRetryReels: () {
                       final repository = maybeKirariRepository(context, listen: false);
-                      if (repository != null) _loadRelatedReels(repository);
+                      final currentAnime = context.read<AnimeDetailsProvider>().anime;
+                      final ids = <String>{
+                        widget.animeId,
+                        if (currentAnime != null) currentAnime.id,
+                        ...?currentAnime?.providerIds,
+                      }.where((id) => id.trim().isNotEmpty).toList(growable: false);
+                      if (repository != null) _loadRelatedReels(repository, ids);
                     },
                     loadingEvents: _loadingEvents,
                     relatedEventsFailed: _relatedEventsFailed,
@@ -259,6 +335,7 @@ class _AnimeDetailsPageState extends State<AnimeDetailsPage>
                   _CharactersTab(details: details),
                   _StatsTab(anime: anime, details: details, social: social),
                 ],
+                ),
               ),
       ),
     );
@@ -368,16 +445,31 @@ class _InfoTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
+    final library = maybeAnimeLibrary(context);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.huge),
       children: <Widget>[
         if (details.fromCache) AnimeCachedBanner(offline: network.isOffline),
         AnimeDetailsHero(
           anime: anime,
           stats: social?.stats,
-          isFavorite: details.isFavorite,
-          busy: details.savingFavorite,
-          onToggleFavorite: details.toggleFavorite,
+          isFavorite: library?.entryFor(anime.id)?.favorite ?? details.isFavorite,
+          busy: library?.saving ?? false,
+          onToggleFavorite: () async {
+            if (library == null || library.saving) return;
+            final favorite = library.entryFor(anime.id)?.favorite ?? details.isFavorite;
+            final result = await library.setFavorite(
+              animeId: anime.id,
+              favorite: !favorite,
+              title: anime.title,
+            );
+            if (!context.mounted || !result.isSuccess) return;
+            final uid = context.read<AuthProvider>().currentUser?.id;
+            if (uid != null) {
+              await context.read<OnboardingProvider>().loadProfile(uid);
+            }
+          },
           onAddToList: () => showAnimeListStatusSheet(
             context,
             animeId: anime.id,
@@ -547,6 +639,7 @@ class _CharactersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       child: _CharactersSection(details: details),
     );
@@ -628,6 +721,7 @@ class _StatsTabState extends State<_StatsTab> {
     final criteria = _averageCriteria(social?.reviews ?? const <AnimeReview>[]);
     return ListView(
       key: const Key('anime-stats-tab'),
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppSpacing.huge),
       children: <Widget>[
         Padding(
@@ -1264,29 +1358,51 @@ class _CharactersSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final copy = AnimeCopy.of(context);
-    final loading =
-        details.charactersState == LoadingState.loading ||
-        details.staffState == LoadingState.loading;
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.xl,
-          AppSpacing.lg,
-          0,
-        ),
-        child: PubgetSkeleton.card(height: 140),
-      );
-    }
     final hasCharacters = details.characters.isNotEmpty;
-    final hasStaff =
-        details.staffState == LoadingState.loaded && details.staff.isNotEmpty;
-    if (!hasCharacters && !hasStaff) return const SizedBox.shrink();
+    final hasStaff = details.staff.isNotEmpty;
+    final charactersLoading =
+        details.charactersState == LoadingState.loading ||
+        details.charactersState == LoadingState.refreshing;
+    final staffLoading =
+        details.staffState == LoadingState.loading ||
+        details.staffState == LoadingState.refreshing;
+    final charactersFailed =
+        details.charactersState == LoadingState.error ||
+        details.charactersState == LoadingState.offline;
+    final staffFailed =
+        details.staffState == LoadingState.error ||
+        details.staffState == LoadingState.offline;
+
+    if (!hasCharacters &&
+        !hasStaff &&
+        !charactersLoading &&
+        !staffLoading &&
+        !charactersFailed &&
+        !staffFailed) {
+      return const SizedBox.shrink();
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (!hasCharacters && charactersLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: PubgetSkeleton.card(height: 140),
+            ),
+          if (!hasCharacters && charactersFailed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: animeFailureMessage(copy, details.charactersFailure),
+                failure: details.charactersFailure,
+                onRetry: details.retryCharacters,
+                retryLabel: copy.retry,
+              ),
+            ),
           if (hasCharacters) ...<Widget>[
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -1369,6 +1485,32 @@ class _CharactersSection extends StatelessWidget {
               ),
             ),
           ],
+          if (!hasStaff && staffLoading)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.lg,
+                0,
+              ),
+              child: PubgetSkeleton.card(height: 140),
+            ),
+          if (!hasStaff && staffFailed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.lg,
+                0,
+              ),
+              child: PubgetErrorState(
+                title: copy.unableToLoad,
+                message: animeFailureMessage(copy, details.staffFailure),
+                failure: details.staffFailure,
+                onRetry: details.retryStaff,
+                retryLabel: copy.retry,
+              ),
+            ),
           if (hasStaff) ...<Widget>[
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -1590,6 +1732,14 @@ class _CharacterProfileSheetState extends State<_CharacterProfileSheet> {
               const SizedBox(height: AppSpacing.md),
               Text(
                 AnimeCopy.of(context).loadingProfile,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (!_loadingProfile && !character.hasFullProfile) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                AnimeCopy.of(context).characterInfoUnavailable,
+                key: const Key('character-profile-unavailable'),
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -2270,8 +2420,7 @@ class _RelatedWorksSection extends StatelessWidget {
               separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (context, index) {
                 final relation = relations[index];
-                final isAnime =
-                    (relation.type ?? '').trim().toLowerCase() == 'anime';
+                final isAnime = relation.isAnime;
                 return SizedBox(
                   width: 220,
                   child: PubgetCard(
@@ -2483,8 +2632,9 @@ class _FavoriteHeart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = context.watch<AnimeDetailsProvider>();
+    final library = maybeAnimeLibrary(context);
     final copy = AnimeCopy.of(context);
-    final favorite = details.isFavorite;
+    final favorite = library?.entryFor(anime.id)?.favorite ?? details.isFavorite;
     return IconButton(
       key: const Key('anime-favorite-heart'),
       tooltip: favorite ? copy.favorited : copy.favorite,
@@ -2492,7 +2642,20 @@ class _FavoriteHeart extends StatelessWidget {
         favorite ? Icons.favorite : Icons.favorite_border,
         color: favorite ? AppColors.gold : null,
       ),
-      onPressed: () => details.toggleFavorite(),
+      onPressed: library == null || library.saving
+          ? null
+          : () async {
+              final result = await library.setFavorite(
+                animeId: anime.id,
+                favorite: !favorite,
+                title: anime.title,
+              );
+              if (!context.mounted || !result.isSuccess) return;
+              final uid = context.read<AuthProvider>().currentUser?.id;
+              if (uid != null) {
+                await context.read<OnboardingProvider>().loadProfile(uid);
+              }
+            },
     );
   }
 }

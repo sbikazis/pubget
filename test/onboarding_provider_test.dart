@@ -7,6 +7,7 @@ import 'package:pubget/features/authentication/models/pubget_user.dart';
 import 'package:pubget/features/authentication/providers/onboarding_provider.dart';
 
 import 'authentication_test_support.dart';
+import 'anime_test_support.dart';
 
 void main() {
   const authUser = AuthUser(
@@ -37,6 +38,58 @@ void main() {
     expect(provider.profile?.favoriteAnimes, <String>['Naruto']);
     expect(provider.profile?.favoriteAnimeIds, <String>['20']);
     expect(provider.state, LoadingState.loaded);
+  });
+
+  test('onboarding favorite selection is persisted through the anime library', () async {
+    final repository = FakeUserRepository();
+    final library = FakeAnimeLibraryRepository();
+    final provider = OnboardingProvider(
+      repository: repository,
+      animeLibraryRepository: library,
+    );
+    addTearDown(provider.dispose);
+
+    final first = await provider.saveProfile(
+      authUser: authUser,
+      username: 'anime_fan',
+      favoriteAnimeIds: const <String>['20', '21'],
+      isProfileCompleted: true,
+    );
+    expect(first.isSuccess, isTrue);
+    expect(library.entries['20']?.favorite, isTrue);
+    expect(library.entries['21']?.favorite, isTrue);
+
+    final replaced = await provider.saveProfile(
+      authUser: authUser,
+      favoriteAnimeIds: const <String>['21', '22'],
+      isProfileCompleted: true,
+    );
+    expect(replaced.isSuccess, isTrue);
+    expect(library.entries['20']?.favorite, isFalse);
+    expect(library.entries['21']?.favorite, isTrue);
+    expect(library.entries['22']?.favorite, isTrue);
+    expect(provider.profile?.favoriteAnimeIds, <String>['21', '22']);
+  });
+
+  test('onboarding refuses to write favorites for a previous account', () async {
+    final library = FakeAnimeLibraryRepository();
+    final provider = OnboardingProvider(
+      repository: FakeUserRepository(),
+      animeLibraryRepository: library,
+    );
+    addTearDown(provider.dispose);
+    provider.bindUser('alice');
+    provider.bindUser('bob');
+
+    final result = await provider.saveProfile(
+      authUser: authUser,
+      username: 'alice_fan',
+      favoriteAnimeIds: const <String>['21'],
+      isProfileCompleted: true,
+    );
+
+    expect(result.isSuccess, isFalse);
+    expect(library.entries, isEmpty);
   });
 
   test('completed profile requires username, display name, and avatar', () async {

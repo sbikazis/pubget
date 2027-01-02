@@ -80,7 +80,7 @@ isAdult''';
       template: <String, Object?>{if (text.isNotEmpty) 'search': text},
       page: page,
       limit: limit,
-      sort: text.isNotEmpty ? 'SEARCH_MATCH' : _sort(resolved.sort),
+      sort: _sort(resolved.sort),
     );
   }
 
@@ -164,45 +164,76 @@ isAdult''';
     List<String> ids, {
     int chunkSize = 100,
   }) async {
-    final cleaned = <int>{
-      for (final id in ids)
-        if (int.tryParse(id.trim()) case final int value) value,
-    };
-    if (cleaned.isEmpty) return const Success(<Anime>[]);
-    final collected = <Anime>[];
-    var firstFailure = <Failure>[];
-    final idsList = cleaned.toList();
-    final size = chunkSize.clamp(1, 50);
-    for (var index = 0; index < idsList.length; index += size) {
-      final chunk = idsList.sublist(
-        index,
-        (index + size).clamp(0, idsList.length),
-      );
-      // Canonical ids are MAL ids whenever the provider supplies one, but
-      // §4.3 permits an AniList native id as the fallback. A single `idMal_in`
-      // lookup can never resolve those titles, so ask both id spaces and let
-      // the mapper apply the canonical rule to every returned node.
-      await _collectSummaries(
-        chunk,
-        argument: 'idMal_in',
-        collected: collected,
-        firstFailure: firstFailure,
-      );
-      final unresolved = <int>[
-        for (final id in chunk)
-          if (!collected.any((anime) => anime.id == '$id')) id,
-      ];
-      if (unresolved.isNotEmpty) {
-        await _collectSummaries(
-          unresolved,
-          argument: 'id_in',
-          collected: collected,
-          firstFailure: firstFailure,
-        );
+    final malIds = <int>{};
+    final nativeIds = <int>{};
+    for (final raw in ids) {
+      final id = raw.trim();
+      if (id.startsWith('anilist:')) {
+        final nativeId = int.tryParse(id.substring('anilist:'.length));
+        if (nativeId == null || nativeId <= 0) {
+          return const FailureResult(
+            ValidationError('AniList summary IDs must contain a positive native ID.'),
+          );
+        }
+        nativeIds.add(nativeId);
+      } else {
+        final malId = int.tryParse(id);
+        if (malId == null || malId <= 0) {
+          return const FailureResult(
+            ValidationError('Anime summary IDs must be positive numeric IDs.'),
+          );
+        }
+        malIds.add(malId);
       }
     }
-    if (collected.isEmpty && firstFailure.isNotEmpty) {
-      return FailureResult<List<Anime>>(firstFailure.first);
+    if (malIds.isEmpty && nativeIds.isEmpty) {
+      return const Success(<Anime>[]);
+    }
+
+    final collected = <Anime>[];
+    final failures = <Failure>[];
+    final size = chunkSize.clamp(1, 50);
+
+    Future<void> collectChunks(
+      Set<int> values, {
+      required String argument,
+      bool resolveLegacyNativeFallback = false,
+    }) async {
+      final list = values.toList()..sort();
+      for (var index = 0; index < list.length; index += size) {
+        final chunk = list.sublist(index, (index + size).clamp(0, list.length));
+        await _collectSummaries(
+          chunk,
+          argument: argument,
+          collected: collected,
+          firstFailure: failures,
+        );
+        if (resolveLegacyNativeFallback) {
+          final unresolved = <int>[
+            for (final id in chunk)
+              if (!collected.any((anime) => anime.id == '$id')) id,
+          ];
+          if (unresolved.isNotEmpty) {
+            await _collectSummaries(
+              unresolved,
+              argument: 'id_in',
+              collected: collected,
+              firstFailure: failures,
+            );
+          }
+        }
+      }
+    }
+
+    await collectChunks(
+      malIds,
+      argument: 'idMal_in',
+      resolveLegacyNativeFallback: true,
+    );
+    await collectChunks(nativeIds, argument: 'id_in');
+
+    if (failures.isNotEmpty) {
+      return FailureResult<List<Anime>>(failures.first);
     }
     return Success<List<Anime>>(List<Anime>.unmodifiable(collected));
   }
@@ -533,13 +564,29 @@ query MediaPage(\$search: String, \$page: Int, \$perPage: Int, \$season: MediaSe
       onSuccess: (json) {
         try {
           final data = _map(json['data']);
-          final pageInfo = _map(_map(data?['Page'])?['pageInfo']);
-          final media = _map(data?['Page'])?['media'];
+          final pageNode = _map(data?['Page']);
+          final pageInfo = _map(pageNode?['pageInfo']);
+          final media = pageNode?['media'];
+          if (pageNode == null ||
+              pageInfo == null ||
+              pageInfo['currentPage'] is! num ||
+              pageInfo['hasNextPage'] is! bool ||
+              media is! List) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('AniList returned an invalid media page.'),
+            );
+          }
+          final items = mapAniListAnimeList(media);
+          if (media.isNotEmpty && items.isEmpty) {
+            return const FailureResult<AnimePage>(
+              MalformedDataError('AniList returned no valid anime records.'),
+            );
+          }
           return Success(
             AnimePage(
-              items: mapAniListAnimeList(media),
-              page: _int(pageInfo?['currentPage']) ?? page,
-              hasNextPage: pageInfo?['hasNextPage'] == true,
+              items: items,
+              page: _int(pageInfo['currentPage']) ?? page,
+              hasNextPage: pageInfo['hasNextPage'] == true,
             ),
           );
         } on Object catch (error) {
@@ -573,9 +620,20 @@ $mediaFields
       onSuccess: (json) {
         try {
           final media = _map(_map(json['data'])?['Page'])?['media'];
-          collected.addAll(
-            mapAniListAnimeList(media as List<Object?>? ?? const <Object?>[]),
-          );
+          if (media is! List) {
+            firstFailure.add(
+              const MalformedDataError('AniList returned an invalid summary list.'),
+            );
+            return;
+          }
+          final mapped = mapAniListAnimeList(media);
+          if (media.isNotEmpty && mapped.isEmpty) {
+            firstFailure.add(
+              const MalformedDataError('AniList returned no valid anime summaries.'),
+            );
+            return;
+          }
+          collected.addAll(mapped);
         } on Object catch (error) {
           // A decode/mapper defect is malformed data, not a lost connection.
           firstFailure.add(animeFailureFromError(error));
@@ -598,11 +656,21 @@ query Media(\$_id: Int, \$_idMal: Int) {
       final decoded = result.fold<Result<Anime?>>(
         onSuccess: (json) {
           try {
-            final map = _map(_map(json['data'])?['Media']);
+            final raw = _map(json['data'])?['Media'];
+            final map = _map(raw);
             if (map == null) {
-              return const Success<Anime?>(null);
+              if (raw == null) return const Success<Anime?>(null);
+              return const FailureResult<Anime?>(
+                MalformedDataError('AniList returned an invalid detail record.'),
+              );
             }
-            return Success<Anime?>(mapAniListAnime(map));
+            final anime = mapAniListAnime(map);
+            if (anime == null) {
+              return const FailureResult<Anime?>(
+                MalformedDataError('AniList detail is missing a valid identity or title.'),
+              );
+            }
+            return Success<Anime?>(anime);
           } on Object catch (error) {
             return FailureResult<Anime?>(animeFailureFromError(error));
           }
@@ -627,8 +695,23 @@ query Media(\$_id: Int, \$_idMal: Int) {
   /// `Media(id:, idMal:)` arguments are conjunctive, so supplying both would
   /// exclude every title whose two ids differ.
   List<Map<String, Object?>> _idVariableOptions(String id) {
-    final numeric = int.tryParse(id.trim());
-    if (numeric == null) return const <Map<String, Object?>>[];
+    final normalized = id.trim();
+    if (normalized.startsWith('anilist:')) {
+      final nativeId = int.tryParse(
+        normalized.substring('anilist:'.length),
+      );
+      if (nativeId == null || nativeId <= 0) {
+        return const <Map<String, Object?>>[];
+      }
+      return <Map<String, Object?>>[
+        <String, Object?>{'_id': nativeId},
+      ];
+    }
+    final numeric = int.tryParse(normalized);
+    if (numeric == null || numeric <= 0) {
+      return const <Map<String, Object?>>[];
+    }
+    // Legacy unprefixed numeric ids are resolved MAL-first for compatibility.
     return <Map<String, Object?>>[
       <String, Object?>{'_idMal': numeric},
       <String, Object?>{'_id': numeric},
@@ -664,6 +747,8 @@ query Media(\$_id: Int, \$_idMal: Int) {
     return <String, Object?>{
       if (filter.type != null)
         'format_in': <String>[_anilistFormat(filter.type!)],
+      if (filter.season != null) 'season': filter.season!.name.toUpperCase(),
+      if (filter.year != null) 'seasonYear': filter.year,
       if (filter.airing != null) 'status': _anilistStatus(filter.airing!),
       if (filter.ageRating != null)
         'isAdult': filter.ageRating == AnimeAgeFilter.adult,

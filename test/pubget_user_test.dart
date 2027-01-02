@@ -28,7 +28,11 @@ void main() {
     );
 
     final map = user.toMap();
-    final restored = PubgetUser.fromMap(map);
+    expect(map, isNot(contains('favoriteAnimeIds')));
+    final restored = PubgetUser.fromMap(<String, dynamic>{
+      ...map,
+      'favoriteAnimeIds': <String>['20', '21'],
+    });
 
     expect(restored.id, user.id);
     expect(restored.createdAt, createdAt);

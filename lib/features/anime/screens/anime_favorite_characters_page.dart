@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_list_models.dart';
 import '../providers/anime_hub_social_provider.dart';
 import '../providers/anime_library_provider.dart';
@@ -103,7 +104,15 @@ class _AnimeFavoriteCharactersPageState
                 ),
               ),
             Expanded(
-              child: PubgetLoadingStateView(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  final userId = widget.userId ??
+                      context.read<AuthProvider>().currentUser?.id;
+                  if (social != null && userId != null && userId.isNotEmpty) {
+                    await social.loadUser(userId);
+                  }
+                },
+                child: PubgetLoadingStateView(
                 state: social?.userState ?? LoadingState.initial,
                 onRetry: _load,
                 empty: PubgetEmptyState(
@@ -112,7 +121,7 @@ class _AnimeFavoriteCharactersPageState
                 ),
                 error: PubgetErrorState(
                   title: copy.unableToLoad,
-                  message: social?.userFailure?.message ?? copy.checkConnection,
+                  message: animeFailureMessage(copy, social?.userFailure),
                   onRetry: _load,
                 ),
                 offline: PubgetOfflineState(
@@ -130,6 +139,7 @@ class _AnimeFavoriteCharactersPageState
                         icon: Icons.search_off,
                       )
                     : AnimeHubGrid(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: items.length,
                         // The same ranked character card the popular-characters
                         // page uses, so favourites are visually identical.
@@ -154,6 +164,7 @@ class _AnimeFavoriteCharactersPageState
                                     ),
                             ),
                       ),
+                ),
               ),
             ),
           ],

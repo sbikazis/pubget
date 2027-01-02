@@ -155,7 +155,8 @@ final class AnimeSearchFilter {
       (season != null && year != null) ||
       airing != null ||
       ageRating != null ||
-      hasScoreRange;
+      hasScoreRange ||
+      sort != AnimeSearchSort.members;
 
   /// True when either score bound is set. Kept public so the filter sheet can
   /// show a score-specific active indicator without inspecting both fields.
@@ -326,6 +327,17 @@ final class AnimeRelated {
   final String relation;
   final String? type;
   final String? imageUrl;
+}
+
+extension AnimeRelatedMediaKind on AnimeRelated {
+  /// Jikan exposes the media kind ("anime" / "manga"), while AniList exposes
+  /// an anime format ("TV", "Movie", "OVA", …) for anime relation nodes.
+  bool get isAnime {
+    final value = type?.trim().toLowerCase();
+    return value == 'anime' ||
+        const <String>{'tv', 'movie', 'ova', 'ona', 'special', 'music'}
+            .contains(value);
+  }
 }
 
 final class AnimeSeasonYear {
@@ -558,6 +570,7 @@ final class Anime {
     this.titleArabic,
     this.titleJapanese,
     this.alternativeTitles = const <String>[],
+    this.providerIds = const <String>[],
     this.synopsis,
     this.type,
     this.status,
@@ -596,6 +609,10 @@ final class Anime {
   final String? titleJapanese;
 
   final List<String> alternativeTitles;
+
+  /// Provider-scoped IDs retained alongside the canonical ID for consumers
+  /// such as Groups that still store their catalog provider key.
+  final List<String> providerIds;
   final String? synopsis;
   final String? type;
   final String? status;
@@ -646,11 +663,13 @@ final class Anime {
     return AnimeAgeFilter.allAges;
   }
 
-  Anime copyWith({bool? fromCache, String? titleArabic}) => Anime(
+  Anime copyWith({bool? fromCache, String? titleArabic, String? titleJapanese}) => Anime(
     id: id,
     title: title,
     titleArabic: titleArabic ?? this.titleArabic,
+    titleJapanese: titleJapanese ?? this.titleJapanese,
     alternativeTitles: alternativeTitles,
+    providerIds: providerIds,
     synopsis: synopsis,
     type: type,
     status: status,
@@ -824,6 +843,8 @@ abstract final class AnimeStrings {
   static const characterMalId = 'MAL ID';
   static const characterRole = 'Role';
   static const loadingProfile = 'Loading full profile…';
+  static const characterInfoUnavailable =
+      'Additional character profile information is unavailable.';
   static const malFavorites = 'MAL favorites';
   static const pubgetFavorites = 'Pubget favorites';
   static const thisSeasonSubtitle =

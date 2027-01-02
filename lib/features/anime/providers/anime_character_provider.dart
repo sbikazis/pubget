@@ -68,9 +68,19 @@ final class AnimeCharacterProvider extends ChangeNotifier {
       if (_disposed || _generation != generation || _loadedId != id) return;
       profile.fold(
         onSuccess: (character) {
-          _character = character;
-          _state = LoadingState.loaded;
-          _failure = null;
+          if (character.id != id) {
+            // A provider fallback must never substitute a different character
+            // merely because its numeric ID happens to collide.
+            _character = null;
+            _failure = const NotFoundError(
+              'This character could not be found.',
+            );
+            _state = LoadingState.empty;
+          } else {
+            _character = character;
+            _state = LoadingState.loaded;
+            _failure = null;
+          }
         },
         onFailure: (failure) {
           _failure = failure;

@@ -5,6 +5,7 @@ import '../../../app/app_back_button.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../l10n/anime_copy.dart';
+import '../l10n/anime_failure_copy.dart';
 import '../models/anime_models.dart';
 import '../providers/anime_cast_provider.dart';
 import '../repositories/anime_repository.dart';
@@ -93,7 +94,9 @@ class _CastBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<AnimeCastProvider>();
     final copy = AnimeCopy.of(context);
-    return PubgetLoadingStateView(
+    return RefreshIndicator(
+      onRefresh: provider.retry,
+      child: PubgetLoadingStateView(
       state: provider.state,
       onRetry: provider.retry,
       empty: PubgetEmptyState(
@@ -102,8 +105,12 @@ class _CastBody extends StatelessWidget {
       ),
       error: PubgetErrorState(
         title: copy.unableToLoad,
-        message: copy.checkConnection,
+        message: animeFailureMessage(copy, provider.failure),
         failure: provider.failure,
+        onRetry: provider.retry,
+      ),
+      offline: PubgetOfflineState(
+        message: copy.offlineCached,
         onRetry: provider.retry,
       ),
       child: provider.visible.isEmpty
@@ -112,6 +119,7 @@ class _CastBody extends StatelessWidget {
               icon: Icons.search_off,
             )
           : AnimeHubGrid(
+              physics: const AlwaysScrollableScrollPhysics(),
               itemCount: provider.visible.length,
               itemBuilder: (context, index) {
                 final item = provider.visible[index];
@@ -157,6 +165,7 @@ class _CastBody extends StatelessWidget {
                 );
               },
             ),
+      ),
     );
   }
 

@@ -703,6 +703,10 @@ final class AppTranslationMapping {
       pick('More results across Pubget', 'نتائج إضافية في Pubget');
   String get loadingProfile =>
       pick('Loading full profile…', 'جاري تحميل الملف الكامل…');
+  String get characterInfoUnavailable => pick(
+    'Additional character profile information is unavailable.',
+    'معلومات الملف الإضافية لهذه الشخصية غير متاحة.',
+  );
   String get malFavorites => pick('MAL favorites', 'مفضلات MAL');
   String get pubgetFavorites => pick('Pubget favorites', 'مفضلات Pubget');
 
