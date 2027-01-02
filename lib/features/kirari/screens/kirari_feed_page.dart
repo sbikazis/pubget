@@ -610,6 +610,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
   }
 
   Future<void> _stopPlayback() async {
+    _feedGeneration++;
     _activationGeneration++;
     _resumeAfterLifecycle = false;
     final current = _controller;
