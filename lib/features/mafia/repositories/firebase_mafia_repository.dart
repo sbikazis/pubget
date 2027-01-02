@@ -35,6 +35,35 @@ final class FirebaseMafiaRepository implements MafiaRepository {
   });
 
   @override
+  Future<Result<List<MafiaGame>>> getGroupGames(
+    String groupId, {
+    int limit = 20,
+  }) => _guard(() async {
+    final snapshot = await _games
+        .where('groupId', isEqualTo: groupId)
+        .where(
+          'status',
+          whereIn: const <String>[
+            'WAITING',
+            'STARTING',
+            'ROLE_REVEAL',
+            'NIGHT',
+            'DAY',
+            'DISCUSSION',
+            'VOTING',
+            'VOTE_RESULT',
+            'RESOLUTION',
+          ],
+        )
+        .orderBy('createdAt', descending: true)
+        .limit(limit.clamp(1, 50))
+        .get();
+    return snapshot.docs
+        .map((doc) => MafiaGame.fromMap(doc.data(), id: doc.id))
+        .toList(growable: false);
+  });
+
+  @override
   Future<Result<void>> join(String gameId) =>
       _call('joinMafiaGame', {'gameId': gameId});
 
