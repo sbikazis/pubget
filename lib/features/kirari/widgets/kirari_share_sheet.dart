@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/links/pubget_links.dart';
 import '../../../core/loading/loading_state.dart';
+import '../../../core/widgets/pubget_states.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../groups/providers/chat_provider.dart';
 import '../../groups/providers/group_provider.dart';
@@ -159,7 +160,7 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
             else if (isLoading)
               const Padding(
                 padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
+                child: PubgetPageLoading(compact: true),
               )
             else if (hasLoadError)
               Padding(
