@@ -2389,6 +2389,54 @@ test("creator appeals are idempotent, owner-only and moderator-resolved", async 
   assert.equal(values.get("kirariAppeals/reel-1_alice").reviewNote, "caption was misflagged");
 });
 
+test("a pending Kirari appeal cannot restore a permanently deleted reel", async () => {
+  const values = new Map([
+    ["kirari/reel-deleted", {
+      creatorId: "alice", status: "deleted", moderationStatus: "removed",
+    }],
+    ["kirariAppeals/reel-deleted_alice", {
+      reelId: "reel-deleted", uid: "alice", status: "pending",
+    }],
+  ]);
+  const makeRef = (path) => ({
+    path,
+    async get() {
+      const value = values.get(path);
+      return { exists: value != null, data: () => value ? { ...value } : undefined };
+    },
+    async update(patch) {
+      values.set(path, { ...(values.get(path) || {}), ...patch });
+    },
+    async set(data, options) {
+      values.set(path, options?.merge
+        ? { ...(values.get(path) || {}), ...data } : { ...data });
+    },
+  });
+  const db = {
+    collection: (name) => ({ doc: (id) => makeRef(`${name}/${id}`) }),
+    runTransaction: async (work) => work({
+      get: (ref) => ref.get(),
+      update: (ref, patch) => ref.update(patch),
+      set: (ref, data, options) => ref.set(data, options),
+    }),
+  };
+  const domain = createKirariDomain({
+    db,
+    FieldValue: { serverTimestamp: () => "now", delete: () => "__delete__" },
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  await assert.rejects(
+    domain.resolveKirariAppeal({
+      auth: { uid: "moderator", token: { moderator: true } },
+      data: { appealId: "reel-deleted_alice", decision: "approved" },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+  assert.equal(values.get("kirariAppeals/reel-deleted_alice").status, "pending");
+  assert.equal(values.get("kirari/reel-deleted").status, "deleted");
+});
+
 test("Kirari upload enforces one active upload per creator transactionally", async () => {
   const records = {
     "kirariUploadLocks/creator": {
