@@ -30,6 +30,22 @@ test("rebirth exposes only the three generic games and fixed cardinalities", () 
       .minPlayers,
     2,
   );
+  const emojiDefaults = normalizeConfiguration({}, GAME_TYPE_REGISTRY.emojiAnimeGuess);
+  assert.equal(emojiDefaults.roundCount, 1, "Emoji Guess starts with one turn per player by default");
+  assert.equal(
+    normalizeConfiguration({ roundCount: 3 }, GAME_TYPE_REGISTRY.emojiAnimeGuess).roundCount,
+    3,
+  );
+  assert.equal(
+    normalizeConfiguration({ roundCount: 10 }, GAME_TYPE_REGISTRY.emojiAnimeGuess).roundCount,
+    3,
+    "Emoji Guess cannot exceed its three configured turns per player",
+  );
+  assert.equal(
+    normalizeConfiguration({ roundCount: 1 }, GAME_TYPE_REGISTRY.animeChain).roundCount,
+    3,
+    "Anime Chain retains its own minimum chain length",
+  );
 });
 
 test("rebirth state machine has no pause/resume or force-complete transitions", () => {
