@@ -134,7 +134,7 @@ final class FirebaseGameRepository implements GameRepository {
   @override
   Future<Result<List<PubgetGame>>> getActiveGames({int limit = 20}) => _query(
     _games
-        .where('status', isEqualTo: 'active')
+        .where('status', whereIn: <String>['STARTING', 'IN_PROGRESS'])
         .orderBy('updatedAt', descending: true)
         .limit(limit),
   );
@@ -142,7 +142,7 @@ final class FirebaseGameRepository implements GameRepository {
   @override
   Future<Result<List<PubgetGame>>> getWaitingGames({int limit = 20}) => _query(
     _games
-        .where('status', isEqualTo: 'waiting')
+        .where('status', whereIn: <String>['CREATED', 'WAITING'])
         .orderBy('updatedAt', descending: true)
         .limit(limit),
   );
