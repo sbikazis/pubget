@@ -878,12 +878,12 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
 
   Future<void> _load() async {
     try {
-      final comments = await widget.repository.getComments(widget.reel.id);
+      final page = await widget.repository.getCommentsPage(widget.reel.id);
       if (mounted) {
         setState(() {
-          _comments = comments;
-          _nextCursor = comments.isEmpty ? null : comments.last['id'] as String?;
-          _hasMore = comments.length >= 30;
+          _comments = page.items;
+          _nextCursor = page.nextCursor;
+          _hasMore = page.hasMore;
           _loading = false;
           _error = null;
         });
@@ -897,15 +897,19 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
     if (_loadingMore || !_hasMore || _nextCursor == null) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await widget.repository.getComments(
-        widget.reel.id, before: _nextCursor,
+      final page = await widget.repository.getCommentsPage(
+        widget.reel.id,
+        before: _nextCursor,
       );
       if (!mounted) return;
       setState(() {
         final knownIds = _comments.map((item) => item['id']).toSet();
-        _comments = [..._comments, ...page.where((item) => !knownIds.contains(item['id']))];
-        _nextCursor = page.isEmpty ? null : page.last['id'] as String?;
-        _hasMore = page.length >= 30;
+        _comments = [
+          ..._comments,
+          ...page.items.where((item) => !knownIds.contains(item['id'])),
+        ];
+        _nextCursor = page.nextCursor;
+        _hasMore = page.hasMore;
         _error = null;
       });
     } catch (_) {
