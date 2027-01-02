@@ -114,8 +114,8 @@ test("admin writer posts a system-owned game card clients cannot forge", async (
     eventType: "game_created",
     metadata: { title: "Chain" },
   });
-  assert.equal(id, "card-game-game-1-created");
-  const card = db.store.get("groups/group-1/messages/card-game-game-1-created");
+  assert.equal(id, "card-game-game-1-lifecycle");
+  const card = db.store.get("groups/group-1/messages/card-game-game-1-lifecycle");
   assert.equal(card.senderId, "system");
   assert.equal(card.senderRole, "system");
   assert.equal(card.type, "game");
