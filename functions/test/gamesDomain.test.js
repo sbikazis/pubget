@@ -393,6 +393,51 @@ test("startGame resumes an interrupted STARTING transition idempotently", async 
   assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
 });
 
+test("concurrent start requests promote once and preserve one start event", async () => {
+  const db = createFakeDb(seedGroup());
+  const notifications = recordingBuilder();
+  const games = handlers(db, notifications);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Concurrent start", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  const results = await Promise.all([
+    games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
+    games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } }),
+  ]);
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+  assert.equal(db.store.get(`games/${created.gameId}`).publicState.engine, "guessCharacter");
+  assert.equal(results.filter((item) => item.promoted).length, 1);
+  assert.equal(
+    [...db.store.entries()].filter(([path, value]) =>
+      path.includes(`games/${created.gameId}/events/`) && value.type === "game_started").length,
+    1,
+  );
+  assert.equal(notifications.sent.filter((item) => item.type === "game_started").length, 1);
+});
+
+test("only the creator or a game manager can recover a STARTING game", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Protected recovery", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    status: "STARTING",
+    currentPhase: "STARTING",
+    stateVersion: 1,
+  });
+  await assert.rejects(
+    games.startGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "permission-denied",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "STARTING");
+});
+
 test("join after start and actions from non-participants are rejected", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
