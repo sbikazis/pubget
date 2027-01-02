@@ -1663,6 +1663,37 @@ function createKirariDomain({
     return { ok: true };
   }
 
+  async function reviewAudioTrack(request) {
+    requireModerator(request);
+    const audioId = inputId(request.data?.audioId, "audioId");
+    const decision = request.data?.decision;
+    if (decision !== "approved" && decision !== "rejected") {
+      fail("invalid-argument", "Audio decision must be approved or rejected.");
+    }
+    const audioRef = db.collection("kirariAudio").doc(audioId);
+    const queueRef = db.collection("kirariModerationQueue").doc("audio_" + audioId);
+    await db.runTransaction(async (tx) => {
+      const audio = await tx.get(audioRef);
+      if (!audio.exists || audio.data()?.status !== "review_pending") {
+        fail("failed-precondition", "This audio track is not awaiting moderation.");
+      }
+      tx.update(audioRef, {
+        status: decision,
+        allowReuse: decision === "approved",
+        moderationStatus: decision,
+        reviewedBy: request.auth.uid,
+        reviewedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(queueRef, {
+        status: "resolved",
+        decision,
+        reviewedBy: request.auth.uid,
+        resolvedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    });
+    return { ok: true, decision, audioId };
+  }
+
   async function reviewContent(request) {
     requireModerator(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
@@ -1735,6 +1766,19 @@ function createKirariDomain({
       if (queue.contentType === "comment") {
         const comment = await reelRef(queue.reelId).collection("comments").doc(queue.commentId).get();
         return { ...queue, content: comment.exists ? comment.data()?.text || "" : "[Comment unavailable]" };
+      }
+      if (queue.contentType === "audio") {
+        const audio = await db.collection("kirariAudio").doc(queue.audioId).get();
+        if (!audio.exists) return { ...queue, content: "[Audio unavailable]" };
+        const data = audio.data();
+        return {
+          ...queue,
+          content: data.title || "Untitled audio",
+          artist: data.artist || "",
+          license: data.license || "",
+          attribution: data.attribution || "",
+          rightsHolder: data.rightsHolder || "",
+        };
       }
       const reel = await reelRef(queue.reelId).get();
       if (!reel.exists) return { ...queue, content: "[Video unavailable]" };
@@ -2814,6 +2858,7 @@ async function getSavedReels(request) {
     startPlayback, recordPlayback, getFeed, getHashtagFeed, getAudioLibrary, getAudioTrack, reportAudioTrack, publishAudioTrack, getComments, getReelsByAudio, getReelsByEntity, getCreatorReels, getCreatorAnalytics, getSavedReels, getReel, reviewContent, getModerationQueue, setCreatorMute, setProcessingState,
     resetRecommendationProfile,
     refreshTrendingVelocity,
+    reviewAudioTrack,
     submitKirariAppeal: submitKirariAppeal,
     getKirariAppealStatus: getKirariAppealStatus,
     resolveKirariAppeal: resolveKirariAppeal,
