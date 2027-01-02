@@ -255,8 +255,12 @@ function createMafiaActions(dependencies = {}) {
     }
     // A heartbeat from someone who already left must not clear their
     // disconnect flag and put them back in front of a client as connected.
-    if ((snap.data() || {}).hasLeft === true) {
+    const player = snap.data() || {};
+    if (player.hasLeft === true) {
       throw new HttpsError("failed-precondition", "You have left this game.");
+    }
+    if (player.inactiveAt) {
+      throw new HttpsError("failed-precondition", "Your reconnect window has expired.");
     }
     await playerRef.update({
       lastSeenAt: FieldValue.serverTimestamp(),
