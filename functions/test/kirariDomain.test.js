@@ -1562,7 +1562,11 @@ test("sticker comments are stored server-side with a validated catalog key", asy
   await assert.rejects(
     domain.addComment({
       auth: { uid: "viewer" },
-      data: { reelId: "reel-1", stickerKey: "user/not-approved" },
+      data: {
+        reelId: "reel-1",
+        stickerKey: "user/not-approved",
+        idempotencyKey: "invalid-sticker-key-001",
+      },
     }),
     (error) => error.code === "invalid-argument",
   );
