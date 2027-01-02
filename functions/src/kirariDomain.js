@@ -1418,6 +1418,29 @@ function createKirariDomain({
         fail("not-found", "Comment not found.");
       }
       const data = comment.data();
+      if (kind === "report") {
+        const reportRef = commentRef.collection("reports").doc(uid);
+        const report = await tx.get(reportRef);
+        if (report.exists) return;
+        if (data.status !== "published") fail("not-found", "Comment not found.");
+        tx.create(reportRef, { uid, createdAt: FieldValue.serverTimestamp() });
+        const reportCount = Number(data.reportsCount || 0) + 1;
+        tx.update(commentRef, {
+          reportsCount: FieldValue.increment(1),
+          ...(reportCount >= 3 ? { status: "review_pending" } : {}),
+        });
+        if (reportCount >= 3) {
+          tx.update(ref, {
+            commentsCount: FieldValue.increment(-1),
+            "counters.comments": FieldValue.increment(-1),
+          });
+          tx.set(db.collection("kirariModerationQueue").doc("comment_" + reelId + "_" + commentId), {
+            contentType: "comment", reelId, commentId, status: "pending",
+            reportCount, queuedAt: FieldValue.serverTimestamp(),
+          }, { merge: true });
+        }
+        return;
+      }
       if (kind !== "delete" && data.status !== "published") {
         fail("not-found", "Comment not found.");
       }
@@ -1458,27 +1481,6 @@ function createKirariDomain({
         } else if (data.pinned === true) {
           // Idempotent: an already-unpinned comment is left untouched.
           tx.update(commentRef, { pinned: false, unpinnedAt: FieldValue.serverTimestamp() });
-        }
-      } else if (kind === "report") {
-        const reportRef = commentRef.collection("reports").doc(uid);
-        const report = await tx.get(reportRef);
-        if (!report.exists) {
-          tx.create(reportRef, { uid, createdAt: FieldValue.serverTimestamp() });
-          const reportCount = Number(data.reportsCount || 0) + 1;
-          tx.update(commentRef, {
-            reportsCount: FieldValue.increment(1),
-            ...(reportCount >= 3 ? { status: "review_pending" } : {}),
-          });
-          if (reportCount >= 3) {
-            tx.update(ref, {
-              commentsCount: FieldValue.increment(-1),
-              "counters.comments": FieldValue.increment(-1),
-            });
-            tx.set(db.collection("kirariModerationQueue").doc("comment_" + reelId + "_" + commentId), {
-              contentType: "comment", reelId, commentId, status: "pending",
-              reportCount, queuedAt: FieldValue.serverTimestamp(),
-            }, { merge: true });
-          }
         }
       } else if (kind === "like" && !like.exists) {
         tx.create(actionRef, { uid, createdAt: FieldValue.serverTimestamp() });
