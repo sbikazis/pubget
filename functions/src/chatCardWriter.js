@@ -97,7 +97,10 @@ function cardFromActivity(activity) {
     // Reuse the waiting card id when a lobby expires/cancels so the
     // actionable announcement is replaced instead of leaving a stale Join
     // affordance in the chat history.
-    messageId: `card-game-${gameId.trim()}-${cancelled ? "created" : kind}`,
+    // One durable lifecycle card per game: started/completed/cancelled
+    // replace the original lobby card, so an old Join action cannot survive.
+    // Mafia phase updates remain separate activity messages.
+    messageId: `card-game-${gameId.trim()}-${phase ? activity.eventType : "lifecycle"}`,
     extra: {
       gameActivity: {
         kind,
