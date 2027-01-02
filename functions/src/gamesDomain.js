@@ -22,6 +22,7 @@ const { engineFor } = require("./gameEngines");
 const {
   secretRef,
   isExpired,
+  rejectStale,
   resolveCharacter,
   resolveAnime,
   resolveAnimeByText,
@@ -1356,6 +1357,9 @@ function createGamesDomain({
       if (!existing.exists || existing.data().status === "left" || existing.data().leftAt) {
         throw new HttpsError("permission-denied", "You are not a participant in this game.");
       }
+      // Enforce optimistic concurrency for every action, including resign,
+      // before the action receipt or any game/history document is written.
+      rejectStale(action.payload, current, HttpsError);
       const now = FieldValue.serverTimestamp();
       transaction.create(stored, {
         actionId,
@@ -1388,6 +1392,7 @@ function createGamesDomain({
           result,
           endedAt: nowOf(),
           deadlineAt: null,
+          stateVersion: (Number(current.stateVersion) || 0) + 1,
           updatedAt: now,
         });
         transaction.set(db.collection("game_history").doc(gameId), {
@@ -1403,7 +1408,10 @@ function createGamesDomain({
         completedGame = current;
       } else {
         const engine = engineFor(current.type);
-        if (engine && typeof engine.applyAction === "function") {
+        if (!engine || typeof engine.applyAction !== "function") {
+          throw new HttpsError("failed-precondition", "This game engine is unavailable.");
+        }
+        {
           const outcome = engine.applyAction({
             transaction,
             db,
