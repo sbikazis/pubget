@@ -1293,6 +1293,14 @@ exports.onKirariModerationChanged = onDocumentUpdated(
   "kirari/{reelId}",
   notificationTriggers.kirariModerationChanged,
 );
+exports.onKirariCommentModerationChanged = onDocumentUpdated(
+  "kirari/{reelId}/comments/{commentId}",
+  notificationTriggers.kirariCommentModerationChanged,
+);
+exports.onKirariAudioModerationChanged = onDocumentUpdated(
+  "kirariAudio/{audioId}",
+  notificationTriggers.kirariAudioModerationChanged,
+);
 exports.unblockUser = onCall(
   { region: "us-central1" },
   socialGraph.unblockUser,
