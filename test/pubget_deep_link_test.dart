@@ -26,6 +26,7 @@ void main() {
         (type: 'kirari_comment_like', destination: '/reel/r-1'),
         (type: 'kirari_appeal_approved', destination: '/reel/r-1'),
         (type: 'kirari_appeal_rejected', destination: '/reel/r-1'),
+        (type: 'kirari_mention', destination: '/reel/r-1'),
         (type: 'kirari_moderation_update', destination: '/notifications'),
         (type: 'edit_published', destination: '/edits?highlight=r-1'),
         (type: 'edit_failed', destination: '/edits?highlight=r-1'),
