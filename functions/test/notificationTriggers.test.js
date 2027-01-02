@@ -341,7 +341,7 @@ test("Kirari appeal resolution notifies only the owner with a deterministic even
   assert.equal(calls[0].id, calls[1].id);
 });
 
-test("Kirari moderation status changes notify the creator but ignore unchanged and approved states", async () => {
+test("Kirari moderation status changes notify the creator but ignore unchanged states", async () => {
   const { triggers, calls } = setup();
   const event = {
     id: "moderation-event-1",
@@ -372,10 +372,11 @@ test("Kirari moderation status changes notify the creator but ignore unchanged a
       after: { data: () => ({ moderationStatus: "approved", creatorId: "creator" }) },
     },
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].recipientIds, ["creator"]);
   assert.equal(calls[0].type, "kirari_moderation_update");
   assert.equal(calls[0].destination, "/notifications");
+  assert.equal(calls[1].body, "Your video was approved.");
 });
 
 test("Kirari comment and audio moderation changes notify only their owner", async () => {
