@@ -40,6 +40,10 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   VideoPlayerController? _preview;
   KirariUploadSession? _session;
   List<KirariAudioTrack> _audioTracks = const [];
+  String? _audioCursor;
+  bool _audioHasMore = false;
+  bool _audioLoadingMore = false;
+  String? _audioLoadError;
   String? _audioId;
   String? _previewingAudioId;
   String? _idempotencyKey;
@@ -88,10 +92,42 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
 
   Future<void> _loadAudio() async {
     try {
-      final tracks = await context.read<KirariRepository>().getAudioLibrary();
-      if (mounted) setState(() => _audioTracks = tracks);
+      final page = await context.read<KirariRepository>().getAudioLibraryPage();
+      if (mounted) {
+        setState(() {
+          _audioTracks = page.tracks;
+          _audioHasMore = page.hasMore;
+          _audioCursor = page.nextCursor;
+          _audioLoadError = null;
+        });
+      }
     } catch (_) {
-      // Audio catalog is optional; the original source audio remains available.
+      if (mounted) setState(() => _audioLoadError = 'Could not load the audio library. Retry.');
+    }
+  }
+
+  Future<void> _loadMoreAudio(StateSetter updateSheet) async {
+    if (_audioLoadingMore || !_audioHasMore || _audioCursor == null) return;
+    updateSheet(() => _audioLoadingMore = true);
+    try {
+      final page = await context.read<KirariRepository>().getAudioLibraryPage(
+        before: _audioCursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        final known = _audioTracks.map((track) => track.id).toSet();
+        _audioTracks = [
+          ..._audioTracks,
+          ...page.tracks.where((track) => !known.contains(track.id)),
+        ];
+        _audioHasMore = page.hasMore;
+        _audioCursor = page.nextCursor;
+        _audioLoadError = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _audioLoadError = 'Could not load more audio. Retry.');
+    } finally {
+      if (mounted) updateSheet(() => _audioLoadingMore = false);
     }
   }
 
@@ -813,8 +849,31 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                     if (sheetContext.mounted) Navigator.pop(sheetContext, track.id);
                   },
                 ),
-              if (_audioTracks.isEmpty)
+              if (_audioLoadError != null)
+                ListTile(
+                  title: Text(_audioLoadError!),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () async {
+                      await _loadAudio();
+                      if (sheetContext.mounted) updateSheet(() {});
+                    },
+                  ),
+                )
+              else if (_audioTracks.isEmpty)
                 const ListTile(title: Text('No approved reusable audio is available yet.')),
+              if (_audioHasMore)
+                ListTile(
+                  title: Text(_audioLoadingMore ? 'Loading…' : 'Load more audio'),
+                  trailing: _audioLoadingMore
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.expand_more),
+                  onTap: _audioLoadingMore ? null : () => _loadMoreAudio(updateSheet),
+                ),
             ],
           ),
         ),
