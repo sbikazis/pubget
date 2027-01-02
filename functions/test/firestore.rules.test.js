@@ -565,7 +565,30 @@ test("public profile lists are not poisoned by a missing user document", async (
   await assertFails(db("bob").doc("public_profiles/ghost").get());
   await assertSucceeds(db("bob").collection("public_profiles").get());
 });
-test("mafia lifecycle and private roles are not client writable", async () => {
+test("Mafia creation and lifecycle are server-authoritative", async () => {
+  await assertFails(db("alice").doc("mafia_games/client-forged").set({
+    groupId: "g1",
+    createdBy: "alice",
+    createdAt: new Date(),
+    version: 1,
+    status: "WAITING",
+    currentPhase: "WAITING",
+    currentDay: 0,
+    currentNight: 0,
+    playersCount: 1,
+    minPlayers: 2,
+    maxPlayers: 50,
+    winner: null,
+    countdownEndsAt: new Date(Date.now() + 120_000),
+    phaseEndsAt: null,
+    serverStartedAt: null,
+    serverEndsAt: null,
+    isLocked: false,
+    startedAt: null,
+    endedAt: null,
+    rewardsDistributed: false,
+    historyWritten: false,
+  }));
   await assertFails(db("alice").doc("mafia_games/m1").update({ status: "finished", winner: "mafia" }));
   await assertFails(db("alice").doc("mafia_games/m1/players/alice/private/data").set({ role: "mafia" }));
 });
