@@ -928,6 +928,13 @@ function createGamesDomain({
           metadata: {},
         });
       }
+      writeEvent(transaction, db, FieldValue, {
+        gameId: ref.id,
+        eventId: `${ref.id}_initialized`,
+        type: "game_initialized",
+        actorId: uid,
+        payload: { from: current.status, to: "WAITING" },
+      });
     });
     return { ok: true };
   }
