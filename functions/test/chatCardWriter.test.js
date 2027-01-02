@@ -128,6 +128,27 @@ test("admin writer posts a system-owned game card clients cannot forge", async (
   assert.equal(typeof writeAdminChatCard, "function");
 });
 
+test("repeated lifecycle projection updates one chat message in place", async () => {
+  const db = createFakeDb({ "groups/group-1": { name: "G" } });
+  const FieldValue = { serverTimestamp: () => ({ now: true }) };
+  const base = {
+    domain: "game",
+    gameId: "game-lifecycle",
+    gameType: "guessCharacter",
+    groupId: "group-1",
+    metadata: { title: "Guess" },
+  };
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_created" });
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_started" });
+  await postFromActivity(db, FieldValue, { ...base, eventType: "game_completed" });
+  const cards = [...db.store.keys()].filter((key) =>
+    key === "groups/group-1/messages/card-game-game-lifecycle-lifecycle");
+  assert.equal(cards.length, 1);
+  const card = db.store.get(cards[0]);
+  assert.equal(card.gameActivity.kind, "completed");
+  assert.equal(card.mediaId, "game-lifecycle");
+});
+
 test("registries agree: mafia is excluded from the generic game registry", () => {
   assert.equal(GAME_TYPE_REGISTRY.mafia, undefined);
   assert.equal(GAME_TYPE_REGISTRY.guessCharacter.implemented, true);
