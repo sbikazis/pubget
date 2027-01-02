@@ -552,7 +552,13 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     String kind, {
     int? index,
   }) async {
-    final pendingKey = '$reelId:$kind';
+    final normalizedKind = switch (kind) {
+      'like' || 'unlike' => 'like',
+      'save' || 'unsave' => 'save',
+      'not_interested' || 'undo_not_interested' => 'not_interested',
+      _ => kind,
+    };
+    final pendingKey = '$reelId:$normalizedKind';
     if (!_pendingActions.add(pendingKey)) return;
     if (context.read<AuthProvider>().currentUser == null) {
       _pendingActions.remove(pendingKey);
@@ -664,7 +670,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
             children: [
               Text(value.round().toString(), style: Theme.of(context).textTheme.headlineMedium),
               Slider(
-                min: 0, max: 7, divisions: 7, value: value,
+                min: 1, max: 7, divisions: 6, value: value,
                 onChanged: (next) => update(() => value = next),
               ),
             ],
