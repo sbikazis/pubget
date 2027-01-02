@@ -107,7 +107,9 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
           content: Text(
             decision == 'approved'
                 ? copy.moderationApproved
-                : copy.moderationRejected,
+                : decision == 'restricted'
+                    ? copy.moderationRestricted
+                    : copy.moderationRejected,
           ),
         ),
       );
@@ -243,30 +245,34 @@ class _KirariModerationPageState extends State<KirariModerationPage> {
                         if (!isComment && !isAudio && !isAppeal)
                           Text('${copy.moderationCreator}: ${item['creatorId'] as String? ?? copy.unknown}'),
                         const SizedBox(height: 14),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: _busyId == null
-                                    ? () => _review(item, 'rejected', copy)
-                                    : null,
-                                child: Text(copy.moderationReject),
-                              ),
+                            OutlinedButton(
+                              onPressed: _busyId == null
+                                  ? () => _review(item, 'rejected', copy)
+                                  : null,
+                              child: Text(copy.moderationReject),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: FilledButton(
+                            if (!isAppeal)
+                              OutlinedButton(
                                 onPressed: _busyId == null
-                                    ? () => _review(item, 'approved', copy)
+                                    ? () => _review(item, 'restricted', copy)
                                     : null,
-                                child: busy
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : Text(copy.moderationApprove),
+                                child: Text(copy.moderationRestrict),
                               ),
+                            FilledButton(
+                              onPressed: _busyId == null
+                                  ? () => _review(item, 'approved', copy)
+                                  : null,
+                              child: busy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : Text(copy.moderationApprove),
                             ),
                           ],
                         ),
