@@ -185,4 +185,31 @@ final class KirariCopy {
   };
   String get appealLoadError => _strings.pick('Could not load the appeal state. Please retry.', 'تعذّر تحميل حالة الطعن. حاول مجددًا.');
   String get appealSubmitError => _strings.pick('Could not submit the appeal. Please retry.', 'تعذّر إرسال الطعن. حاول مجددًا.');
+
+  String get moderationTitle => _strings.pick('Kirari moderation', 'مراجعة كيراري');
+  String get moderationAccessRequired => _strings.pick('Moderator access is required to view this queue.', 'يلزم امتلاك صلاحية المراجع لعرض هذه القائمة.');
+  String get moderationQueueEmpty => _strings.pick('The moderation queue is empty.', 'قائمة المراجعة فارغة.');
+  String get moderationAppeal => _strings.pick('Creator appeal', 'طعن من صانع المحتوى');
+  String get moderationReportedComment => _strings.pick('Reported comment', 'تعليق تم الإبلاغ عنه');
+  String get moderationReportedAudio => _strings.pick('Reported audio', 'صوت تم الإبلاغ عنه');
+  String get moderationReportedVideo => _strings.pick('Reported video', 'فيديو تم الإبلاغ عنه');
+  String get moderationReason => _strings.pick('Reason', 'السبب');
+  String get moderationCreator => _strings.pick('Creator', 'صانع المحتوى');
+  String get moderationArtist => _strings.pick('Artist', 'الفنان');
+  String get moderationLicense => _strings.pick('License', 'الترخيص');
+  String get moderationAttribution => _strings.pick('Attribution', 'بيانات النسبة');
+  String get moderationRightsHolder => _strings.pick('Rights holder', 'مالك الحقوق');
+  String get moderationEvidence => _strings.pick('Evidence', 'الدليل');
+  String get moderationApprove => _strings.pick('Approve', 'موافقة');
+  String get moderationReject => _strings.pick('Reject', 'رفض');
+  String get moderationApproved => _strings.pick('Content approved.', 'تمت الموافقة على المحتوى.');
+  String get moderationRejected => _strings.pick('Content rejected.', 'تم رفض المحتوى.');
+  String get moderationReviewFailed => _strings.pick('Review failed. Check moderator access and retry.', 'فشلت المراجعة. تحقق من صلاحيات المراجع وحاول مجددًا.');
+  String get moderationPreviewUnavailable => _strings.pick('Preview unavailable', 'المعاينة غير متاحة');
+  String get moderationReviewAppeal => _strings.pick('Review creator appeal', 'مراجعة طعن صانع المحتوى');
+  String get moderationReviewNote => _strings.pick('Review note (optional)', 'ملاحظة المراجعة (اختيارية)');
+  String get moderationSubmitDecision => _strings.pick('Submit decision', 'إرسال القرار');
+  String get unknown => _strings.pick('Unknown', 'غير معروف');
+  String get notProvided => _strings.pick('Not provided', 'غير متوفر');
+
 }
