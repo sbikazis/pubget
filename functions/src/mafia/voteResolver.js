@@ -5,6 +5,8 @@ const admin = require("firebase-admin");
 const db = require("../lazyAdmin").firestore;
 
 const { roleLabel } = require("./roleLabels");
+const { postFromActivity } = require("../chatCardWriter");
+const { toMafiaActivity } = require("./mafiaActivity");
 
 function planVoteResolution({ playersById, votes, dayNumber, voteRound = 1, tiedIds = [] }) {
   const validVotes = (votes || []).filter((vote) => {
@@ -220,6 +222,24 @@ async function resolveVotes(gameId, gameData, deps = {}) {
     });
     return true;
   });
+  if (executed && gameData.groupId) {
+    try {
+      await postFromActivity(
+        database,
+        admin.firestore.FieldValue,
+        toMafiaActivity(
+          {
+            type: "PlayerEliminated",
+            actorId: "system",
+            payload: { playerId: plan.targetId, cause: "vote" },
+          },
+          { id: gameId, groupId: gameData.groupId, type: "mafia" },
+        ),
+      );
+    } catch (_) {
+      // The durable game event is authoritative; chat is a projection.
+    }
+  }
   return executed;
 }
 
