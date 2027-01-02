@@ -1138,6 +1138,12 @@ function createGamesDomain({
   }
 
   async function startGame(request) {
+    const uid = requireAuth(request, HttpsError);
+    const gameId = request.data && request.data.gameId;
+    if (!validString(gameId, GAME_ID_MAX)) {
+      throw new HttpsError("invalid-argument", "gameId is required.");
+    }
+    const normalizedGameId = gameId.trim();
     const result = await mutateStatus(request, {
       target: "STARTING",
       eventType: "game_started",
@@ -1146,32 +1152,50 @@ function createGamesDomain({
         startedAt: current.startedAt || now,
       }),
     });
-    if (!result.skipped && result.game) {
+
+    // STARTING is a durable intermediate state. If the process died after
+    // WAITING -> STARTING but before promotion, a retry must finish the
+    // transition rather than treating STARTING as a completed start request.
+    // Re-check authority inside the promotion transaction: mutateStatus treats
+    // an already-STARTING request as idempotent before its permission branch.
+    let promoted = false;
+    let gameForNotification = result.game;
+    if (result.game && ["WAITING", "STARTING"].includes(result.game.status)) {
       await db.runTransaction(async (transaction) => {
-        const ref = gameRef(db, request.data.gameId.trim());
+        const ref = gameRef(db, normalizedGameId);
         const snap = await transaction.get(ref);
-        if (!snap.exists || snap.data().status !== "STARTING") return;
+        if (!snap.exists) throw new HttpsError("not-found", "Game not found.");
+        const current = snap.data() || {};
+        if (current.status !== "STARTING") return;
+        const access = await loadPermissions(transaction, db, current.groupId, uid);
+        if (current.creatorId !== uid && !access.manageGames) {
+          throw new HttpsError("permission-denied", "You cannot start this game.");
+        }
         transaction.update(ref, {
           status: "IN_PROGRESS",
           currentPhase: "IN_PROGRESS",
           joinLocked: true,
-          playerOrder: Array.isArray(snap.data().playerOrder)
-            ? [...snap.data().playerOrder] : [],
-          stateVersion: (snap.data().stateVersion || 0) + 1,
+          playerOrder: Array.isArray(current.playerOrder)
+            ? [...current.playerOrder] : [],
+          stateVersion: (Number(current.stateVersion) || 0) + 1,
           updatedAt: FieldValue.serverTimestamp(),
         });
-      });
-      await notifyGame({
-        kind: "started",
-        gameId: request.data.gameId.trim(),
-        groupId: result.game.groupId,
-        actorId: request.auth.uid,
-        title: result.game.title,
-        type: result.game.type,
+        promoted = true;
+        gameForNotification = current;
       });
     }
-    await initializeEngine(request.data.gameId.trim());
-    return { ok: true };
+    if (promoted && gameForNotification) {
+      await notifyGame({
+        kind: "started",
+        gameId: normalizedGameId,
+        groupId: gameForNotification.groupId,
+        actorId: uid,
+        title: gameForNotification.title,
+        type: gameForNotification.type,
+      });
+    }
+    await initializeEngine(normalizedGameId);
+    return { ok: true, promoted };
   }
 
   async function pauseGame(request) {
