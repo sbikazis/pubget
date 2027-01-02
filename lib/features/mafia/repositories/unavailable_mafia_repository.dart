@@ -18,6 +18,12 @@ final class UnavailableMafiaRepository implements MafiaRepository {
   }) async => _fail();
 
   @override
+  Future<Result<List<MafiaGame>>> getGroupGames(
+    String groupId, {
+    int limit = 20,
+  }) async => _fail();
+
+  @override
   Future<Result<void>> join(String gameId) async => _fail();
 
   @override
