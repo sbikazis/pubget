@@ -8,6 +8,8 @@ import '../../../core/loading/loading_state.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../mafia/models/mafia_models.dart';
+import '../../mafia/providers/mafia_provider.dart';
 import '../../groups/providers/group_provider.dart';
 import '../l10n/game_copy.dart';
 import '../models/game_models.dart';
@@ -38,10 +40,12 @@ class _GameListScreenState extends State<GameListScreen>
   void initState() {
     super.initState();
     final list = context.read<GameListProvider>();
+    final mafia = widget.groupId == null ? null : context.read<MafiaProvider>();
     final uid = context.read<AuthProvider>().currentUser?.id;
     Future<void>.microtask(() async {
       if (widget.groupId != null) {
         await list.loadGroup(widget.groupId!);
+        await mafia?.loadGroupGames(widget.groupId!);
       } else {
         await list.loadHome();
       }
@@ -77,6 +81,17 @@ class _GameListScreenState extends State<GameListScreen>
         context.watch<GroupProvider>().membership != null;
     final canCreate = isMember && widget.creationSource == 'group_chat';
     final groupGames = list.groupGames;
+    final mafiaGames = groupId == null
+        ? const <MafiaGame>[]
+        : context.watch<MafiaProvider>().groupGames;
+    final activeMafia = mafiaGames
+        .where((game) =>
+            game.status == 'starting' ||
+            (!game.isLobby && !game.isFinished))
+        .toList(growable: false);
+    final waitingMafia = mafiaGames
+        .where((game) => game.status == 'waiting')
+        .toList(growable: false);
     // A group Center loads one list; the Active and Waiting sections are
     // views over it rather than separate queries.
     final active =
@@ -152,8 +167,16 @@ class _GameListScreenState extends State<GameListScreen>
           controller: _tabs,
           children: <Widget>[
             AvailableGamesSection(groupId: groupId, canCreate: canCreate),
-            _GameTiles(games: active, emptyMessage: copy.noActiveGames),
-            _GameTiles(games: waiting, emptyMessage: copy.noWaitingGames),
+            _GameTiles(
+              games: active,
+              mafiaGames: activeMafia,
+              emptyMessage: copy.noActiveGames,
+            ),
+            _GameTiles(
+              games: waiting,
+              mafiaGames: waitingMafia,
+              emptyMessage: copy.noWaitingGames,
+            ),
             _HistoryTiles(
               entries: list.recent,
               emptyMessage: copy.noRecentGames,
@@ -171,21 +194,41 @@ class _GameListScreenState extends State<GameListScreen>
 }
 
 class _GameTiles extends StatelessWidget {
-  const _GameTiles({required this.games, required this.emptyMessage});
+  const _GameTiles({
+    required this.games,
+    this.mafiaGames = const <MafiaGame>[],
+    required this.emptyMessage,
+  });
 
   final List<PubgetGame> games;
+  final List<MafiaGame> mafiaGames;
   final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
-    if (games.isEmpty) {
+    if (games.isEmpty && mafiaGames.isEmpty) {
       return GameEmptyState(message: emptyMessage);
     }
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
-      itemCount: games.length,
+      itemCount: games.length + mafiaGames.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) => GameCard(game: games[index]),
+      itemBuilder: (context, index) {
+        if (index < games.length) return GameCard(game: games[index]);
+        final mafia = mafiaGames[index - games.length];
+        return PubgetCard(
+          onTap: () => AppNavigation.go(context, '/mafia/${mafia.id}'),
+          child: ListTile(
+            leading: const Icon(Icons.nightlight_outlined),
+            title: const Text('Mafia'),
+            subtitle: Text(
+              '${mafia.playersCount}/${mafia.maxPlayers} players · '
+              '${mafia.status.toUpperCase()}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+        );
+      },
     );
   }
 }
