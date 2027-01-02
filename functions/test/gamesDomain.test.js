@@ -455,10 +455,13 @@ test("createGame requestId is idempotent and rejects a conflicting replay", asyn
   const replay = await games.createGame(request);
   assert.equal(replay.gameId, first.gameId);
   assert.equal(
-    [...db.store.keys()].filter((path) => path.startsWith("games/") && !path.includes("/")).length,
+    [...db.store.keys()].filter((path) =>
+      path.startsWith("games/") && path.split("/").length === 2).length,
     1,
   );
-  assert.equal(db.store.get("gameCreationLimits/alice_2026-09-03").createdCount, 1);
+  const creationLimit = [...db.store.entries()].find(([path]) =>
+    path.startsWith("gameCreationLimits/alice_"));
+  assert.equal(creationLimit[1].createdCount, 1);
   await assert.rejects(
     games.createGame({
       ...request,
