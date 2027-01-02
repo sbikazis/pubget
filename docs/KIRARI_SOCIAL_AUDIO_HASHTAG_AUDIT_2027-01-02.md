@@ -39,11 +39,11 @@ PR: #273
 
 - Comment creation now requires a client-generated idempotency key and persists the request identity with the comment. Repeating the same request returns the original comment ID; a different payload receives a new key from the client.
 - Comment mentions are selected through Pubget's public profile search and resolved again by the server before storage.
-- Pin operations enforce the three-comment cap inside the transaction. Comment report-to-review and delete/approve transitions maintain the published comment counter.
+- Pin operations enforce the three-comment cap inside the transaction and exclude deleted comments from the pinned projection. Comment report-to-review retries are idempotent, and delete/approve transitions maintain the published comment counter.
 - Comment pagination exposes the server cursor and hasMore flag; the Flutter sheet no longer estimates pagination from the number of rendered pinned + chronological comments.
-- Reel Like/Save controls serialize in-flight operations and roll back optimistic state on failure. Share uses the canonical Pubget URL; Block delegates to the shared social graph; mute and Not Interested remain separate controls.
+- Reel Like/Save controls serialize inverse in-flight operations and roll back optimistic state on failure. Share uses the canonical Pubget URL and records only a successful share result; Block delegates to the shared social graph; mute and Not Interested remain separate controls.
 - Audio detail uses a direct approved-track lookup. The Audio Library and the upload editor's audio picker page through approved reusable tracks, deduplicate page results, and preserve retry/error states.
-- Audio reports are one-per-user, suspend reuse after the report threshold, appear in the moderation queue, and can be approved/rejected by moderators. Approval restores reuse; rejection keeps it disabled.
+- Audio reports are one-per-user and retry-safe even after the threshold moves the track into review; they suspend reuse, appear in the moderation queue, and can be approved/rejected by moderators. Approval restores reuse; rejection keeps it disabled.
 - Hashtag pages page through Kirari reels, show related tags, and mark bounded context counts as approximate instead of presenting the scan window as an exact total.
 
 ## Remaining acceptance work
