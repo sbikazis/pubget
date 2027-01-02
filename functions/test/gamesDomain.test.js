@@ -325,6 +325,45 @@ test("mafia can be created and unknown types are rejected", async () => {
   );
 });
 
+test("concurrent joins cannot exceed lobby capacity", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Capacity", groupId: "g1", creationSource: "group_chat" },
+  });
+  const results = await Promise.allSettled([
+    games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } }),
+    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+  ]);
+  assert.equal(results.filter((item) => item.status === "fulfilled").length, 1);
+  const rejected = results.find((item) => item.status === "rejected");
+  assert.equal(rejected.reason.code, "failed-precondition");
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.participantsCount, 2);
+  assert.equal(new Set(game.playerOrder).size, game.playerOrder.length);
+});
+
+test("a player rejoining a waiting lobby cannot bypass capacity or duplicate player order", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Rejoin", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.leaveGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(game.participantsCount, 2);
+  assert.deepEqual(game.playerOrder, ["alice", "bob"]);
+  await assert.rejects(
+    games.joinGame({ auth: { uid: "charlie" }, data: { gameId: created.gameId } }),
+    (error) => error.code === "failed-precondition",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).participantsCount, 2);
+});
+
 test("founder can create, members can join once, and start is idempotent", async () => {
   const notifications = recordingBuilder();
   const db = createFakeDb(seedGroup());
