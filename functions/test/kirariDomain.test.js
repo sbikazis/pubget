@@ -2675,4 +2675,15 @@ test("audio reports are idempotent per account and suspend reuse at the review t
   assert.equal(audio.status, "review_pending");
   assert.equal(audio.allowReuse, false);
   assert.equal(values.has("kirariAudio/track-a/reports/viewer"), true);
+  const queue = values.get("kirariModerationQueue/audio_track-a");
+  assert.equal(queue.contentType, "audio");
+  assert.equal(queue.reason, "Rights unclear");
+
+  await domain.reviewAudioTrack({
+    auth: { uid: "admin", token: { admin: true } },
+    data: { audioId: "track-a", decision: "approved" },
+  });
+  assert.equal(values.get("kirariAudio/track-a").status, "approved");
+  assert.equal(values.get("kirariAudio/track-a").allowReuse, true);
+  assert.equal(values.get("kirariModerationQueue/audio_track-a").status, "resolved");
 });
