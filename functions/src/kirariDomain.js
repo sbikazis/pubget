@@ -420,7 +420,7 @@ function hashtagContextFromReels(items, hashtag, scanned) {
     hashtag,
     reelCount: items.length,
     scanned,
-    complete: scanned < KIRARI.hashtagContextScan,
+    complete: scanned <= KIRARI.hashtagContextScan,
     relatedHashtags: top(tags),
     anime: top(anime),
     characters: top(characters),
@@ -2565,14 +2565,14 @@ async function getSavedReels(request) {
       .where("moderationStatus", "==", "approved")
       .where("hashtags", "array-contains", hashtag)
       .orderBy("rankingScore", "desc").orderBy("publishedAt", "desc")
-      .limit(KIRARI.hashtagContextScan).get();
+      .limit(KIRARI.hashtagContextScan + 1).get();
     const contextDocs = contextSnap.docs || [];
     return {
       items: await attachViewerState(items, uid),
       hasMore: snap.docs.length > limit,
       nextCursor: docs.length ? docs[docs.length - 1].id : null,
       context: hashtagContextFromReels(
-        contextDocs.map((doc) => doc.data()),
+        contextDocs.slice(0, KIRARI.hashtagContextScan).map((doc) => doc.data()),
         hashtag,
         contextDocs.length,
       ),
