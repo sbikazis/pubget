@@ -81,6 +81,26 @@ test("activity contract maps lobby, started, and completed cards", () => {
   assert.equal(started.extra.gameActivity.kind, "started");
   assert.equal(started.extra.gameActivity.playerCount, 2);
   assert.equal(started.extra.gameActivity.requiredPlayers, 2);
+  assert.equal(started.messageId, created.messageId,
+    "starting must replace the original Join card");
+  const cancelled = cardFromActivity({
+    domain: "game",
+    gameId: "g1",
+    groupId: "group-1",
+    eventType: "game_cancelled",
+    metadata: { title: "Guess" },
+  });
+  assert.equal(cancelled.messageId, created.messageId,
+    "cancellation must replace the original Join card");
+  const completed = cardFromActivity({
+    domain: "game",
+    gameId: "g1",
+    groupId: "group-1",
+    eventType: "game_completed",
+    metadata: { title: "Guess", winnerIds: ["alice"] },
+  });
+  assert.equal(completed.messageId, created.messageId,
+    "completion must replace the original Join card");
 });
 
 test("admin writer posts a system-owned game card clients cannot forge", async () => {
