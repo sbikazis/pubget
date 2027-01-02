@@ -213,6 +213,7 @@ final class KirariCopy {
   String get notProvided => _strings.pick('Not provided', 'غير متوفر');
   String get shareToPubget => _strings.pick('Send to a Pubget conversation', 'إرسال إلى محادثة في Pubget');
   String get noConversations => _strings.pick('No groups or private chats are available.', 'لا توجد مجموعات أو محادثات خاصة متاحة.');
+  String get shareLoadError => _strings.pick('Conversations could not be loaded. Please retry.', 'تعذّر تحميل المحادثات. حاول مجددًا.');
   String get groups => _strings.pick('Groups', 'المجموعات');
   String get privateChats => _strings.pick('Private chats', 'المحادثات الخاصة');
   String get shareSent => _strings.pick('Kirari link sent.', 'تم إرسال رابط كيراري.');
