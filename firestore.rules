@@ -125,6 +125,12 @@ service cloud.firestore {
       return mafiaGroupMember(gameId) &&
         exists(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid));
     }
+    function mafiaAlivePlayer(gameId) {
+      return mafiaPlayer(gameId) &&
+        get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)).data.isAlive == true &&
+        get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)).data.hasLeft != true &&
+        !(mafiaGame(gameId).data.status in ['GAME_OVER', 'CANCELLED']);
+    }
     function mafiaGame(gameId) {
       return get(/databases/$(database)/documents/mafia_games/$(gameId));
     }
@@ -1443,7 +1449,7 @@ service cloud.firestore {
       match /events/{eventId} { allow read: if mafiaGroupMember(gameId); allow write: if false; }
       match /action_receipts/{receiptId} { allow read, write: if false; }
       match /mafia_messages/{messageId} {
-        allow read: if mafiaPlayer(gameId) &&
+        allow read: if mafiaAlivePlayer(gameId) &&
           get(/databases/$(database)/documents/mafia_games/$(gameId)/players/$(request.auth.uid)/private/data).data.role
             in ['mafia', 'don'];
         allow write: if false;
