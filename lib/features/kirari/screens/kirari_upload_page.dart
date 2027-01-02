@@ -1146,7 +1146,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             Text(copy.filter, style: Theme.of(context).textTheme.titleMedium),
             DropdownButtonFormField<String>(
               value: _filter,
-              items: const [
+              items: [
                 DropdownMenuItem(value: 'none', child: Text(copy.filterOriginal)),
                 DropdownMenuItem(value: 'warm', child: Text(copy.filterWarm)),
                 DropdownMenuItem(value: 'cool', child: Text(copy.filterCool)),
