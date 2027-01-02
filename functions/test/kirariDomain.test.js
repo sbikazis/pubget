@@ -2744,3 +2744,78 @@ test("audio library cursor pages approved tracks without repeating the boundary"
   assert.equal(second.hasMore, false);
   assert.equal(second.nextCursor, "a3");
 });
+
+
+test("hashtag feed cursor pages reels and returns related-tag context", async () => {
+  const docs = [
+    { id: "r1", data: () => ({
+      status: "published", moderationStatus: "approved", creatorId: "one",
+      hashtags: ["anime", "luffy"], rankingScore: 30,
+      publishedAt: { toMillis: () => 300 },
+    }) },
+    { id: "r2", data: () => ({
+      status: "published", moderationStatus: "approved", creatorId: "two",
+      hashtags: ["anime", "zoro"], rankingScore: 20,
+      publishedAt: { toMillis: () => 200 },
+    }) },
+    { id: "r3", data: () => ({
+      status: "published", moderationStatus: "approved", creatorId: "three",
+      hashtags: ["anime", "luffy"], rankingScore: 10,
+      publishedAt: { toMillis: () => 100 },
+    }) },
+  ];
+  let nextCursorId = null;
+  const makeReelRef = (id) => ({
+    id,
+    async get() {
+      const doc = docs.find((item) => item.id === id);
+      return { exists: Boolean(doc), data: () => doc?.data() };
+    },
+    collection() { return { doc: () => ({ get: async () => ({ exists: false }) }) }; },
+  });
+  const makeQuery = () => {
+    let cursor = null;
+    let limit = 0;
+    return {
+      where() { return this; },
+      orderBy() { return this; },
+      startAfter(doc) { cursor = doc.id; return this; },
+      limit(value) { limit = value; return this; },
+      async get() {
+        if (limit === KIRARI.hashtagContextScan) return { docs };
+        const start = cursor ? docs.findIndex((item) => item.id === cursor) + 1 : 0;
+        return { docs: docs.slice(start, start + limit) };
+      },
+    };
+  };
+  const domain = createKirariDomain({
+    db: {
+      collection(name) {
+        if (name === "kirari") {
+          return {
+            ...makeQuery(),
+            doc: (id) => makeReelRef(id),
+          };
+        }
+        if (name === "public_profiles") {
+          return { doc: () => ({ get: async () => ({ exists: false }) }) };
+        }
+        throw new Error("unexpected collection " + name);
+      },
+    },
+    FieldValue: {},
+    HttpsError: TestHttpsError,
+    bucket: {},
+  });
+  const first = await domain.getHashtagFeed({ data: { hashtag: "anime", limit: 2 } });
+  assert.deepEqual(first.items.map((item) => item.id), ["r1", "r2"]);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.nextCursor, "r2");
+  assert.equal(first.context.relatedHashtags[0].id, "luffy");
+
+  const second = await domain.getHashtagFeed({
+    data: { hashtag: "anime", limit: 2, before: first.nextCursor },
+  });
+  assert.deepEqual(second.items.map((item) => item.id), ["r3"]);
+  assert.equal(second.hasMore, false);
+});
