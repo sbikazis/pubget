@@ -1214,18 +1214,30 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                         size: 19,
                                       ),
                                       onPressed: () async {
+                                        final wasLiked = item['viewerLiked'] == true;
+                                        final previousCount = (item['likesCount'] as num?)?.toInt() ?? 0;
+                                        setState(() {
+                                          _comments[index] = {
+                                            ...item,
+                                            'viewerLiked': !wasLiked,
+                                            'likesCount': wasLiked
+                                                ? (previousCount > 0 ? previousCount - 1 : 0)
+                                                : previousCount + 1,
+                                          };
+                                        });
                                         try {
                                           await widget.repository.commentAction(
                                             widget.reel.id,
                                             commentId,
-                                            item['viewerLiked'] == true
-                                                ? 'unlike'
-                                                : 'like',
+                                            wasLiked ? 'unlike' : 'like',
                                           );
                                           await _load();
                                         } catch (_) {
                                           if (mounted) {
-                                            setState(() => _error = 'Could not update comment like. Please retry.');
+                                            setState(() {
+                                              _comments[index] = item;
+                                              _error = 'Could not update comment like. Please retry.';
+                                            });
                                           }
                                         }
                                       },
