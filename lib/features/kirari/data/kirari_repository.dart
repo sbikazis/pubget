@@ -241,10 +241,12 @@ class KirariFeedPageResult {
     this.items, {
     required this.hasMore,
     this.nextCursor,
+    this.context = const <String, dynamic>{},
   });
   final List<KirariReel> items;
   final bool hasMore;
   final Map<String, dynamic>? nextCursor;
+  final Map<String, dynamic> context;
 }
 
 int _analyticsInt(Object? value) {
@@ -518,8 +520,11 @@ abstract interface class KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   });
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30});
+  Future<KirariAudioTrack> getAudioTrack(String audioId);
+  Future<void> reportAudioTrack(String audioId, {required String reason});
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24});
   Future<List<KirariReel>> getReelsByEntity({
     required String entityType,
@@ -817,14 +822,21 @@ class FirebaseKirariRepository implements KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   }) async {
     final result = await _call('getKirariHashtagFeed', {
       'hashtag': hashtag,
       'limit': limit,
+      if (cursor?['id'] is String) 'before': cursor!['id'],
     });
+    final next = result['nextCursor'];
     return KirariFeedPageResult(
       await _resolveReels(result['items']),
       hasMore: result['hasMore'] == true,
+      nextCursor: next is String ? <String, dynamic>{'id': next} : null,
+      context: result['context'] is Map
+          ? Map<String, dynamic>.from(result['context'] as Map)
+          : const <String, dynamic>{},
     );
   }
 
@@ -1013,6 +1025,31 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
+  Future<KirariAudioTrack> getAudioTrack(String audioId) async {
+    final result = await _call('getKirariAudioTrack', {'audioId': audioId});
+    final path = result['audioPath'] as String?;
+    if (path == null || path.isEmpty) {
+      throw StateError('Approved audio track has no media path.');
+    }
+    final url = await _downloadUrl(
+      path,
+      mediaBackend: result['mediaBackend'] as String?,
+    );
+    return KirariAudioTrack.fromMap(result, url);
+  }
+
+  @override
+  Future<void> reportAudioTrack(
+    String audioId, {
+    required String reason,
+  }) async {
+    await _call('reportKirariAudioTrack', {
+      'audioId': audioId,
+      'reason': reason,
+    });
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> getComments(
     String reelId, {
     String? before,
@@ -1034,10 +1071,17 @@ class FirebaseKirariRepository implements KirariRepository {
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   }) async {
-    final payload = <String, dynamic>{'reelId': reelId, 'text': text};
+    final payload = <String, dynamic>{
+      'reelId': reelId,
+      'text': text,
+      'idempotencyKey': idempotencyKey,
+      'mentions': mentions,
+    };
     if (parentId != null) payload['parentId'] = parentId;
     if (stickerKey != null) payload['stickerKey'] = stickerKey;
     await _call('addKirariComment', payload);
@@ -1299,9 +1343,16 @@ class UnavailableKirariRepository implements KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   }) async => throw _unavailable();
   @override
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async =>
+      throw _unavailable();
+  @override
+  Future<KirariAudioTrack> getAudioTrack(String audioId) async =>
+      throw _unavailable();
+  @override
+  Future<void> reportAudioTrack(String audioId, {required String reason}) async =>
       throw _unavailable();
   @override
   Future<String> getPlaybackUrl(
@@ -1374,8 +1425,10 @@ class UnavailableKirariRepository implements KirariRepository {
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   }) async => throw _unavailable();
   @override
   Future<void> commentAction(
