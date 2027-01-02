@@ -224,6 +224,8 @@ final class KirariCopy {
     'شاهد فيديو كيراري هذا:\n$content',
   );
   String get giveRespect => _strings.pick('Give Respect', 'امنح احترامًا');
+  String get share => _strings.pick('Share', 'مشاركة');
+  String get genericUser => _strings.pick('Pubget user', 'مستخدم Pubget');
   String get give => _strings.pick('Give', 'منح');
   String get blockCreator => _strings.pick('Block creator', 'حظر صانع المحتوى');
   String get noCommentsYet => _strings.pick('No comments yet.', 'لا توجد تعليقات بعد.');
