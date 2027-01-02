@@ -574,6 +574,53 @@ test("submitGameAction rejects a stale stateVersion without writing an action", 
   assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, game.stateVersion);
 });
 
+test("resign enforces stateVersion, writes history, and replays exactly once", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Resign safely", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const started = db.store.get(`games/${created.gameId}`);
+  const playerId = started.publicState.currentPlayerId;
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: playerId },
+      data: {
+        gameId: created.gameId,
+        actionType: "resign",
+        payload: { stateVersion: started.stateVersion - 1 },
+        clientActionId: "stale-resign",
+      },
+    }),
+    (error) => error.code === "aborted",
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+  const currentVersion = db.store.get(`games/${created.gameId}`).stateVersion;
+  const request = {
+    auth: { uid: playerId },
+    data: {
+      gameId: created.gameId,
+      actionType: "resign",
+      payload: { stateVersion: currentVersion },
+      clientActionId: "resign-once",
+    },
+  };
+  const first = await games.submitGameAction(request);
+  const replay = await games.submitGameAction(request);
+  assert.equal(first.result.summary.reason, "resign");
+  assert.equal(replay.replay, true);
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "COMPLETED");
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, currentVersion + 1);
+  assert.ok(db.store.get(`game_history/${created.gameId}`));
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    1,
+  );
+});
+
 test("non-members cannot join and cannot force completion", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
