@@ -53,6 +53,11 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
     try {
       if (isGroup) {
         final chat = context.read<ChatProvider>();
+        if (chat.groupId != null && chat.groupId != id) {
+          throw StateError(copy.shareChatBusy);
+        }
+        final alreadyActive = chat.groupId == id;
+        final previousFailure = chat.failure;
         await chat.open(groupId: id, currentUserId: user.id);
         await chat.sendText(
           groupId: id,
@@ -65,10 +70,17 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
           text: message,
         );
         final failure = chat.failure;
-        await chat.leaveGroup(groupId: id);
-        if (failure != null) throw StateError(failure.message);
+        if (!alreadyActive) await chat.leaveGroup(groupId: id);
+        if (failure != null && !identical(failure, previousFailure)) {
+          throw StateError(failure.message);
+        }
       } else {
         final chat = context.read<PrivateChatProvider>();
+        if (chat.chatId != null && chat.chatId != id) {
+          throw StateError(copy.shareChatBusy);
+        }
+        final alreadyActive = chat.chatId == id;
+        final previousFailure = chat.failure;
         await chat.open(chatId: id, currentUserId: user.id);
         await chat.sendText(
           chatId: id,
@@ -80,8 +92,10 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
           text: message,
         );
         final failure = chat.failure;
-        await chat.leaveChat();
-        if (failure != null) throw StateError(failure.message);
+        if (!alreadyActive) await chat.leaveChat();
+        if (failure != null && !identical(failure, previousFailure)) {
+          throw StateError(failure.message);
+        }
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
