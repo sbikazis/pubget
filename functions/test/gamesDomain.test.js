@@ -612,6 +612,7 @@ test("resign enforces stateVersion, writes history, and replays exactly once", a
   const replay = await games.submitGameAction(request);
   assert.equal(first.result.summary.reason, "resign");
   assert.equal(replay.replay, true);
+  assert.equal(replay.result.summary.reason, "resign");
   assert.equal(db.store.get(`games/${created.gameId}`).status, "COMPLETED");
   assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, currentVersion + 1);
   assert.ok(db.store.get(`game_history/${created.gameId}`));
