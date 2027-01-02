@@ -51,6 +51,14 @@ test("rebirth exposes only the three generic games and fixed cardinalities", () 
     normalizeConfiguration({}, GAME_TYPE_REGISTRY.guessCharacter).roundCount,
     1,
   );
+  assert.equal(
+    normalizeConfiguration({ timerSeconds: 10 }, GAME_TYPE_REGISTRY.animeChain).timerSeconds,
+    12,
+  );
+  assert.equal(
+    normalizeConfiguration({ timerSeconds: 60 }, GAME_TYPE_REGISTRY.emojiAnimeGuess).timerSeconds,
+    45,
+  );
 });
 
 test("rebirth state machine has no pause/resume or force-complete transitions", () => {
