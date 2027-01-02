@@ -314,3 +314,66 @@ test("private messages do not notify a recipient after either side blocks the se
   });
   assert.equal(calls.length, 0);
 });
+
+
+test("Kirari appeal resolution notifies only the owner with a deterministic event id", async () => {
+  const { triggers, calls } = setup();
+  const event = {
+    id: "appeal-resolution-event-1",
+    params: { appealId: "reel-1_creator" },
+    data: {
+      before: { data: () => ({ status: "pending" }) },
+      after: { data: () => ({
+        status: "approved",
+        uid: "creator",
+        reelId: "reel-1",
+        resolvedBy: "moderator",
+        reviewNote: "Reviewed and restored",
+      }) },
+    },
+  };
+  await triggers.kirariAppealResolved(event);
+  await triggers.kirariAppealResolved(event);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.equal(calls[0].type, "kirari_appeal_approved");
+  assert.equal(calls[0].destination, "/reel/reel-1");
+  assert.equal(calls[0].id, calls[1].id);
+});
+
+test("Kirari moderation status changes notify the creator but ignore unchanged and approved states", async () => {
+  const { triggers, calls } = setup();
+  const event = {
+    id: "moderation-event-1",
+    params: { reelId: "reel-1" },
+    data: {
+      before: { data: () => ({ moderationStatus: "approved" }) },
+      after: { data: () => ({
+        moderationStatus: "restricted",
+        moderationReason: "Policy review",
+        creatorId: "creator",
+      }) },
+    },
+  };
+  await triggers.kirariModerationChanged(event);
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-2",
+    data: {
+      before: { data: () => ({ moderationStatus: "restricted" }) },
+      after: { data: () => ({ moderationStatus: "restricted", creatorId: "creator" }) },
+    },
+  });
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-3",
+    data: {
+      before: { data: () => ({ moderationStatus: "review_pending" }) },
+      after: { data: () => ({ moderationStatus: "approved", creatorId: "creator" }) },
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.equal(calls[0].type, "kirari_moderation_update");
+  assert.equal(calls[0].destination, "/notifications");
+});
