@@ -1697,8 +1697,8 @@ function createKirariDomain({
     requireModerator(request);
     const audioId = inputId(request.data?.audioId, "audioId");
     const decision = request.data?.decision;
-    if (decision !== "approved" && decision !== "rejected") {
-      fail("invalid-argument", "Audio decision must be approved or rejected.");
+    if (!["approved", "rejected", "restricted"].includes(decision)) {
+      fail("invalid-argument", "Audio decision must be approved, rejected or restricted.");
     }
     const audioRef = db.collection("kirariAudio").doc(audioId);
     const queueRef = db.collection("kirariModerationQueue").doc("audio_" + audioId);
@@ -1711,6 +1711,7 @@ function createKirariDomain({
         status: decision,
         allowReuse: decision === "approved",
         moderationStatus: decision,
+        moderationReason: decision === "restricted" ? "moderator_restriction" : null,
         reviewedBy: request.auth.uid,
         reviewedAt: FieldValue.serverTimestamp(),
       });
@@ -1728,8 +1729,8 @@ function createKirariDomain({
     requireModerator(request);
     const reelId = inputString(request.data?.reelId, 128, "reelId");
     const decision = request.data?.decision;
-    if (!["approved", "rejected"].includes(decision)) {
-      fail("invalid-argument", "Decision must be approved or rejected.");
+    if (!["approved", "rejected", "restricted"].includes(decision)) {
+      fail("invalid-argument", "Decision must be approved, rejected or restricted.");
     }
     const commentId = request.data?.commentId
       ? inputId(request.data.commentId, "commentId") : null;
@@ -1744,8 +1745,9 @@ function createKirariDomain({
           fail("failed-precondition", "This comment is not awaiting moderation review.");
         }
         tx.update(commentRef, {
-          status: decision === "approved" ? "published" : "rejected",
+          status: decision === "approved" ? "published" : decision,
           moderationStatus: decision,
+          moderationReason: decision === "restricted" ? "moderator_restriction" : null,
           reviewedBy: request.auth.uid,
           reviewedAt: FieldValue.serverTimestamp(),
         });
@@ -1771,11 +1773,12 @@ function createKirariDomain({
           fail("failed-precondition", "This video is not awaiting moderation review.");
         }
         reviewedReel = reel.data();
-        const nextStatus = decision === "approved" ? "published" : "rejected";
+        const nextStatus = decision === "rejected" ? "rejected" : "published";
         assertTransition(reel.data()?.status, nextStatus);
         tx.update(reelRefValue, {
           status: nextStatus,
           moderationStatus: decision,
+          moderationReason: decision === "restricted" ? "moderator_restriction" : null,
           moderationReviewedBy: request.auth.uid,
           moderationReviewedAt: FieldValue.serverTimestamp(),
         });
@@ -1784,7 +1787,7 @@ function createKirariDomain({
           resolvedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
       });
-      if (decision === "rejected" && reviewedReel) {
+      if ((decision === "rejected" || decision === "restricted") && reviewedReel) {
         await revokeReelDownloadTokens(reviewedReel);
       }
     }
