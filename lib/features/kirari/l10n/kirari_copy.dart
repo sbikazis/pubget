@@ -223,5 +223,44 @@ final class KirariCopy {
     'Watch this Kirari video:\n$content',
     'شاهد فيديو كيراري هذا:\n$content',
   );
+  String get giveRespect => _strings.pick('Give Respect', 'امنح احترامًا');
+  String get give => _strings.pick('Give', 'منح');
+  String get blockCreator => _strings.pick('Block creator', 'حظر صانع المحتوى');
+  String get noCommentsYet => _strings.pick('No comments yet.', 'لا توجد تعليقات بعد.');
+  String get loading => _strings.pick('Loading…', 'جارٍ التحميل…');
+  String get loadMoreComments => _strings.pick('Load more comments', 'تحميل المزيد من التعليقات');
+  String get creator => _strings.pick('Creator', 'صانع المحتوى');
+  String get likeComment => _strings.pick('Like comment', 'أعجبني التعليق');
+  String get unlikeComment => _strings.pick('Unlike comment', 'إلغاء الإعجاب بالتعليق');
+  String get deleteComment => _strings.pick('Delete comment', 'حذف التعليق');
+  String get reportComment => _strings.pick('Report comment', 'الإبلاغ عن التعليق');
+  String replyingTo(String username) => _strings.pick('Replying to @$username', 'الرد على @$username');
+  String get likeUpdateFailed => _strings.pick('Could not update your like. Try again.', 'تعذّر تحديث إعجابك. حاول مجددًا.');
+  String get saveUpdateFailed => _strings.pick('Could not update your saved videos. Try again.', 'تعذّر تحديث الفيديوهات المحفوظة. حاول مجددًا.');
+  String get saved => _strings.pick('Saved', 'محفوظ');
+  String get originalAudioTitle => _strings.pick('Original audio', 'الصوت الأصلي');
+  String get savedVideos => _strings.pick('Saved videos', 'الفيديوهات المحفوظة');
+  String get refreshSavedVideos => _strings.pick('Refresh saved videos', 'تحديث الفيديوهات المحفوظة');
+  String get loadMoreSavedFailed => _strings.pick('Could not load more saved videos. Try again.', 'تعذّر تحميل المزيد من الفيديوهات المحفوظة. حاول مجددًا.');
+  String get removeSavedFailed => _strings.pick('Could not remove this saved video.', 'تعذّر إزالة هذا الفيديو من المحفوظات.');
+  String get videosSavedEmpty => _strings.pick('Videos you save will appear here.', 'ستظهر الفيديوهات التي تحفظها هنا.');
+  String get loadMore => _strings.pick('Load more', 'تحميل المزيد');
+  String get savedDrafts => _strings.pick('Saved drafts', 'المسودات المحفوظة');
+  String get chooseDraft => _strings.pick('Choose a draft to continue editing', 'اختر مسودة لمتابعة التعديل');
+  String get untitledVideoDraft => _strings.pick('Untitled video draft', 'مسودة فيديو بلا عنوان');
+  String get savedOnDevice => _strings.pick('Saved on this device', 'محفوظ على هذا الجهاز');
+  String get uploadQueued => _strings.pick('Upload queued. You can continue using Pubget.', 'تمت إضافة الرفع إلى قائمة الانتظار. يمكنك مواصلة استخدام Pubget.');
+  String get uploadAddedToQueue => _strings.pick('Kirari upload added to the global queue.', 'تمت إضافة رفع كيراري إلى قائمة الرفع العامة.');
+  String get noReusableAudio => _strings.pick('No approved reusable audio is available yet.', 'لا يوجد صوت معتمد قابل لإعادة الاستخدام حتى الآن.');
+  String get loadMoreAudio => _strings.pick('Load more audio', 'تحميل المزيد من المقاطع الصوتية');
+  String get cropHorizontal => _strings.pick('Crop position — horizontal', 'موضع القص — أفقي');
+  String get cropVertical => _strings.pick('Crop position — vertical', 'موضع القص — عمودي');
+  String get filterOriginal => _strings.pick('Original', 'أصلي');
+  String get filterWarm => _strings.pick('Warm', 'دافئ');
+  String get filterCool => _strings.pick('Cool', 'بارد');
+  String get filterMono => _strings.pick('Mono', 'أحادي اللون');
+  String get filterVivid => _strings.pick('Vivid', 'زاهٍ');
+  String savedDraftsCount(int count) => _strings.pick('$count saved drafts', '$count مسودات محفوظة');
+
 
 }
