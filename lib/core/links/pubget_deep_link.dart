@@ -64,6 +64,7 @@ final class PubgetDeepLink {
     'kirari_comment_like': {'/reel', '/kirari/reel'},
     'kirari_appeal_approved': {'/reel', '/kirari/reel'},
     'kirari_appeal_rejected': {'/reel', '/kirari/reel'},
+    'kirari_mention': {'/reel', '/kirari/reel'},
     'kirari_moderation_update': {'/notifications'},
     'edit_published': {'/reel', '/edits'},
     'edit_failed': {'/reel', '/edits'},
