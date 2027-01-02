@@ -458,6 +458,37 @@ test("submitAction is idempotent and rejects impersonation", async () => {
   );
 });
 
+test("submitGameAction rejects a stale stateVersion without writing an action", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "emojiAnimeGuess", title: "Versioned", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  await games.startGame({ auth: { uid: "alice" }, data: { gameId: created.gameId } });
+  const game = db.store.get(`games/${created.gameId}`);
+  const currentPlayer = game.publicState.currentPlayerId;
+  const staleVersion = game.stateVersion - 1;
+  await assert.rejects(
+    games.submitGameAction({
+      auth: { uid: currentPlayer },
+      data: {
+        gameId: created.gameId,
+        actionType: "guess",
+        payload: { animeId: "jikan:1001", stateVersion: staleVersion },
+        clientActionId: "stale-action",
+      },
+    }),
+    (error) => error.code === "aborted",
+  );
+  assert.equal(
+    [...db.store.keys()].filter((path) => path.startsWith(`games/${created.gameId}/actions/`)).length,
+    0,
+  );
+  assert.equal(db.store.get(`games/${created.gameId}`).stateVersion, game.stateVersion);
+});
+
 test("non-members cannot join and cannot force completion", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
