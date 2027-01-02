@@ -264,3 +264,7 @@ Changes committed on the same audit branch:
 - Added Flutter registry assertions for all three defaults and server assertions for the Guess Character single-match contract.
 - Added per-engine timer bounds to server normalization (Anime Chain 12–60 seconds; Emoji Anime Guess 12–45 seconds) so a lobby cannot persist timer settings that its engine silently clamps differently.
 - Closed an Emoji Anime Guess roster authorization gap: the engine now requires the actor to appear in the server-owned `playerOrder` before accepting a guess, preventing an authenticated group member with a stray participant record from scoring or prematurely advancing a round. Added an integration regression test.
+### CI regression repair — Guess Character create UI
+- The first full Flutter CI run after the engine configuration alignment failed in the existing `product_engines_screens_test.dart` check: the create sheet no longer rendered its Rules section because it incorrectly treated `usesRounds` as a prerequisite for all scoring-game settings.
+- Updated the create sheet to show Rules for every scoring game, while only showing the rounds selector for games whose engine actually uses rounds. Configuration edits now preserve the registered `usesRounds` capability instead of forcing it to true.
+- Updated the regression test to explicitly assert that Guess Character's Rules section remains visible. This addresses the observed failure without disabling or weakening tests.
