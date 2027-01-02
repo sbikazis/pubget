@@ -59,17 +59,23 @@ class _HashtagPageState extends State<HashtagPage> {
     } else {
       setState(() { _loadingMore = true; _error = null; });
     }
+
+    List<Edit> legacy = _reels;
+    if (reset) {
+      try {
+        final result = await context.read<EditsRepository>()
+            .getEditsByHashtag(_normalizedTag);
+        legacy = result.valueOrNull ?? const <Edit>[];
+      } catch (_) {
+        legacy = const <Edit>[];
+      }
+    }
+
     try {
       final kirari = await context.read<KirariRepository>().getHashtagFeed(
         hashtag: _normalizedTag,
         cursor: reset ? null : _cursor,
       );
-      List<Edit> legacy = _reels;
-      if (reset) {
-        final result = await context.read<EditsRepository>()
-            .getEditsByHashtag(_normalizedTag);
-        legacy = result.valueOrNull ?? const <Edit>[];
-      }
       if (!mounted) return;
       setState(() {
         _reels = legacy;
@@ -82,13 +88,15 @@ class _HashtagPageState extends State<HashtagPage> {
         _context = kirari.context;
         _loading = false;
         _loadingMore = false;
+        _error = null;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _reels = legacy;
         _loading = false;
         _loadingMore = false;
-        _error = 'Could not load this hashtag. Please retry.';
+        _error = 'Could not load Kirari hashtag videos. Please retry.';
       });
     }
   }
@@ -216,11 +224,18 @@ class _HashtagPageState extends State<HashtagPage> {
                           ),
                       ],
                     ],
-                    if (_error != null)
+                    if (_error != null) ...<Widget>[
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                         child: Text(_error!, textAlign: TextAlign.center),
                       ),
+                      Center(
+                        child: TextButton(
+                          onPressed: () => _load(reset: true),
+                          child: const Text('Retry'),
+                        ),
+                      ),
+                    ],
                     if (_hasMore)
                       Center(
                         child: TextButton.icon(
