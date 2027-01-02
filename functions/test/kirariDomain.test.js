@@ -538,12 +538,16 @@ test("Kirari moderation workflows accept moderators while audio publishing stays
   });
   const db = {
     collection(name) {
-      if (name === "kirariModerationQueue") return {
+      if (name === "kirariModerationQueue" || name === "kirariAppeals") return {
         doc: (id) => makeRef(name + "/" + id),
         where() { return this; },
         orderBy() { return this; },
         limit() { return this; },
-        get: async () => ({ docs: [] }),
+        get: async () => ({
+          docs: name === "kirariAppeals"
+            ? [{ id: "reel-1_creator", data: () => ({ ...appeal, uid: "creator" }) }]
+            : [],
+        }),
       };
       return { doc: (id) => makeRef(name + "/" + id) };
     },
@@ -563,7 +567,10 @@ test("Kirari moderation workflows accept moderators while audio publishing stays
   });
   const moderator = { uid: "moderator", token: { moderator: true, admin: false } };
   const queue = await domain.getModerationQueue({ auth: moderator, data: {} });
-  assert.deepEqual(queue.items, []);
+  assert.equal(queue.items.length, 1);
+  assert.equal(queue.items[0].contentType, "appeal");
+  assert.equal(queue.items[0].appealId, "reel-1_creator");
+  assert.equal(queue.items[0].creatorId, "creator");
   await domain.reviewContent({
     auth: moderator, data: { reelId: "reel-1", decision: "approved" },
   });
