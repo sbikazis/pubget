@@ -585,6 +585,17 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }
     try {
       await _repository.action(reelId, actionKind);
+      if (kind == 'not_interested' && index != null &&
+          index >= 0 && index < _items.length) {
+        await _stopPlayback();
+        setState(() => _items.removeAt(index));
+        if (_items.isEmpty) {
+          await _load(reset: true);
+        } else {
+          final nextIndex = index.clamp(0, _items.length - 1);
+          await _activate(nextIndex);
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       if (previous != null && index != null && index < _items.length) {
@@ -596,6 +607,25 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     } finally {
       _pendingActions.remove(pendingKey);
     }
+  }
+
+  Future<void> _stopPlayback() async {
+    _activationGeneration++;
+    _resumeAfterLifecycle = false;
+    final current = _controller;
+    _controller = null;
+    _reporter = null;
+    _reportTimer?.cancel();
+    _playbackWatchdog?.cancel();
+    current?.removeListener(_onPlaybackValueChanged);
+    if (current != null) {
+      KirariPlaybackCoordinator.release(current, resumePrevious: false);
+      await current.dispose();
+    }
+    final prefetch = _prefetchController;
+    _prefetchController = null;
+    _prefetchIndex = null;
+    if (prefetch != null) await prefetch.dispose();
   }
 
   Future<void> _blockCreator(String creatorId) async {
@@ -610,6 +640,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         );
         return;
       }
+      await _stopPlayback();
       await _load(reset: true);
     } catch (_) {
       if (mounted) {
@@ -797,6 +828,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                       if (value == 'mute') {
                         try {
                           await _repository.setCreatorMute(creatorId: reel.creatorId, muted: true);
+                          await _stopPlayback();
+                          await _load(reset: true);
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(copy.muteCreator)),
