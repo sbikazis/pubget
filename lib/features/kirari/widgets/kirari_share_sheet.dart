@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/links/pubget_links.dart';
+import '../../../core/loading/loading_state.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../groups/providers/chat_provider.dart';
 import '../../groups/providers/group_provider.dart';
@@ -102,8 +103,17 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
   Widget build(BuildContext context) {
     final copy = KirariCopy.of(context);
     final user = context.watch<AuthProvider>().currentUser;
-    final groups = context.watch<GroupProvider>().joinedGroups;
-    final chats = context.watch<PrivateChatListProvider>().visibleChats;
+    final groupProvider = context.watch<GroupProvider>();
+    final privateChats = context.watch<PrivateChatListProvider>();
+    final groups = groupProvider.joinedGroups;
+    final chats = privateChats.visibleChats;
+    final isLoading = groups.isEmpty && chats.isEmpty &&
+        (groupProvider.joinedState == LoadingState.initial ||
+            groupProvider.joinedState == LoadingState.loading ||
+            privateChats.state == LoadingState.initial ||
+            privateChats.state == LoadingState.loading);
+    final hasLoadError = groups.isEmpty && chats.isEmpty &&
+        (groupProvider.joinedFailure != null || privateChats.failure != null);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -125,6 +135,16 @@ class _KirariShareSheetState extends State<_KirariShareSheet> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(copy.signInRequired),
+              )
+            else if (isLoading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (hasLoadError)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(copy.shareLoadError),
               )
             else if (groups.isEmpty && chats.isEmpty)
               Padding(
