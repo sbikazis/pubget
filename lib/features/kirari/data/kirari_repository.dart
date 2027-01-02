@@ -25,6 +25,7 @@ const Set<String> _publicKirariReads = <String>{
   'getKirariReelsByAudio',
   'getKirariCreatorReels',
   'getKirariAudioLibrary',
+  'getKirariAudioTrack',
   'getKirariComments',
 };
 
