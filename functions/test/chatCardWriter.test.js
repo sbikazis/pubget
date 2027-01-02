@@ -103,6 +103,30 @@ test("activity contract maps lobby, started, and completed cards", () => {
     "completion must replace the original Join card");
 });
 
+test("MafiaStarted replaces the waiting Join card instead of leaving it actionable", () => {
+  const created = cardFromActivity({
+    domain: "mafia",
+    gameId: "mafia-1",
+    gameType: "mafia",
+    groupId: "group-1",
+    eventType: "GameCreated",
+    metadata: { minPlayers: 7, maxPlayers: 15 },
+  });
+  const started = cardFromActivity({
+    domain: "mafia",
+    gameId: "mafia-1",
+    gameType: "mafia",
+    groupId: "group-1",
+    eventType: "MafiaStarted",
+    metadata: {},
+  });
+  assert.equal(created.extra.gameActivity.kind, "created");
+  assert.match(created.text, /Tap to join/);
+  assert.equal(started.extra.gameActivity.kind, "started");
+  assert.equal(started.messageId, created.messageId);
+  assert.doesNotMatch(started.text, /Tap to join/);
+});
+
 test("admin writer posts a system-owned game card clients cannot forge", async () => {
   const db = createFakeDb({ "groups/group-1": { name: "G" } });
   const FieldValue = { serverTimestamp: () => ({ now: true }) };
