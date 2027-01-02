@@ -1010,8 +1010,9 @@ function createGamesDomain({
         return;
       }
       const maxPlayers = (current.configuration && current.configuration.maxPlayers) || 16;
-      if ((current.participantsCount || 0) >= maxPlayers &&
-          !(existing.exists && existing.data().leftAt)) {
+      // A player who previously left must obey the same capacity check as a
+      // first-time join. Re-entry must not create duplicate turn-order entries.
+      if ((current.participantsCount || 0) >= maxPlayers) {
         throw new HttpsError("failed-precondition", "This game is full.");
       }
       const now = FieldValue.serverTimestamp();
@@ -1026,7 +1027,7 @@ function createGamesDomain({
       });
       transaction.update(ref, {
         participantsCount: FieldValue.increment(1),
-        playerOrder: [...(current.playerOrder || []), uid],
+        playerOrder: [...new Set([...(current.playerOrder || []), uid])],
         stateVersion: (Number(current.stateVersion) || 0) + 1,
         updatedAt: now,
       });
