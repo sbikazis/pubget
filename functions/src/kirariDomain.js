@@ -1417,7 +1417,12 @@ function createKirariDomain({
         }
         if (data.status !== "deleted") {
           tx.update(commentRef, { status: "deleted", deletedAt: FieldValue.serverTimestamp() });
-          tx.update(ref, { commentsCount: FieldValue.increment(-1), "counters.comments": FieldValue.increment(-1) });
+          if (data.status === "published") {
+            tx.update(ref, {
+              commentsCount: FieldValue.increment(-1),
+              "counters.comments": FieldValue.increment(-1),
+            });
+          }
         }
       } else if (kind === "pin" || kind === "unpin") {
         if (reel.data().creatorId !== uid) {
@@ -1446,6 +1451,10 @@ function createKirariDomain({
             ...(reportCount >= 3 ? { status: "review_pending" } : {}),
           });
           if (reportCount >= 3) {
+            tx.update(ref, {
+              commentsCount: FieldValue.increment(-1),
+              "counters.comments": FieldValue.increment(-1),
+            });
             tx.set(db.collection("kirariModerationQueue").doc("comment_" + reelId + "_" + commentId), {
               contentType: "comment", reelId, commentId, status: "pending",
               reportCount, queuedAt: FieldValue.serverTimestamp(),
@@ -1719,6 +1728,12 @@ function createKirariDomain({
           reviewedBy: request.auth.uid,
           reviewedAt: FieldValue.serverTimestamp(),
         });
+        if (decision === "approved" && comment.data()?.status === "review_pending") {
+          tx.update(reelRefValue, {
+            commentsCount: FieldValue.increment(1),
+            "counters.comments": FieldValue.increment(1),
+          });
+        }
         tx.set(queueRef, {
           status: "resolved", decision, reviewedBy: request.auth.uid,
           resolvedAt: FieldValue.serverTimestamp(),
