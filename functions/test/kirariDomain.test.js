@@ -2654,12 +2654,16 @@ test("audio detail resolves one approved reusable track and rejects hidden track
   const domain = createKirariDomain({
     db: {
       collection(name) {
-        return { doc: (id) => ({
-          async get() {
-            const data = records.get(`${name}/${id}`);
-            return { exists: data != null, data: () => data },
+        return {
+          doc(id) {
+            return {
+              async get() {
+                const data = records.get(name + "/" + id);
+                return { exists: data != null, data: () => data };
+              },
+            };
           },
-        }) };
+        };
       },
     },
     FieldValue: {},
@@ -2674,7 +2678,6 @@ test("audio detail resolves one approved reusable track and rejects hidden track
     (error) => error.code === "not-found",
   );
 });
-
 test("audio reports are idempotent per account and suspend reuse at the review threshold", async () => {
   const values = new Map([
     ["kirariAudio/track-a", { status: "approved", allowReuse: true, reportsCount: 2 }],
