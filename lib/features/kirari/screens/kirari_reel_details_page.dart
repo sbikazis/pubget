@@ -469,7 +469,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
                                 for (final mention in reel.mentionMetadata)
                                   ActionChip(
                                     avatar: const Icon(Icons.alternate_email, size: 16),
-                                    label: Text(mention['username'] as String? ?? 'Pubget user'),
+                                    label: Text(mention['username'] as String? ?? KirariCopy.of(context).genericUser),
                                     onPressed: mention['id'] is String
                                         ? () => AppNavigation.go(context, PubgetLinks.profilePath(mention['id'] as String))
                                         : null,
