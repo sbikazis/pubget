@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
  
-import '../../mafia/providers/mafia_provider.dart';
 
 import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
@@ -250,7 +249,7 @@ class AvailableGamesSection extends StatelessWidget {
                   if (canCreate) ...[
                     const SizedBox(height: AppSpacing.sm),
                     PubgetPrimaryButton(
-                      onPressed: () async => _create(context, spec),
+                      onPressed: () => _create(context, spec),
                       semanticLabel: copy.createGame,
                       child: Text(
                         '${copy.createGame} ${spec.name}',
@@ -267,24 +266,10 @@ class AvailableGamesSection extends StatelessWidget {
     );
   }
 
-  Future<void> _create(BuildContext context, GameTypeSpec spec) async {
+  void _create(BuildContext context, GameTypeSpec spec) {
+    // The create page fills the draft from the registry, so the requested size
+    // always matches what the server will clamp to.
     final id = groupId;
-    if (spec.type == GameType.mafia) {
-      if (id == null) return;
-      // Mafia is listed in Game Center but deliberately bypasses the generic
-      // Games create page and generic games collection. Its own callable owns
-      // rank checks, the 7-15 lobby, role assignment and lifecycle.
-      final result = await context.read<MafiaProvider>().create(groupId: id);
-      if (!context.mounted) return;
-      result.fold(
-        onSuccess: (gameId) => AppNavigation.go(context, '/mafia/$gameId'),
-        onFailure: (failure) => ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(failure.message)),
-        ),
-      );
-      return;
-    }
-    // Generic games use the generic create page and lifecycle.
     final query = <String>[
       if (id != null) 'groupId=${Uri.encodeComponent(id)}',
       'type=${spec.type.name}',
@@ -292,7 +277,6 @@ class AvailableGamesSection extends StatelessWidget {
     ];
     AppNavigation.go(context, '/games/create?${query.join('&')}');
   }
-
   String _gameInfoLine(BuildContext context, GameTypeSpec spec) {
     final copy = GameCopy.of(context);
     final caps = spec.capabilities;
