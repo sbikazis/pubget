@@ -151,7 +151,7 @@ test("mafia lobby create is server-side and join is idempotent", async () => {
   await mafia.joinMafiaGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   await mafia.joinMafiaGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
   assert.equal(db.store.get(`mafia_games/${created.gameId}`).playersCount, 2);
-  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-created`);
+  const card = db.store.get(`groups/g1/messages/card-game-${created.gameId}-lifecycle`);
   assert.equal(card.type, "game");
   assert.equal(card.senderId, "system");
   assert.equal(card.gameActivity.kind, "created");
