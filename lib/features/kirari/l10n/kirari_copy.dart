@@ -211,5 +211,15 @@ final class KirariCopy {
   String get moderationSubmitDecision => _strings.pick('Submit decision', 'إرسال القرار');
   String get unknown => _strings.pick('Unknown', 'غير معروف');
   String get notProvided => _strings.pick('Not provided', 'غير متوفر');
+  String get shareToPubget => _strings.pick('Send to a Pubget conversation', 'إرسال إلى محادثة في Pubget');
+  String get noConversations => _strings.pick('No groups or private chats are available.', 'لا توجد مجموعات أو محادثات خاصة متاحة.');
+  String get groups => _strings.pick('Groups', 'المجموعات');
+  String get privateChats => _strings.pick('Private chats', 'المحادثات الخاصة');
+  String get shareSent => _strings.pick('Kirari link sent.', 'تم إرسال رابط كيراري.');
+  String get shareFailed => _strings.pick('Could not send the Kirari link. Please retry.', 'تعذّر إرسال رابط كيراري. حاول مجددًا.');
+  String shareMessage(String content) => _strings.pick(
+    'Watch this Kirari video:\n$content',
+    'شاهد فيديو كيراري هذا:\n$content',
+  );
 
 }
