@@ -80,7 +80,7 @@ class _AudioPageState extends State<AudioPage> {
       }
       final original = _oldest(reels);
       PublicProfile? creator;
-      final creatorId = audioTrack.creatorId ?? original?.displayCreatorId;
+      final creatorId = audioTrack?.creatorId ?? original?.displayCreatorId;
       if (creatorId != null) {
         try {
           final profiles = context.read<ProfileRepository>();
