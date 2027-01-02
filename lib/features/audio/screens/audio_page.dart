@@ -43,6 +43,7 @@ class _AudioPageState extends State<AudioPage> {
   KirariAudioTrack? _audioTrack;
   var _loading = true;
   String? _error;
+  var _kirariLoadFailed = false;
 
   @override
   void initState() {
@@ -64,10 +65,22 @@ class _AudioPageState extends State<AudioPage> {
   Future<void> _load() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
+      var kirariLoadFailed = false;
+      final kirariReelsFuture = context
+          .read<KirariRepository>()
+          .getReelsByAudio(widget.audioId)
+          .catchError((Object _) {
+        kirariLoadFailed = true;
+        return <KirariReel>[];
+      });
+      final audioTrackFuture = _loadAudioTrack().catchError((Object _) {
+        kirariLoadFailed = true;
+        return null;
+      });
       final results = await Future.wait([
         context.read<EditsRepository>().getEditsByAudio(widget.audioId),
-        context.read<KirariRepository>().getReelsByAudio(widget.audioId),
-        _loadAudioTrack(),
+        kirariReelsFuture,
+        audioTrackFuture,
       ]);
       final result = results[0] as dynamic;
       final kirariReels = results[1] as List<KirariReel>;
@@ -75,8 +88,8 @@ class _AudioPageState extends State<AudioPage> {
       if (!mounted) return;
       final reels = result.valueOrNull ?? const <Edit>[];
       if (result.failureOrNull != null &&
-          kirariReels.isEmpty && audioTrack == null) {
-        throw StateError('Legacy audio content could not be loaded.');
+          kirariLoadFailed && kirariReels.isEmpty && audioTrack == null) {
+        throw StateError('Audio content could not be loaded from either source.');
       }
       final original = _oldest(reels);
       PublicProfile? creator;
@@ -96,6 +109,7 @@ class _AudioPageState extends State<AudioPage> {
         _originalReel = original;
         _audioTrack = audioTrack;
         _creator = creator;
+        _kirariLoadFailed = kirariLoadFailed;
         _loading = false;
       });
     } catch (_) {
@@ -189,6 +203,13 @@ class _AudioPageState extends State<AudioPage> {
               padding: const EdgeInsets.all(AppSpacing.md),
               children: <Widget>[
                 _header(copy),
+                if (_kirariLoadFailed) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    copy.audioPartialLoadError,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 if (_reels.isEmpty && _kirariReels.isEmpty)
                   PubgetEmptyState(
