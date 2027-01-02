@@ -359,6 +359,40 @@ test("founder can create, members can join once, and start is idempotent", async
   );
 });
 
+test("startGame resumes an interrupted STARTING transition idempotently", async () => {
+  const db = createFakeDb(seedGroup());
+  const games = handlers(db);
+  const created = await games.createGame({
+    auth: { uid: "alice" },
+    data: { type: "guessCharacter", title: "Recover", groupId: "g1", creationSource: "group_chat" },
+  });
+  await games.joinGame({ auth: { uid: "bob" }, data: { gameId: created.gameId } });
+  db.store.set(`games/${created.gameId}`, {
+    ...db.store.get(`games/${created.gameId}`),
+    status: "STARTING",
+    currentPhase: "STARTING",
+    stateVersion: 1,
+    startedAt: new Date("2026-09-03T12:00:00Z"),
+  });
+
+  const recovered = await games.startGame({
+    auth: { uid: "alice" },
+    data: { gameId: created.gameId },
+  });
+  const game = db.store.get(`games/${created.gameId}`);
+  assert.equal(recovered.promoted, true);
+  assert.equal(game.status, "IN_PROGRESS");
+  assert.equal(game.publicState.engine, "guessCharacter");
+  assert.equal(game.stateVersion, 3);
+
+  const replay = await games.startGame({
+    auth: { uid: "alice" },
+    data: { gameId: created.gameId },
+  });
+  assert.equal(replay.promoted, false);
+  assert.equal(db.store.get(`games/${created.gameId}`).status, "IN_PROGRESS");
+});
+
 test("join after start and actions from non-participants are rejected", async () => {
   const db = createFakeDb(seedGroup());
   const games = handlers(db);
