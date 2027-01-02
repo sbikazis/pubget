@@ -1485,14 +1485,20 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
       return {
         doc: (id) => makeRef(`${collectionPath}/${id}`),
         where(field, operator, expected) {
-          return {
+          const filters = [[field, operator, expected]];
+          const query = {
             path: collectionPath,
             isQuery: true,
-            limit() { return this; },
+            where(nextField, nextOperator, nextExpected) {
+              filters.push([nextField, nextOperator, nextExpected]);
+              return query;
+            },
+            limit() { return query; },
             async get() {
               const docs = [...values.entries()]
                 .filter(([key, value]) => key.startsWith(collectionPath + "/") &&
-                  (operator !== "==" || value?.[field] === expected))
+                  filters.every(([filterField, filterOperator, filterExpected]) =>
+                    filterOperator !== "==" || value?.[filterField] === filterExpected))
                 .map(([key, value]) => ({
                   id: key.split("/").pop(),
                   data: () => ({ ...value }),
@@ -1500,6 +1506,7 @@ test("only the reel creator can pin or unpin a comment, and unpin is idempotent"
               return { docs };
             },
           };
+          return query;
         },
       };
     },
