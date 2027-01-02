@@ -14,6 +14,7 @@ import 'package:pubget/features/edits/repositories/edits_repository.dart';
 import 'package:pubget/features/hashtags/screens/hashtag_page.dart';
 import 'package:pubget/features/kirari/data/kirari_repository.dart';
 import 'package:pubget/features/reels/screens/reel_details_page.dart';
+import 'package:pubget/features/reels/screens/audio_picker_sheet.dart';
 
 import 'edits_test_support.dart';
 
@@ -166,6 +167,40 @@ void main() {
     expect(find.byKey(const ValueKey<String>('reel-tile-h3')), findsNothing);
   });
 
+  testWidgets('audio picker loads subsequent approved library pages', (
+    tester,
+  ) async {
+    final repository = _FakeKirariRepository();
+    var selectedAudioId = '';
+    await tester.pumpWidget(
+      Provider<KirariRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  final selected = await AudioPickerSheet.show(context);
+                  selectedAudioId = selected?.audioId ?? '';
+                },
+                child: const Text('Open audio picker'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open audio picker'));
+    await tester.pumpAndSettle();
+    expect(find.text('First track'), findsOneWidget);
+    await tester.tap(find.text('Load more audio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second track'), findsOneWidget);
+    await tester.tap(find.text('Second track'));
+    await tester.pumpAndSettle();
+    expect(selectedAudioId, 'track-2');
+  });
+
   testWidgets('audio surface with no reels shows the empty state', (
     tester,
   ) async {
@@ -261,6 +296,32 @@ class _FakeKirariRepository extends Fake implements KirariRepository {
 
   final List<KirariReel> audioReels;
   final Object? reelFailure;
+
+  @override
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  }) async {
+    final track = (id, title) => KirariAudioTrack(
+      id: id,
+      title: title,
+      artist: 'Artist',
+      license: 'CC BY 4.0',
+      attribution: 'Credit',
+      audioUrl: 'https://example.com/$id.mp3',
+    );
+    if (before == null) {
+      return KirariAudioLibraryPage(
+        tracks: [track('track-1', 'First track')],
+        hasMore: true,
+        nextCursor: 'track-1',
+      );
+    }
+    return KirariAudioLibraryPage(
+      tracks: [track('track-2', 'Second track')],
+      hasMore: false,
+    );
+  }
 
   @override
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24}) async =>
