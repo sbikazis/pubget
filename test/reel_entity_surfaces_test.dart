@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -258,6 +260,10 @@ class _FakeKirariRepository extends Fake implements KirariRepository {
   @override
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24}) async =>
       audioReels;
+
+  @override
+  Future<KirariAudioTrack> getAudioTrack(String audioId) async =>
+      throw HttpException('Kirari request failed (404): Audio track not found.');
 
   @override
   Future<KirariReel> getReel(String reelId) async {
