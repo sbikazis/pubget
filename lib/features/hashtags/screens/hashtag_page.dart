@@ -70,6 +70,7 @@ class _HashtagPageState extends State<HashtagPage> {
         legacy = const <Edit>[];
       }
     }
+    if (!mounted) return;
 
     try {
       final kirari = await context.read<KirariRepository>().getHashtagFeed(
