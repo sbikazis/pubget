@@ -576,11 +576,9 @@ function validateConfiguration(type, raw) {
   const max = type === "poll" ? POLL_OPTION_MAX : OPTION_MAX;
   const options = normalizeOptions(source, { min, max });
   if (!question || !options) return null;
-  if (type === "poll" && !options.every(
-    (item) => validEventImageReference(item.imageUrl),
-  )) {
-    return null;
-  }
+  // Master Spec §14.7: Poll option images are optional. When supplied,
+  // normalizeOptions has already validated the reference; text-only options
+  // remain valid and must not be rejected by the server.
   let maxSelections = 1;
   if (type === "poll" && allowMultiple) maxSelections = options.length;
   if (type === "question") {

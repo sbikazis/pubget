@@ -214,7 +214,7 @@ function recordingBuilder() {
   };
 }
 
-test("poll configuration requires two to seven options, each with an image", () => {
+test("poll configuration requires two to seven options and allows optional images", () => {
   const opt = (index, withImage = true) => ({
     label: `O${index}`,
     imageUrl: withImage ? `https://img.example/${index}.png` : "",
@@ -230,10 +230,12 @@ test("poll configuration requires two to seven options, each with an image", () 
     ),
     null,
   );
-  assert.equal(
-    validateConfiguration("poll", { question: "Q", options: [opt(1, false), opt(2)] }),
-    null,
+  const withoutImages = validateConfiguration(
+    "poll",
+    { question: "Text-only poll", options: [opt(1, false), opt(2, false)] },
   );
+  assert.ok(withoutImages);
+  assert.equal(withoutImages.options[0].imageUrl, "");
   const ok = validateConfiguration(
     "poll",
     { question: "Best opening?", options: [opt(1), opt(2)] },
@@ -1583,22 +1585,20 @@ test("theory without an anime still validates", () => {
   assert.equal(bad, null);
 });
 
-test("saveEventDraft rejects poll options without images", async () => {
+test("saveEventDraft accepts poll options without optional images", async () => {
   const db = createFakeDb(seedGroup());
   const events = handlers(db);
-  await assert.rejects(
-    events.saveEventDraft({
-      auth: { uid: "alice" },
-      data: {
-        type: "poll",
-        title: "No images",
-        groupId: "g1",
-        question: "Q?",
-        options: [{ label: "A", imageUrl: "" }, { label: "B", imageUrl: "" }],
-      },
-    }),
-    (error) => error.code === "invalid-argument",
-  );
+  const result = await events.saveEventDraft({
+    auth: { uid: "alice" },
+    data: {
+      type: "poll",
+      title: "Text poll",
+      groupId: "g1",
+      question: "Q?",
+      options: [{ label: "A", imageUrl: "" }, { label: "B", imageUrl: "" }],
+    },
+  });
+  assert.equal(result.status, "DRAFT");
 });
 
 test("reactToEvent tracks like/dislike counts and toggles off", async () => {
