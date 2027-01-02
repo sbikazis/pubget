@@ -25,6 +25,7 @@ const Set<String> _publicKirariReads = <String>{
   'getKirariReelsByAudio',
   'getKirariCreatorReels',
   'getKirariAudioLibrary',
+  'getKirariAudioTrack',
   'getKirariComments',
 };
 
@@ -241,10 +242,34 @@ class KirariFeedPageResult {
     this.items, {
     required this.hasMore,
     this.nextCursor,
+    this.context = const <String, dynamic>{},
   });
   final List<KirariReel> items;
   final bool hasMore;
   final Map<String, dynamic>? nextCursor;
+  final Map<String, dynamic> context;
+}
+
+class KirariCommentPage {
+  const KirariCommentPage({
+    required this.items,
+    required this.hasMore,
+    this.nextCursor,
+  });
+  final List<Map<String, dynamic>> items;
+  final bool hasMore;
+  final String? nextCursor;
+}
+
+class KirariAudioLibraryPage {
+  const KirariAudioLibraryPage({
+    required this.tracks,
+    required this.hasMore,
+    this.nextCursor,
+  });
+  final List<KirariAudioTrack> tracks;
+  final bool hasMore;
+  final String? nextCursor;
 }
 
 int _analyticsInt(Object? value) {
@@ -518,8 +543,19 @@ abstract interface class KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   });
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30});
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  });
+  Future<KirariAudioTrack> getAudioTrack(String audioId);
+  Future<void> reportAudioTrack(String audioId, {required String reason});
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  });
   Future<List<KirariReel>> getReelsByAudio(String audioId, {int limit = 24});
   Future<List<KirariReel>> getReelsByEntity({
     required String entityType,
@@ -543,14 +579,22 @@ abstract interface class KirariRepository {
     String? before,
     int limit = 30,
   });
+  Future<KirariCommentPage> getCommentsPage(
+    String reelId, {
+    String? before,
+    int limit = 30,
+  });
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   });
   Future<void> commentAction(String reelId, String commentId, String kind);
   Future<void> setCreatorMute({required String creatorId, required bool muted});
+  Future<void> resetRecommendationProfile();
   Future<List<Map<String, dynamic>>> getModerationQueue({int limit = 50});
   Future<void> reviewContent({
     required String reelId,
@@ -816,14 +860,21 @@ class FirebaseKirariRepository implements KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   }) async {
     final result = await _call('getKirariHashtagFeed', {
       'hashtag': hashtag,
       'limit': limit,
+      if (cursor?['id'] is String) 'before': cursor!['id'],
     });
+    final next = result['nextCursor'];
     return KirariFeedPageResult(
       await _resolveReels(result['items']),
       hasMore: result['hasMore'] == true,
+      nextCursor: next is String ? <String, dynamic>{'id': next} : null,
+      context: result['context'] is Map
+          ? Map<String, dynamic>.from(result['context'] as Map)
+          : const <String, dynamic>{},
     );
   }
 
@@ -992,8 +1043,18 @@ class FirebaseKirariRepository implements KirariRepository {
   }
 
   @override
-  Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async {
-    final result = await _call('getKirariAudioLibrary', {'limit': limit});
+  Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async =>
+      (await getAudioLibraryPage(limit: limit)).tracks;
+
+  @override
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  }) async {
+    final result = await _call('getKirariAudioLibrary', {
+      'limit': limit,
+      if (before != null) 'before': before,
+    });
     final raw = result['items'];
     final tracks = <KirariAudioTrack>[];
     if (raw is List) {
@@ -1008,11 +1069,60 @@ class FirebaseKirariRepository implements KirariRepository {
         tracks.add(KirariAudioTrack.fromMap(map, url));
       }
     }
-    return tracks;
+    return KirariAudioLibraryPage(
+      tracks: tracks,
+      hasMore: result['hasMore'] == true,
+      nextCursor: result['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<KirariAudioTrack> getAudioTrack(String audioId) async {
+    final result = await _call('getKirariAudioTrack', {'audioId': audioId});
+    final path = result['audioPath'] as String?;
+    if (path == null || path.isEmpty) {
+      throw StateError('Approved audio track has no media path.');
+    }
+    final url = await _downloadUrl(
+      path,
+      mediaBackend: result['mediaBackend'] as String?,
+    );
+    return KirariAudioTrack.fromMap(result, url);
+  }
+
+  @override
+  Future<void> reportAudioTrack(
+    String audioId, {
+    required String reason,
+  }) async {
+    await _call('reportKirariAudioTrack', {
+      'audioId': audioId,
+      'reason': reason,
+    });
+  }
+
+  @override
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  }) async {
+    await _call('reviewKirariAudioTrack', {
+      'audioId': audioId,
+      'decision': decision,
+    });
   }
 
   @override
   Future<List<Map<String, dynamic>>> getComments(
+    String reelId, {
+    String? before,
+    int limit = 30,
+  }) async => (await getCommentsPage(
+    reelId, before: before, limit: limit,
+  )).items;
+
+  @override
+  Future<KirariCommentPage> getCommentsPage(
     String reelId, {
     String? before,
     int limit = 30,
@@ -1021,22 +1131,32 @@ class FirebaseKirariRepository implements KirariRepository {
     if (before != null) payload['before'] = before;
     final result = await _call('getKirariComments', payload);
     final raw = result['items'];
-    return raw is List
-        ? raw
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList()
+    final items = raw is List
+        ? raw.whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item)).toList()
         : <Map<String, dynamic>>[];
+    return KirariCommentPage(
+      items: items,
+      hasMore: result['hasMore'] == true,
+      nextCursor: result['nextCursor'] as String?,
+    );
   }
 
   @override
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   }) async {
-    final payload = <String, dynamic>{'reelId': reelId, 'text': text};
+    final payload = <String, dynamic>{
+      'reelId': reelId,
+      'text': text,
+      'idempotencyKey': idempotencyKey,
+      'mentions': mentions,
+    };
     if (parentId != null) payload['parentId'] = parentId;
     if (stickerKey != null) payload['stickerKey'] = stickerKey;
     await _call('addKirariComment', payload);
@@ -1064,6 +1184,11 @@ class FirebaseKirariRepository implements KirariRepository {
       'creatorId': creatorId,
       'muted': muted,
     });
+  }
+
+  @override
+  Future<void> resetRecommendationProfile() async {
+    await _call('resetKirariRecommendationProfile', const <String, dynamic>{});
   }
 
   @override
@@ -1127,7 +1252,7 @@ class FirebaseKirariRepository implements KirariRepository {
 
     // If a previous attempt completed the object but the app stopped before
     // finalization, do not send the same durable local bytes twice.
-    if (await _sourceUploader.sourceExists(storagePath)) {
+    if (await _sourceUploader.sourceExists(storagePath, expectedSize: total)) {
       await _sourceUploader.clearSession(storagePath);
       onProgress(1);
       return;
@@ -1293,10 +1418,27 @@ class UnavailableKirariRepository implements KirariRepository {
   Future<KirariFeedPageResult> getHashtagFeed({
     required String hashtag,
     int limit = 8,
+    Map<String, dynamic>? cursor,
   }) async => throw _unavailable();
   @override
   Future<List<KirariAudioTrack>> getAudioLibrary({int limit = 30}) async =>
       throw _unavailable();
+  @override
+  Future<KirariAudioLibraryPage> getAudioLibraryPage({
+    int limit = 30,
+    String? before,
+  }) async => throw _unavailable();
+  @override
+  Future<KirariAudioTrack> getAudioTrack(String audioId) async =>
+      throw _unavailable();
+  @override
+  Future<void> reportAudioTrack(String audioId, {required String reason}) async =>
+      throw _unavailable();
+  @override
+  Future<void> reviewAudioTrack({
+    required String audioId,
+    required String decision,
+  }) async => throw _unavailable();
   @override
   Future<String> getPlaybackUrl(
     KirariReel reel, {
@@ -1365,11 +1507,19 @@ class UnavailableKirariRepository implements KirariRepository {
     int limit = 30,
   }) async => throw _unavailable();
   @override
+  Future<KirariCommentPage> getCommentsPage(
+    String reelId, {
+    String? before,
+    int limit = 30,
+  }) async => throw _unavailable();
+  @override
   Future<void> addComment(
     String reelId,
     String text, {
+    required String idempotencyKey,
     String? parentId,
     String? stickerKey,
+    List<String> mentions = const <String>[],
   }) async => throw _unavailable();
   @override
   Future<void> commentAction(
@@ -1382,6 +1532,8 @@ class UnavailableKirariRepository implements KirariRepository {
     required String creatorId,
     required bool muted,
   }) async => throw _unavailable();
+  @override
+  Future<void> resetRecommendationProfile() async => throw _unavailable();
   @override
   Future<KirariUploadSession> startUpload({
     required String caption,

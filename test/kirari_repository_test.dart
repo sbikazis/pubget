@@ -122,6 +122,7 @@ void main() {
       await repository.addComment(
         'reel-1',
         '',
+        idempotencyKey: 'sticker-comment-test-001',
         parentId: 'parent-1',
         stickerKey: 'reactions/heart',
       );

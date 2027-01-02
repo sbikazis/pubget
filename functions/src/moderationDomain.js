@@ -33,6 +33,9 @@ const REMOVABLE_KINDS = Object.freeze([
   "event",
   "editComment",
   "fanWorkComment",
+  "kirariReel",
+  "kirariComment",
+  "kirariAudio",
 ]);
 
 const REMOVABLE_KIND_SET = new Set(REMOVABLE_KINDS);
@@ -258,6 +261,18 @@ function createModerationDomain({
   function targetRefFor(kind, targetId, targetParentId) {
     if (kind === "edit") return db.collection("edits").doc(targetId);
     if (kind === "fanWork") return db.collection("fanWorks").doc(targetId);
+    if (kind === "kirariReel") return db.collection("kirari").doc(targetId);
+    if (kind === "kirariAudio") return db.collection("kirariAudio").doc(targetId);
+    if (kind === "kirariComment") {
+      if (!validId(targetParentId)) {
+        throw new HttpsError(
+          "invalid-argument",
+          "A Kirari comment takedown needs its parent reel id (targetParentId).",
+        );
+      }
+      return db.collection("kirari").doc(targetParentId)
+        .collection("comments").doc(targetId);
+    }
     if (kind === "event") return db.collection("events").doc(targetId);
     if (kind === "editComment" || kind === "fanWorkComment") {
       if (!validId(targetParentId)) {
@@ -324,6 +339,8 @@ function createModerationDomain({
       deletedAt: data.deletedAt == null ? null : data.deletedAt,
       mediaUrl: data.mediaUrl == null ? null : data.mediaUrl,
       thumbnailUrl: data.thumbnailUrl == null ? null : data.thumbnailUrl,
+      stickerKey: data.stickerKey == null ? null : data.stickerKey,
+      allowReuse: data.allowReuse == null ? null : data.allowReuse,
     };
   }
 
@@ -340,13 +357,23 @@ function createModerationDomain({
     // the text "hidden" only by a status flag means every client that already
     // holds the document keeps showing it.
     if (kind === "groupMessage" || kind === "privateMessage" ||
-        kind === "editComment" || kind === "fanWorkComment") {
+        kind === "editComment" || kind === "fanWorkComment" ||
+        kind === "kirariComment") {
       patch.text = null;
       patch.mediaUrl = null;
       patch.thumbnailUrl = null;
-      if (kind === "editComment" || kind === "fanWorkComment") {
+      if (kind === "editComment" || kind === "fanWorkComment" ||
+          kind === "kirariComment") {
         patch.deletedAt = FieldValue.serverTimestamp();
       }
+      if (kind === "kirariComment") {
+        patch.status = "removed";
+        patch.stickerKey = null;
+      }
+    }
+    if (kind === "kirariAudio") {
+      patch.status = "removed";
+      patch.allowReuse = false;
     }
     if (kind === "fanWork") {
       patch.visibility = "unpublished";
@@ -373,7 +400,14 @@ function createModerationDomain({
     if (!snapshot.exists) throw new HttpsError("not-found", "Content not found.");
 
     const current = snapshot.data() || {};
-    if (current.moderationStatus === "removed") {
+    if (kind.startsWith("kirari") && current.status === "deleted") {
+      throw new HttpsError(
+        "failed-precondition",
+        "Deleted Kirari content cannot be moderated.",
+      );
+    }
+    if (current.moderationStatus === "removed" ||
+        (kind === "kirariAudio" && current.status === "removed")) {
       return { ok: true, alreadyRemoved: true };
     }
 
@@ -384,6 +418,21 @@ function createModerationDomain({
       actorId: staff.uid,
       reason,
     });
+
+    if (kind === "kirariReel" || kind === "kirariComment" ||
+        kind === "kirariAudio") {
+      const queueId = kind === "kirariReel"
+        ? "reel_" + targetId.trim()
+        : kind === "kirariAudio"
+          ? "audio_" + targetId.trim()
+          : "comment_" + data.targetParentId + "_" + targetId.trim();
+      await db.collection("kirariModerationQueue").doc(queueId).set({
+        status: "removed",
+        decision: "removed",
+        reviewedBy: staff.uid,
+        resolvedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
 
     await writeAudit({
       actorId: staff.uid,
@@ -417,6 +466,12 @@ function createModerationDomain({
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new HttpsError("not-found", "Content not found.");
     const current = snapshot.data() || {};
+    if (kind.startsWith("kirari") && current.status === "deleted") {
+      throw new HttpsError(
+        "failed-precondition",
+        "Deleted Kirari content cannot be restored.",
+      );
+    }
 
     // Prefer the caller-supplied snapshot (the case row holds it) and fall back
     // to `approved`, which is the only status the read rules will serve. It
@@ -432,15 +487,28 @@ function createModerationDomain({
       moderatedAt: FieldValue.serverTimestamp(),
       moderatedBy: staff.uid,
       updatedAt: FieldValue.serverTimestamp(),
+      ...(kind === "kirariReel" ? { moderationResolutionSource: null } : {}),
     };
     if (kind === "groupMessage" || kind === "privateMessage" ||
-        kind === "editComment" || kind === "fanWorkComment") {
+        kind === "editComment" || kind === "fanWorkComment" ||
+        kind === "kirariComment") {
       if (previous && typeof previous.text === "string") patch.text = previous.text;
       if (previous && typeof previous.mediaUrl === "string") patch.mediaUrl = previous.mediaUrl;
       if (previous && typeof previous.thumbnailUrl === "string") patch.thumbnailUrl = previous.thumbnailUrl;
-      if (kind === "editComment" || kind === "fanWorkComment") {
+      if (kind === "editComment" || kind === "fanWorkComment" ||
+          kind === "kirariComment") {
         patch.deletedAt = previous ? previous.deletedAt ?? null : null;
       }
+      if (kind === "kirariComment") {
+        patch.status = previous && typeof previous.status === "string"
+          ? previous.status : "published";
+        patch.stickerKey = previous ? previous.stickerKey ?? null : null;
+      }
+    }
+    if (kind === "kirariAudio") {
+      patch.status = previous && typeof previous.status === "string"
+        ? previous.status : "approved";
+      patch.allowReuse = previous ? previous.allowReuse === true : true;
     }
     if (kind === "fanWork" && previous && typeof previous.visibility === "string") {
       patch.visibility = previous.visibility;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -41,6 +42,8 @@ class _AudioPageState extends State<AudioPage> {
   Edit? _originalReel;
   KirariAudioTrack? _audioTrack;
   var _loading = true;
+  String? _error;
+  var _kirariLoadFailed = false;
 
   @override
   void initState() {
@@ -48,56 +51,113 @@ class _AudioPageState extends State<AudioPage> {
     unawaited(_load());
   }
 
-  Future<List<KirariAudioTrack>> _loadAudioTracks() async {
+  Future<KirariAudioTrack?> _loadAudioTrack() async {
     try {
-      return await context.read<KirariRepository>().getAudioLibrary(limit: 50);
-    } catch (_) {
-      return <KirariAudioTrack>[];
+      return await context.read<KirariRepository>().getAudioTrack(widget.audioId);
+    } on HttpException catch (error) {
+      // A legacy Edits audio ID may have no Kirari catalog document. Other
+      // failures remain visible instead of being mistaken for an empty track.
+      if (error.message.contains('(404)')) return null;
+      rethrow;
     }
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final results = await Future.wait([
-      context.read<EditsRepository>().getEditsByAudio(widget.audioId),
-      context.read<KirariRepository>().getReelsByAudio(widget.audioId)
-          .catchError((_) => <KirariReel>[]),
-      _loadAudioTracks(),
-    ]);
-    final result = results[0] as dynamic;
-    final kirariReels = results[1] as List<KirariReel>;
-    final audioTracks = results[2] as List<KirariAudioTrack>;
-    KirariAudioTrack? audioTrack;
-    for (final track in audioTracks) {
-      if (track.id == widget.audioId) {
-        audioTrack = track;
-        break;
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      var kirariLoadFailed = false;
+      final kirariReelsFuture = context
+          .read<KirariRepository>()
+          .getReelsByAudio(widget.audioId)
+          .catchError((Object _) {
+        kirariLoadFailed = true;
+        return <KirariReel>[];
+      });
+      final audioTrackFuture = _loadAudioTrack().catchError((Object _) {
+        kirariLoadFailed = true;
+        return null;
+      });
+      final results = await Future.wait([
+        context.read<EditsRepository>().getEditsByAudio(widget.audioId),
+        kirariReelsFuture,
+        audioTrackFuture,
+      ]);
+      final result = results[0] as dynamic;
+      final kirariReels = results[1] as List<KirariReel>;
+      final audioTrack = results[2] as KirariAudioTrack?;
+      if (!mounted) return;
+      final reels = result.valueOrNull ?? const <Edit>[];
+      if (result.failureOrNull != null &&
+          kirariLoadFailed && kirariReels.isEmpty && audioTrack == null) {
+        throw StateError('Audio content could not be loaded from either source.');
+      }
+      final original = _oldest(reels);
+      PublicProfile? creator;
+      final creatorId = audioTrack?.creatorId ?? original?.displayCreatorId;
+      if (creatorId != null) {
+        try {
+          final profiles = context.read<ProfileRepository>();
+          creator = (await profiles.getPublicProfile(creatorId)).valueOrNull;
+        } catch (_) {
+          // Creator profile is supplemental; the canonical audio record remains visible.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _reels = reels;
+        _kirariReels = kirariReels;
+        _originalReel = original;
+        _audioTrack = audioTrack;
+        _creator = creator;
+        _kirariLoadFailed = kirariLoadFailed;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Could not load this audio track. Please retry.';
+      });
+    }
+  }
+
+  Future<void> _reportAudio() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final controller = TextEditingController();
+        return AlertDialog(
+          title: const Text('Report audio'),
+          content: TextField(
+            controller: controller,
+            maxLength: 200,
+            decoration: const InputDecoration(hintText: 'Describe the rights or content issue'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('Submit report'),
+            ),
+          ],
+        );
+      },
+    );
+    if (reason == null || reason.isEmpty || !mounted) return;
+    try {
+      await context.read<KirariRepository>().reportAudioTrack(widget.audioId, reason: reason);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Audio report submitted.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not submit the audio report. Please retry.')),
+        );
       }
     }
-    if (!mounted) return;
-    final reels = result.valueOrNull ?? const <Edit>[];
-    final original = _oldest(reels);
-    PublicProfile? creator;
-    final creatorId = audioTrack?.creatorId ?? (original?.displayCreatorId);
-    if (creatorId != null) {
-      try {
-        final profiles = context.read<ProfileRepository>();
-        creator = (await profiles.getPublicProfile(
-          creatorId,
-        )).valueOrNull;
-      } catch (_) {
-        creator = null;
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _reels = reels;
-      _kirariReels = kirariReels;
-      _originalReel = original;
-      _audioTrack = audioTrack;
-      _creator = creator;
-      _loading = false;
-    });
   }
 
   Edit? _oldest(List<Edit> reels) {
@@ -124,10 +184,32 @@ class _AudioPageState extends State<AudioPage> {
       ),
       body: _loading
           ? const PubgetPageLoading()
-          : ListView(
+          : _error != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: AppSpacing.sm),
+                      FilledButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              : ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: <Widget>[
                 _header(copy),
+                if (_kirariLoadFailed) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    copy.audioPartialLoadError,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 if (_reels.isEmpty && _kirariReels.isEmpty)
                   PubgetEmptyState(
@@ -225,6 +307,13 @@ class _AudioPageState extends State<AudioPage> {
         ),
         if (_audioTrack != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            key: const Key('report-kirari-audio'),
+            onPressed: _reportAudio,
+            icon: const Icon(Icons.flag_outlined),
+            label: const Text('Report audio'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           FilledButton.icon(
           key: const Key('use-kirari-audio'),
           onPressed: () => AppNavigation.go(

@@ -9,6 +9,7 @@ import '../../../core/widgets/pubget_design_system.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../../authentication/providers/onboarding_provider.dart';
 import '../../notifications/widgets/notification_preferences_card.dart';
+import '../../kirari/data/kirari_repository.dart';
 import '../settings_provider.dart';
 import '../widgets/language_picker.dart';
 
@@ -80,6 +81,23 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           const NotificationPreferencesCard(),
           const SizedBox(height: AppSpacing.xl),
+          Text(copy.recommendations, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          PubgetCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(copy.kirariResetTitle),
+              subtitle: Text(copy.kirariResetDescription),
+              trailing: IconButton(
+                tooltip: copy.kirariResetAction,
+                onPressed: auth.currentUser == null
+                    ? null
+                    : () => _resetKirariRecommendations(context, copy),
+                icon: const Icon(Icons.restart_alt),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
           Text(copy.appearance, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           PubgetCard(
@@ -143,6 +161,42 @@ class SettingsPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static Future<void> _resetKirariRecommendations(
+    BuildContext context,
+    AppStrings copy,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(copy.kirariResetConfirmTitle),
+        content: Text(copy.kirariResetConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(copy.kirariResetCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(copy.kirariResetAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await context.read<KirariRepository>().resetRecommendationProfile();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(copy.kirariResetSuccess)),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(copy.kirariResetFailure)),
+      );
+    }
   }
 
   static String _themeLabel(AppStrings copy, ThemeMode mode) => switch (mode) {

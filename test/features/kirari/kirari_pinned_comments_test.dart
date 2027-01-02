@@ -13,13 +13,23 @@ class _FakeCommentsRepository extends Fake implements KirariRepository {
   int calls = 0;
 
   @override
-  Future<List<Map<String, dynamic>>> getComments(
+  Future<KirariCommentPage> getCommentsPage(
     String reelId, {
     String? before,
     int limit = 30,
   }) async {
     calls++;
-    return before == null ? firstPage : nextPage;
+    return before == null
+        ? KirariCommentPage(
+            items: firstPage,
+            hasMore: nextPage.isNotEmpty,
+            nextCursor: nextPage.isEmpty ? null : 'c29',
+          )
+        : KirariCommentPage(
+            items: nextPage,
+            hasMore: false,
+            nextCursor: null,
+          );
   }
 
   @override

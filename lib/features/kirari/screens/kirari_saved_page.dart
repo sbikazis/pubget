@@ -9,6 +9,7 @@ import '../../../app/app_back_button.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../data/kirari_repository.dart';
+import '../l10n/kirari_copy.dart';
 
 class KirariSavedPage extends StatefulWidget {
   const KirariSavedPage({super.key});
@@ -83,7 +84,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not load more saved videos. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).loadMoreSavedFailed)),
       );
     } finally {
       if (mounted) setState(() => _loadingMore = false);
@@ -100,7 +101,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not remove this saved video.')),
+        SnackBar(content: Text(KirariCopy.of(context).removeSavedFailed)),
       );
     } finally {
       if (mounted) setState(() => _removing.remove(reel.id));
@@ -109,13 +110,14 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
 
   @override
   Widget build(BuildContext context) {
+    final copy = KirariCopy.of(context);
     return Scaffold(
       appBar: AppBar(
         leading: AppBackButton.maybeOf(context),
-        title: const Text('Saved videos'),
+        title: Text(copy.savedVideos),
         actions: [
           IconButton(
-            tooltip: 'Refresh saved videos',
+            tooltip: copy.refreshSavedVideos,
             onPressed: _loading || _loadingMore ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
@@ -130,12 +132,12 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                     children: [
                       Text(_error!),
                       const SizedBox(height: 12),
-                      FilledButton(onPressed: _load, child: const Text('Retry')),
+                      FilledButton(onPressed: _load, child: Text(copy.retry)),
                     ],
                   ),
                 )
               : _items.isEmpty
-                  ? const Center(child: Text('Videos you save will appear here.'))
+                  ? Center(child: Text(copy.videosSavedEmpty))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
@@ -155,7 +157,7 @@ class _KirariSavedPageState extends State<KirariSavedPage> {
                                     : OutlinedButton.icon(
                                         onPressed: _loadMore,
                                         icon: const Icon(Icons.expand_more),
-                                        label: const Text('Load more'),
+                                        label: Text(copy.loadMore),
                                       ),
                               ),
                             );

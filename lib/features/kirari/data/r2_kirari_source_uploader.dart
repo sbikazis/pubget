@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -135,16 +136,19 @@ class R2KirariSourceUploader {
   /// Returns true when a completed source already exists in R2. Used to avoid
   /// re-uploading a durable local file after the app was killed before
   /// finalization.
-  Future<bool> sourceExists(String storagePath) async {
+  Future<bool> sourceExists(String storagePath, {int? expectedSize}) async {
     final reelId = reelIdFromPath(storagePath);
     final response = await _client.send(
       http.Request('HEAD', _uri('/kirari/multipart/$reelId'))
         ..headers.addAll(
           await _authHeaders(const <String, String>{}, withContentType: false),
         ),
-    );
-    final result = await http.Response.fromStream(response);
-    if (result.statusCode == 200) return true;
+    ).timeout(const Duration(minutes: 2));
+    final result = await http.Response.fromStream(response).timeout(const Duration(minutes: 2));
+    if (result.statusCode == 200) {
+      final remoteSize = int.tryParse(result.headers['content-length'] ?? '');
+      return expectedSize == null || remoteSize == expectedSize;
+    }
     if (result.statusCode == 404) return false;
     throw HttpException(
       'Unable to check the Kirari upload (${result.statusCode}): ${result.body}',
@@ -170,8 +174,8 @@ class R2KirariSourceUploader {
       )
       ..bodyBytes = bytes;
     final response = await http.Response.fromStream(
-      await _client.send(request),
-    );
+      await _client.send(request).timeout(const Duration(minutes: 2)),
+    ).timeout(const Duration(minutes: 2));
     if (response.statusCode != 201) {
       throw HttpException(
         'Kirari cover upload failed (${response.statusCode}): ${response.body}',
@@ -239,7 +243,7 @@ class R2KirariSourceUploader {
     for (var attempt = 0; attempt < 2; attempt++) {
       var session = await _loadSession(storagePath, fingerprint, total);
       if (session == null) {
-        session = await _startSession(storagePath, reelId, total);
+        session = await _startSession(storagePath, reelId, total, restart: attempt > 0);
         await _saveSession(storagePath, fingerprint, session);
       }
       try {
@@ -253,19 +257,40 @@ class R2KirariSourceUploader {
           var retries = 0;
           late http.Response response;
           while (true) {
-            response = await _sendPart(
-              reelId: reelId,
-              uploadId: session['uploadId'] as String,
-              partNumber: parts.length + 1,
-              file: file,
-              start: uploaded,
-              endExclusive: end,
-            );
+            try {
+              response = await _sendPart(
+                reelId: reelId,
+                uploadId: session['uploadId'] as String,
+                partNumber: parts.length + 1,
+                file: file,
+                start: uploaded,
+                endExclusive: end,
+              );
+            } on SocketException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            } on http.ClientException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            } on TimeoutException {
+              if (retries >= 5) rethrow;
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
+              retries++;
+              continue;
+            }
             if (response.statusCode == 201) break;
             if (response.statusCode == 404 || response.statusCode == 410) {
               throw _MultipartSessionExpired();
             }
-            if (response.statusCode >= 500 && retries < 5) {
+            final retryable = response.statusCode == 408 ||
+                response.statusCode == 425 || response.statusCode == 429 ||
+                response.statusCode >= 500;
+            if (retryable && retries < 5) {
+              await Future<void>.delayed(Duration(milliseconds: 250 * (1 << retries)));
               retries++;
               continue;
             }
@@ -323,16 +348,20 @@ class R2KirariSourceUploader {
   Future<Map<String, dynamic>> _startSession(
     String storagePath,
     String reelId,
-    int total,
-  ) async {
-    final request = http.Request('POST', _uri('/kirari/multipart/$reelId'))
+    int total, {
+    bool restart = false,
+  }) async {
+    final request = http.Request(
+      'POST',
+      _uri('/kirari/multipart/$reelId', restart ? const {'restart': '1'} : null),
+    )
       ..headers.addAll(
         await _authHeaders(<String, String>{'X-Kirari-Size': total.toString()}),
       )
       ..body = '{}';
     final response = await http.Response.fromStream(
-      await _client.send(request),
-    );
+      await _client.send(request).timeout(const Duration(minutes: 2)),
+    ).timeout(const Duration(minutes: 2));
     if (response.statusCode != 201) {
       throw HttpException(
         'Unable to start the Kirari R2 upload (${response.statusCode}): ${response.body}',
@@ -372,8 +401,9 @@ class R2KirariSourceUploader {
               'Content-Length': (endExclusive - start).toString(),
             }, withContentType: false),
           );
-    final pending = _client.send(request);
-    await request.sink.addStream(file.openRead(start, endExclusive));
+    final pending = _client.send(request).timeout(const Duration(minutes: 2));
+    await request.sink.addStream(file.openRead(start, endExclusive))
+        .timeout(const Duration(minutes: 2));
     await request.sink.close();
     return http.Response.fromStream(await pending);
   }
@@ -390,7 +420,9 @@ class R2KirariSourceUploader {
           )
           ..headers.addAll(await _authHeaders(const <String, String>{}))
           ..body = jsonEncode(<String, dynamic>{'parts': parts});
-    return http.Response.fromStream(await _client.send(request));
+    return http.Response.fromStream(
+      await _client.send(request).timeout(const Duration(minutes: 2)),
+    ).timeout(const Duration(minutes: 2));
   }
 }
 

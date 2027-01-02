@@ -6,6 +6,7 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../l10n/edit_copy.dart';
 import '../providers/edit_upload_manager.dart';
+import '../../kirari/providers/kirari_upload_manager.dart';
 
 /// Single app-wide upload progress surface (YouTube-style).
 class GlobalEditUploadBar extends StatelessWidget {
@@ -325,9 +326,84 @@ class EditUploadOverlayHost extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          child: GlobalEditUploadBar(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const <Widget>[GlobalEditUploadBar(), GlobalKirariUploadBar()],
+          ),
         ),
       ],
+    );
+  }
+}
+
+
+class GlobalKirariUploadBar extends StatelessWidget {
+  const GlobalKirariUploadBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // The shared overlay is also mounted by lightweight hosts and tests that
+    // provide only the edit uploader. Kirari is optional in those contexts;
+    // the real app registers this provider at the application root.
+    final manager = context.watch<KirariUploadManager?>();
+    final job = manager?.primaryJob;
+    if (manager == null || job == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final failed = job.phase == KirariUploadPhase.failed;
+    final label = switch (job.phase) {
+      KirariUploadPhase.queued => 'Kirari · Queued',
+      KirariUploadPhase.uploading => 'Kirari · Uploading ${(job.progress * 100).round()}%',
+      KirariUploadPhase.processing => 'Kirari · Processing',
+      KirariUploadPhase.preparing => 'Kirari · Preparing',
+      KirariUploadPhase.published => 'Kirari · Published',
+      KirariUploadPhase.failed => 'Kirari · Failed',
+      KirariUploadPhase.cancelled => 'Kirari · Cancelled',
+    };
+    return Material(
+      color: scheme.surface,
+      elevation: 5,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              Icon(failed ? Icons.error_outline : Icons.cloud_upload_outlined,
+                  color: failed ? scheme.error : scheme.primary, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (job.phase == KirariUploadPhase.uploading)
+                      LinearProgressIndicator(value: job.progress),
+                    if (failed && job.error != null)
+                      Text(job.error!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              if (failed)
+                TextButton(
+                  onPressed: () => manager.retry(job.id),
+                  child: const Text('Retry'),
+                )
+              else if (job.phase == KirariUploadPhase.queued ||
+                  job.phase == KirariUploadPhase.uploading)
+                TextButton(
+                  onPressed: () => manager.cancel(job.id),
+                  child: const Text('Cancel'),
+                ),
+              TextButton(
+                onPressed: () => manager.setExpanded(!manager.expanded),
+                child: Text(manager.expanded ? 'Hide' : 'Details'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

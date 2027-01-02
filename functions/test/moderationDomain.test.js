@@ -386,6 +386,92 @@ test("a removed message stops carrying its payload", async () => {
   assert.equal(stored.moderationStatus, "removed");
 });
 
+test("Kirari reel takedown blocks media resolution and restores the exact prior state", async () => {
+  const db = createFakeDb({
+    "kirari/reel-1": {
+      creatorId: "creator",
+      status: "published",
+      moderationStatus: "approved",
+      moderationReason: null,
+      caption: "A reel",
+    },
+  });
+  const { domain } = handlers({ db });
+  const removed = await domain.removeContent({
+    ...staff(),
+    data: { kind: "kirariReel", targetId: "reel-1", reason: "policy_violation" },
+  });
+  assert.equal(db.store.get("kirari/reel-1").moderationStatus, "removed");
+  assert.equal(db.store.get("kirari/reel-1").status, "published");
+  assert.equal(db.store.get("kirariModerationQueue/reel_reel-1").status, "removed");
+  const restored = await domain.restoreContent({
+    ...staff(),
+    data: { kind: "kirariReel", targetId: "reel-1", previous: removed.previous },
+  });
+  assert.equal(restored.restoredTo, "approved");
+  assert.equal(db.store.get("kirari/reel-1").moderationStatus, "approved");
+});
+
+test("Kirari comment and audio takedowns hide content and can restore their previous state", async () => {
+  const db = createFakeDb({
+    "kirari/reel-1": { status: "published", moderationStatus: "approved" },
+    "kirari/reel-1/comments/comment-1": {
+      status: "published", text: "comment body", stickerKey: "wave",
+    },
+    "kirariAudio/audio-1": {
+      status: "approved", allowReuse: true, audioPath: "kirari-audio/audio-1/audio.mp3",
+    },
+  });
+  const { domain } = handlers({ db });
+  const commentRemoval = await domain.removeContent({
+    ...staff(),
+    data: { kind: "kirariComment", targetId: "comment-1", targetParentId: "reel-1" },
+  });
+  assert.equal(db.store.get("kirari/reel-1/comments/comment-1").status, "removed");
+  assert.equal(db.store.get("kirari/reel-1/comments/comment-1").text, null);
+  assert.equal(db.store.get("kirariModerationQueue/comment_reel-1_comment-1").status, "removed");
+  await domain.restoreContent({
+    ...staff(),
+    data: {
+      kind: "kirariComment", targetId: "comment-1", targetParentId: "reel-1",
+      previous: commentRemoval.previous,
+    },
+  });
+  assert.equal(db.store.get("kirari/reel-1/comments/comment-1").text, "comment body");
+  assert.equal(db.store.get("kirari/reel-1/comments/comment-1").stickerKey, "wave");
+
+  const audioRemoval = await domain.removeContent({
+    ...staff(),
+    data: { kind: "kirariAudio", targetId: "audio-1" },
+  });
+  assert.equal(db.store.get("kirariAudio/audio-1").status, "removed");
+  assert.equal(db.store.get("kirariAudio/audio-1").allowReuse, false);
+  assert.equal(db.store.get("kirariModerationQueue/audio_audio-1").status, "removed");
+  await domain.restoreContent({
+    ...staff(),
+    data: { kind: "kirariAudio", targetId: "audio-1", previous: audioRemoval.previous },
+  });
+  assert.equal(db.store.get("kirariAudio/audio-1").status, "approved");
+  assert.equal(db.store.get("kirariAudio/audio-1").allowReuse, true);
+});
+
+test("deleted Kirari reels cannot be restored by a moderation appeal", async () => {
+  const db = createFakeDb({
+    "kirari/reel-1": { status: "deleted", moderationStatus: "removed" },
+  });
+  const { domain } = handlers({ db });
+  await assert.rejects(
+    domain.restoreContent({
+      ...staff(),
+      data: {
+        kind: "kirariReel", targetId: "reel-1",
+        previous: { moderationStatus: "approved" },
+      },
+    }),
+    (error) => error.code === "failed-precondition",
+  );
+});
+
 test("an anime review takedown addresses the nested document", async () => {
   const { domain, db } = handlers({ db: createFakeDb(seedReport()) });
   const result = await domain.removeContent({
@@ -675,6 +761,9 @@ test("the exposed kind lists stay in sync with the supported set", () => {
     "fanWork",
     "fanWorkComment",
     "groupMessage",
+    "kirariAudio",
+    "kirariComment",
+    "kirariReel",
     "privateMessage",
   ]);
   assert.deepEqual([...REVIEW_KINDS].sort(), ["animeReview", "edit", "fanWork"]);

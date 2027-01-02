@@ -314,3 +314,139 @@ test("private messages do not notify a recipient after either side blocks the se
   });
   assert.equal(calls.length, 0);
 });
+
+
+test("Kirari appeal resolution notifies only the owner with a deterministic event id", async () => {
+  const { triggers, calls } = setup();
+  const event = {
+    id: "appeal-resolution-event-1",
+    params: { appealId: "reel-1_creator" },
+    data: {
+      before: { data: () => ({ status: "pending" }) },
+      after: { data: () => ({
+        status: "approved",
+        uid: "creator",
+        reelId: "reel-1",
+        resolvedBy: "moderator",
+        reviewNote: "Reviewed and restored",
+      }) },
+    },
+  };
+  await triggers.kirariAppealResolved(event);
+  await triggers.kirariAppealResolved(event);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.equal(calls[0].type, "kirari_appeal_approved");
+  assert.equal(calls[0].destination, "/reel/reel-1");
+  assert.equal(calls[0].id, calls[1].id);
+});
+
+test("Kirari moderation status changes notify the creator but ignore unchanged states", async () => {
+  const { triggers, calls } = setup();
+  const event = {
+    id: "moderation-event-1",
+    params: { reelId: "reel-1" },
+    data: {
+      before: { data: () => ({ moderationStatus: "approved" }) },
+      after: { data: () => ({
+        moderationStatus: "restricted",
+        moderationReason: "Policy review",
+        creatorId: "creator",
+      }) },
+    },
+  };
+  await triggers.kirariModerationChanged(event);
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-2",
+    data: {
+      before: { data: () => ({ moderationStatus: "restricted" }) },
+      after: { data: () => ({ moderationStatus: "restricted", creatorId: "creator" }) },
+    },
+  });
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-3",
+    data: {
+      before: { data: () => ({ moderationStatus: "review_pending" }) },
+      after: { data: () => ({ moderationStatus: "approved", creatorId: "creator" }) },
+    },
+  });
+  await triggers.kirariModerationChanged({
+    ...event,
+    id: "moderation-event-4",
+    data: {
+      before: { data: () => ({ moderationStatus: "restricted" }) },
+      after: { data: () => ({
+        moderationStatus: "approved",
+        moderationResolutionSource: "appeal",
+        creatorId: "creator",
+      }) },
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.equal(calls[0].type, "kirari_moderation_update");
+  assert.equal(calls[0].destination, "/notifications");
+  assert.equal(calls[1].body, "Your video was approved.");
+});
+
+test("Kirari comment and audio moderation changes notify only their owner", async () => {
+  const { triggers, calls } = setup();
+  await triggers.kirariCommentModerationChanged({
+    id: "comment-moderation-1",
+    params: { reelId: "reel-1", commentId: "comment-1" },
+    data: {
+      before: { data: () => ({ status: "published", moderationStatus: "approved" }) },
+      after: { data: () => ({
+        status: "removed",
+        moderationStatus: "removed",
+        authorId: "comment-author",
+      }) },
+    },
+  });
+  await triggers.kirariAudioModerationChanged({
+    id: "audio-moderation-1",
+    params: { audioId: "audio-1" },
+    data: {
+      before: { data: () => ({ status: "approved" }) },
+      after: { data: () => ({
+        status: "review_pending",
+        creatorId: "audio-creator",
+      }) },
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["comment-author"]);
+  assert.deepEqual(calls[1].recipientIds, ["audio-creator"]);
+  assert.equal(calls[0].type, "kirari_moderation_update");
+  assert.equal(calls[1].type, "kirari_moderation_update");
+  assert.equal(calls[0].destination, "/notifications");
+  assert.equal(calls[1].destination, "/notifications");
+});
+
+test("Kirari comment mentions notify eligible mentioned users without duplicating the creator alert", async () => {
+  const { triggers, calls } = setup({
+    "kirari/reel-1": {
+      creatorId: "creator",
+      status: "published",
+      moderationStatus: "approved",
+    },
+  });
+  await triggers.kirariComment({
+    params: { reelId: "reel-1", commentId: "comment-1" },
+    data: {
+      data: () => ({
+        status: "published",
+        authorId: "commenter",
+        text: "Nice edit",
+        mentions: ["mentioned-user", "creator", "commenter"],
+      }),
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].recipientIds, ["creator"]);
+  assert.deepEqual(calls[1].recipientIds, ["mentioned-user"]);
+  assert.equal(calls[1].type, "kirari_mention");
+  assert.equal(calls[1].destination, "/reel/reel-1");
+});

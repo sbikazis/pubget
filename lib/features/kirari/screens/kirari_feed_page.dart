@@ -10,14 +10,19 @@ import '../../../core/widgets/app_image_loader.dart';
 import '../../../app/app_router.dart';
 import '../../../core/links/pubget_links.dart';
 import '../../authentication/providers/auth_provider.dart';
+import '../../home/repositories/home_repository.dart';
+import '../../social/models/public_profile.dart';
+import '../../social/repositories/social_repository.dart';
 import '../../groups/data/sticker_catalog.dart';
 import '../../groups/widgets/sticker_picker_sheet.dart';
 
 import '../data/kirari_repository.dart';
+import '../data/kirari_playback_coordinator.dart';
 import '../data/kirari_video_cache.dart';
 import '../l10n/kirari_copy.dart';
 import 'kirari_upload_page.dart';
 import 'kirari_saved_page.dart';
+import '../widgets/kirari_share_sheet.dart';
 
 class KirariFeedPage extends StatefulWidget {
   const KirariFeedPage({super.key});
@@ -38,6 +43,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
   final KirariVideoCache _videoCache = KirariVideoCache();
   String _feedType = 'forYou';
   final List<KirariReel> _items = <KirariReel>[];
+  final Set<String> _pendingActions = <String>{};
   VideoPlayerController? _controller;
   VideoPlayerController? _prefetchController;
   int? _prefetchIndex;
@@ -45,6 +51,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
   static double? _measuredMbps;
   static DateTime? _measuredAt;
   Timer? _reportTimer;
+  Timer? _playbackWatchdog;
+  DateTime? _bufferingSince;
+  int _playbackRecoveryAttempts = 0;
+  bool _recoveringPlayback = false;
   int _activeIndex = 0;
   int _activationGeneration = 0;
   int _feedGeneration = 0;
@@ -78,6 +88,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
       _reportTimer?.cancel();
+      _playbackWatchdog?.cancel();
       final controller = _controller;
       _isAppForeground = false;
       _resumeAfterLifecycle =
@@ -91,7 +102,9 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       if (_resumeAfterLifecycle && controller != null &&
           controller.value.isInitialized) {
         _resumeAfterLifecycle = false;
+        KirariPlaybackCoordinator.claim(controller);
         unawaited(controller.play());
+        _startPlaybackWatchdog(controller, _activeIndex, _activationGeneration);
         _startReporter();
       }
     }
@@ -103,9 +116,14 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _activationGeneration++;
     _feedGeneration++;
     _reportTimer?.cancel();
+    _playbackWatchdog?.cancel();
     final controller = _controller;
     _controller = null;
-    if (controller != null) unawaited(controller.dispose());
+    controller?.removeListener(_onPlaybackValueChanged);
+    if (controller != null) {
+      KirariPlaybackCoordinator.release(controller);
+      unawaited(controller.dispose());
+    }
     final prefetch = _prefetchController;
     _prefetchController = null;
     if (prefetch != null) unawaited(prefetch.dispose());
@@ -272,6 +290,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _playbackError = null;
     _reportTimer?.cancel();
     final previous = _controller;
+    previous?.removeListener(_onPlaybackValueChanged);
+    if (previous != null) {
+      KirariPlaybackCoordinator.release(previous, resumePrevious: false);
+    }
     _controller = null;
     _reporter = null;
     if (previous != null) await previous.dispose();
@@ -295,6 +317,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
         return;
       }
       _controller = controller;
+      controller.addListener(_onPlaybackValueChanged);
       setState(() => _activeIndex = index);
       if (!controller.value.isInitialized) {
         await controller.initialize().timeout(const Duration(seconds: 20));
@@ -306,11 +329,13 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       }
       await controller.setLooping(true);
       if (_isAppForeground) {
+        KirariPlaybackCoordinator.claim(controller);
         await controller.play();
         _resumeAfterLifecycle = false;
       } else {
         _resumeAfterLifecycle = true;
       }
+      _startPlaybackWatchdog(controller, index, generation);
       if (controller.value.isPlaying) _cacheActiveReel(reel);
       final reporter = KirariPlaybackReporter(_repository, reel.id);
       try {
@@ -334,6 +359,11 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     } catch (_) {
       if (mounted && generation == _activationGeneration &&
           identical(_controller, controller)) {
+        _playbackWatchdog?.cancel();
+        controller?.removeListener(_onPlaybackValueChanged);
+        if (controller != null) {
+          KirariPlaybackCoordinator.release(controller, resumePrevious: false);
+        }
         _controller = null;
         setState(() => _playbackError = KirariCopy.of(context).playbackError);
       }
@@ -364,6 +394,68 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }));
   }
 
+  void _onPlaybackValueChanged() {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    if (controller.value.hasError) _schedulePlaybackRecovery(controller);
+    if (!controller.value.isBuffering) _bufferingSince = null;
+  }
+
+  void _startPlaybackWatchdog(
+    VideoPlayerController controller,
+    int index,
+    int generation,
+  ) {
+    _playbackWatchdog?.cancel();
+    _bufferingSince = null;
+    _playbackWatchdog = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || generation != _activationGeneration ||
+          !identical(_controller, controller)) {
+        _playbackWatchdog?.cancel();
+        return;
+      }
+      if (controller.value.hasError) {
+        _schedulePlaybackRecovery(controller);
+      } else if (controller.value.isBuffering) {
+        _bufferingSince ??= DateTime.now();
+        if (DateTime.now().difference(_bufferingSince!) >=
+            const Duration(seconds: 15)) {
+          _schedulePlaybackRecovery(controller);
+        }
+      } else {
+        _bufferingSince = null;
+      }
+    });
+  }
+
+  void _schedulePlaybackRecovery(VideoPlayerController controller) {
+    if (_recoveringPlayback || !mounted || !identical(_controller, controller)) {
+      return;
+    }
+    if (_playbackRecoveryAttempts >= 2) {
+      _playbackWatchdog?.cancel();
+      setState(() => _playbackError = KirariCopy.of(context).playbackError);
+      unawaited(controller.pause());
+      return;
+    }
+    _recoveringPlayback = true;
+    _playbackRecoveryAttempts++;
+    final index = _activeIndex;
+    _playbackWatchdog?.cancel();
+    unawaited(() async {
+      try {
+        await Future<void>.delayed(
+          Duration(milliseconds: 500 * _playbackRecoveryAttempts),
+        );
+        if (mounted && identical(_controller, controller)) {
+          await _activate(index);
+        }
+      } finally {
+        _recoveringPlayback = false;
+      }
+    }());
+  }
+
   void _startReporter() {
     _reportTimer?.cancel();
     _reportTimer = Timer.periodic(const Duration(seconds: 2), (_) {
@@ -385,7 +477,12 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     _controller = null;
     _reporter = null;
     _reportTimer?.cancel();
-    if (current != null) await current.dispose();
+    _playbackWatchdog?.cancel();
+    current?.removeListener(_onPlaybackValueChanged);
+    if (current != null) {
+      KirariPlaybackCoordinator.release(current, resumePrevious: false);
+      await current.dispose();
+    }
     final prefetch = _prefetchController;
     _prefetchController = null;
     _prefetchIndex = null;
@@ -456,7 +553,16 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     String kind, {
     int? index,
   }) async {
+    final normalizedKind = switch (kind) {
+      'like' || 'unlike' => 'like',
+      'save' || 'unsave' => 'save',
+      'not_interested' || 'undo_not_interested' => 'not_interested',
+      _ => kind,
+    };
+    final pendingKey = '$reelId:$normalizedKind';
+    if (!_pendingActions.add(pendingKey)) return;
     if (context.read<AuthProvider>().currentUser == null) {
+      _pendingActions.remove(pendingKey);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(KirariCopy.of(context).signInRequired)),
@@ -486,6 +592,18 @@ class _KirariFeedPageState extends State<KirariFeedPage>
     }
     try {
       await _repository.action(reelId, actionKind);
+      if (!mounted) return;
+      if (kind == 'not_interested' && index != null &&
+          index >= 0 && index < _items.length) {
+        await _stopPlayback();
+        setState(() => _items.removeAt(index));
+        if (_items.isEmpty) {
+          await _load(reset: true);
+        } else {
+          final nextIndex = index.clamp(0, _items.length - 1);
+          await _activate(nextIndex);
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       if (previous != null && index != null && index < _items.length) {
@@ -494,6 +612,51 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(KirariCopy.of(context).actionError)),
       );
+    } finally {
+      _pendingActions.remove(pendingKey);
+    }
+  }
+
+  Future<void> _stopPlayback() async {
+    _feedGeneration++;
+    _activationGeneration++;
+    _resumeAfterLifecycle = false;
+    final current = _controller;
+    _controller = null;
+    _reporter = null;
+    _reportTimer?.cancel();
+    _playbackWatchdog?.cancel();
+    current?.removeListener(_onPlaybackValueChanged);
+    if (current != null) {
+      KirariPlaybackCoordinator.release(current, resumePrevious: false);
+      await current.dispose();
+    }
+    final prefetch = _prefetchController;
+    _prefetchController = null;
+    _prefetchIndex = null;
+    if (prefetch != null) await prefetch.dispose();
+  }
+
+  Future<void> _blockCreator(String creatorId) async {
+    try {
+      final result = await context.read<SocialRepository>().blockUser(
+        otherUserId: creatorId,
+      );
+      if (!mounted) return;
+      if (!result.isSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).actionError)),
+        );
+        return;
+      }
+      await _stopPlayback();
+      await _load(reset: true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(KirariCopy.of(context).actionError)),
+        );
+      }
     }
   }
 
@@ -503,7 +666,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
-          title: const Text('Give Respect'),
+          title: Text(KirariCopy.of(context).giveRespect),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -515,8 +678,8 @@ class _KirariFeedPageState extends State<KirariFeedPage>
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: const Text('Give')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(KirariCopy.of(context).cancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, value.round()), child: Text(KirariCopy.of(context).give)),
           ],
         ),
       ),
@@ -664,7 +827,7 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                   Text('${reel.commentsCount}', style: const TextStyle(color: Colors.white)),
                   IconButton(
                     color: Colors.white,
-                    tooltip: 'Respect',
+                    tooltip: copy.giveRespect,
                     onPressed: () => _giveRespect(reel.creatorId),
                     icon: const Icon(Icons.volunteer_activism_outlined, size: 26),
                   ),
@@ -672,16 +835,66 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                     iconColor: Colors.white,
                     onSelected: (value) async {
                       if (value == 'mute') {
-                        await _repository.setCreatorMute(creatorId: reel.creatorId, muted: true);
+                        try {
+                          await _repository.setCreatorMute(creatorId: reel.creatorId, muted: true);
+                          await _stopPlayback();
+                          await _load(reset: true);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(copy.muteCreator)),
+                            );
+                          }
+                        } catch (_) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(copy.actionError)),
+                            );
+                          }
+                        }
+                      } else if (value == 'block') {
+                        await _blockCreator(reel.creatorId);
                       } else {
-                        await _runAction(reel.id, value);
+                        await _runAction(reel.id, value, index: index);
                       }
                     },
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'not_interested', child: Text(copy.notInterested)),
                       PopupMenuItem(value: 'mute', child: Text(copy.muteCreator)),
+                      PopupMenuItem(value: 'block', child: Text(copy.blockCreator)),
                       PopupMenuItem(value: 'report', child: Text(copy.report)),
                     ],
+                  ),
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: copy.shareToPubget,
+                    onPressed: () => KirariShareSheet.show(
+                      context,
+                      reelId: reel.id,
+                      caption: reel.caption,
+                    ),
+                    icon: const Icon(Icons.send_outlined, size: 24),
+                  ),
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: copy.share,
+                    onPressed: () async {
+                      final url = PubgetLinks.reel(reel.id);
+                      final shared = await PubgetLinks.shareWithResult(
+                        context,
+                        url: url,
+                        title: 'Pubget Reel',
+                        type: 'kirari_reel',
+                        text: PubgetLinks.editShareText(
+                          caption: reel.caption,
+                          url: url,
+                        ),
+                      );
+                      if (shared &&
+                          context.read<AuthProvider>().currentUser != null) {
+                        await _runAction(reel.id, 'share', index: index);
+                      }
+                    },
+                    icon: const Icon(Icons.share_outlined, size: 24),
                   ),
                   if (reel.audioId != null && reel.audioId!.isNotEmpty)
                     IconButton(
@@ -707,7 +920,10 @@ class _KirariFeedPageState extends State<KirariFeedPage>
                           ),
                           const SizedBox(height: 12),
                           FilledButton(
-                            onPressed: () => _activate(index),
+                            onPressed: () {
+            _playbackRecoveryAttempts = 0;
+            _activate(index);
+          },
                             child: Text(copy.retry),
                           ),
                         ],
@@ -737,6 +953,10 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
   bool _loadingMore = false;
   bool _hasMore = false;
   bool _sending = false;
+  String? _pendingCommentKey;
+  String? _pendingCommentPayload;
+  int _commentKeySequence = 0;
+  List<PublicProfile> _mentions = <PublicProfile>[];
   String? _nextCursor;
   String? _error;
   String? _replyToId;
@@ -758,12 +978,12 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
 
   Future<void> _load() async {
     try {
-      final comments = await widget.repository.getComments(widget.reel.id);
+      final page = await widget.repository.getCommentsPage(widget.reel.id);
       if (mounted) {
         setState(() {
-          _comments = comments;
-          _nextCursor = comments.isEmpty ? null : comments.last['id'] as String?;
-          _hasMore = comments.length >= 30;
+          _comments = page.items;
+          _nextCursor = page.nextCursor;
+          _hasMore = page.hasMore;
           _loading = false;
           _error = null;
         });
@@ -777,15 +997,19 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
     if (_loadingMore || !_hasMore || _nextCursor == null) return;
     setState(() => _loadingMore = true);
     try {
-      final page = await widget.repository.getComments(
-        widget.reel.id, before: _nextCursor,
+      final page = await widget.repository.getCommentsPage(
+        widget.reel.id,
+        before: _nextCursor,
       );
       if (!mounted) return;
       setState(() {
         final knownIds = _comments.map((item) => item['id']).toSet();
-        _comments = [..._comments, ...page.where((item) => !knownIds.contains(item['id']))];
-        _nextCursor = page.isEmpty ? null : page.last['id'] as String?;
-        _hasMore = page.length >= 30;
+        _comments = [
+          ..._comments,
+          ...page.items.where((item) => !knownIds.contains(item['id'])),
+        ];
+        _nextCursor = page.nextCursor;
+        _hasMore = page.hasMore;
         _error = null;
       });
     } catch (_) {
@@ -795,14 +1019,116 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
     }
   }
 
+  String _commentIdempotencyKey(String payload) {
+    if (_pendingCommentKey == null || _pendingCommentPayload != payload) {
+      _pendingCommentKey =
+          'comment_${DateTime.now().microsecondsSinceEpoch}_${++_commentKeySequence}';
+      _pendingCommentPayload = payload;
+    }
+    return _pendingCommentKey!;
+  }
+
+  Future<void> _chooseMention() async {
+    if (_sending || _mentions.length >= 20) return;
+    final repository = context.read<HomeRepository>();
+    final controller = TextEditingController();
+    var searching = false;
+    var results = <PublicProfile>[];
+    final selected = await showModalBottomSheet<PublicProfile>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16, right: 16, top: 12,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+            ),
+            child: SizedBox(
+              height: MediaQuery.of(context).size.height * .65,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      labelText: KirariCopy.of(context).searchPeople,
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.search),
+                        onPressed: () async {
+                          final query = controller.text.trim();
+                          if (query.isEmpty) return;
+                          updateSheet(() => searching = true);
+                          final result = await repository.search(query);
+                          if (!sheetContext.mounted) return;
+                          updateSheet(() {
+                            results = result.valueOrNull?.people ?? <PublicProfile>[];
+                            searching = false;
+                          });
+                        },
+                      ),
+                    ),
+                    onSubmitted: (query) async {
+                      if (query.trim().isEmpty) return;
+                      updateSheet(() => searching = true);
+                      final result = await repository.search(query.trim());
+                      if (!sheetContext.mounted) return;
+                      updateSheet(() {
+                        results = result.valueOrNull?.people ?? <PublicProfile>[];
+                        searching = false;
+                      });
+                    },
+                  ),
+                  if (searching) const LinearProgressIndicator(),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (context, index) {
+                        final profile = results[index];
+                        return ListTile(
+                          title: Text(profile.primaryName()),
+                          subtitle: Text(profile.username == null ? profile.uid : '@${profile.username}'),
+                          onTap: () => Navigator.of(sheetContext).pop(profile),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    if (!mounted || selected == null ||
+        _mentions.any((item) => item.uid == selected.uid)) return;
+    setState(() => _mentions = [..._mentions, selected]);
+  }
+
   Future<void> _send() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      await widget.repository.addComment(widget.reel.id, text, parentId: _replyToId);
+      await widget.repository.addComment(
+        widget.reel.id,
+        text,
+        idempotencyKey: _commentIdempotencyKey('text:$text|parent:$_replyToId|mentions:${_mentions.map((profile) => profile.uid).join(',')}'),
+        parentId: _replyToId,
+        mentions: _mentions.map((profile) => profile.uid).toList(),
+      );
       _controller.clear();
-      if (mounted) setState(() { _replyToId = null; _replyToAuthor = null; });
+      if (mounted) {
+        setState(() {
+          _replyToId = null;
+          _replyToAuthor = null;
+          _mentions = <PublicProfile>[];
+          _pendingCommentKey = null;
+          _pendingCommentPayload = null;
+        });
+      }
       await _load();
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not send comment. Please retry.');
@@ -822,10 +1148,20 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
       await widget.repository.addComment(
         widget.reel.id,
         '',
+        idempotencyKey: _commentIdempotencyKey('sticker:$key|parent:$_replyToId|mentions:${_mentions.map((profile) => profile.uid).join(',')}'),
         parentId: _replyToId,
         stickerKey: key,
+        mentions: _mentions.map((profile) => profile.uid).toList(),
       );
-      if (mounted) setState(() { _replyToId = null; _replyToAuthor = null; });
+      if (mounted) {
+        setState(() {
+          _replyToId = null;
+          _replyToAuthor = null;
+          _mentions = <PublicProfile>[];
+          _pendingCommentKey = null;
+          _pendingCommentPayload = null;
+        });
+      }
       await _load();
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not send comment. Please retry.');
@@ -855,7 +1191,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                 child: _loading
                     ? const PubgetPageLoading()
                     : _comments.isEmpty
-                        ? const Center(child: Text('No comments yet.'))
+                        ? Center(child: Text(copy.noCommentsYet))
                         : ListView.builder(
                             itemCount: _comments.length + (_hasMore ? 1 : 0),
                             itemBuilder: (context, index) {
@@ -869,7 +1205,7 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             child: CircularProgressIndicator(strokeWidth: 2),
                                           )
                                         : const Icon(Icons.expand_more),
-                                    label: Text(_loadingMore ? 'Loading…' : 'Load more comments'),
+                                    label: Text(_loadingMore ? copy.loading : copy.loadMoreComments),
                                   ),
                                 );
                               }
@@ -904,9 +1240,9 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                         label: Text(copy.pinnedComment),
                                       ),
                                     if (item['creatorComment'] == true)
-                                      const Chip(
+                                      Chip(
                                         visualDensity: VisualDensity.compact,
-                                        label: Text('Creator'),
+                                        label: Text(copy.creator),
                                       ),
                                   ],
                                 ),
@@ -932,18 +1268,30 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                         size: 19,
                                       ),
                                       onPressed: () async {
+                                        final wasLiked = item['viewerLiked'] == true;
+                                        final previousCount = (item['likesCount'] as num?)?.toInt() ?? 0;
+                                        setState(() {
+                                          _comments[index] = {
+                                            ...item,
+                                            'viewerLiked': !wasLiked,
+                                            'likesCount': wasLiked
+                                                ? (previousCount > 0 ? previousCount - 1 : 0)
+                                                : previousCount + 1,
+                                          };
+                                        });
                                         try {
                                           await widget.repository.commentAction(
                                             widget.reel.id,
                                             commentId,
-                                            item['viewerLiked'] == true
-                                                ? 'unlike'
-                                                : 'like',
+                                            wasLiked ? 'unlike' : 'like',
                                           );
                                           await _load();
                                         } catch (_) {
                                           if (mounted) {
-                                            setState(() => _error = 'Could not update comment like. Please retry.');
+                                            setState(() {
+                                              _comments[index] = item;
+                                              _error = 'Could not update comment like. Please retry.';
+                                            });
                                           }
                                         }
                                       },
@@ -969,7 +1317,9 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
                                             value: item['pinned'] == true ? 'unpin' : 'pin',
                                             child: Text(item['pinned'] == true ? copy.unpinComment : copy.pinComment),
                                           ),
-                                        const PopupMenuItem(value: 'report', child: Text('Report comment')),
+                                        if (authorId == widget.currentUserId || _isReelCreator)
+                                          PopupMenuItem(value: 'delete', child: Text(copy.deleteComment)),
+                                        PopupMenuItem(value: 'report', child: Text(copy.reportComment)),
                                       ],
                                     ),
                                   ],
@@ -982,15 +1332,38 @@ class _KirariCommentsSheetState extends State<KirariCommentsSheet> {
               if (_replyToId != null)
                 ListTile(
                   dense: true,
-                  title: Text('Replying to @${_replyToAuthor ?? ''}'),
+                  title: Text(copy.replyingTo(_replyToAuthor ?? '')),
                   trailing: IconButton(
                     onPressed: () => setState(() { _replyToId = null; _replyToAuthor = null; }),
                     icon: const Icon(Icons.close),
                   ),
                 ),
+              if (_mentions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final profile in _mentions)
+                        InputChip(
+                          label: Text('@${profile.username ?? profile.uid}'),
+                          onDeleted: _sending
+                              ? null
+                              : () => setState(() => _mentions = _mentions
+                                  .where((item) => item.uid != profile.uid)
+                                  .toList()),
+                        ),
+                    ],
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                 child: Row(children: [
+                  IconButton(
+                    tooltip: copy.mentions,
+                    onPressed: _sending || _mentions.length >= 20 ? null : _chooseMention,
+                    icon: const Icon(Icons.person_add_alt_1_outlined),
+                  ),
                   IconButton(
                     tooltip: copy.sendSticker,
                     onPressed: _sending ? null : _sendSticker,

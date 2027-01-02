@@ -303,6 +303,7 @@ const kirariDomain = createKirariDomain({
   bucket: kirariBucket,
   // Processing is woken by the Firestore trigger below, not by a direct call.
   processVideo: null,
+  catalog: animeCatalog,
 });
 const editsDomain = createEditsDomain({
   db: lazyFirestore,
@@ -495,6 +496,10 @@ exports.getKirariModerationQueue = onCall(
 exports.setKirariCreatorMute = onCall(
   { region: "us-central1" },
   kirariDomain.setCreatorMute,
+);
+exports.resetKirariRecommendationProfile = onCall(
+  { region: "us-central1", timeoutSeconds: 120 },
+  kirariDomain.resetRecommendationProfile,
 );
 exports.submitKirariAppeal = onCall(
   { region: "us-central1" },
@@ -1283,6 +1288,22 @@ exports.onKirariLike = onDocumentCreated(
 exports.onKirariCommentLike = onDocumentCreated(
   "kirari/{reelId}/comments/{commentId}/likes/{uid}",
   notificationTriggers.kirariCommentLike,
+);
+exports.onKirariAppealResolved = onDocumentUpdated(
+  "kirariAppeals/{appealId}",
+  notificationTriggers.kirariAppealResolved,
+);
+exports.onKirariModerationChanged = onDocumentUpdated(
+  "kirari/{reelId}",
+  notificationTriggers.kirariModerationChanged,
+);
+exports.onKirariCommentModerationChanged = onDocumentUpdated(
+  "kirari/{reelId}/comments/{commentId}",
+  notificationTriggers.kirariCommentModerationChanged,
+);
+exports.onKirariAudioModerationChanged = onDocumentUpdated(
+  "kirariAudio/{audioId}",
+  notificationTriggers.kirariAudioModerationChanged,
 );
 exports.unblockUser = onCall(
   { region: "us-central1" },

@@ -541,6 +541,52 @@ export function validKirariServiceKey(key: string): boolean {
   return /^(?:kirari\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/(?:source\.mp4|cover-source\.jpg)|kirari-processed\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/(?:360|540|720)\.mp4|kirari-processed\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}\/cover\.jpg|kirari-audio\/[A-Za-z0-9_-]{1,128}\/audio\.(?:mp3|m4a|aac|ogg))$/.test(key);
 }
 
+function isExpiredKirariMultipartError(error: unknown): boolean {
+  const value = error as { name?: unknown; message?: unknown; code?: unknown };
+  const detail = [value?.name, value?.message, value?.code, error]
+    .map((part) => String(part ?? ""))
+    .join(" ");
+  return /NoSuchUpload|NoSuchKey|unknown.{0,20}multipart.{0,20}upload|upload.{0,30}(?:not found|expired|does not exist)|(?:not found|expired).{0,30}upload/i.test(detail);
+}
+
+export async function cleanupExpiredKirariMultipartSessions(
+  env: Env,
+  now = Date.now(),
+): Promise<{ inspected: number; removed: number; aborted: number }> {
+  const listed = await env.MEDIA_BUCKET.list({
+    prefix: "_kirari-multipart-sessions/",
+    limit: 1000,
+  });
+  let inspected = 0;
+  let removed = 0;
+  let aborted = 0;
+  for (const item of listed.objects) {
+    inspected++;
+    const object = await env.MEDIA_BUCKET.get(item.key);
+    if (!object) continue;
+    let session: { uploadId?: string; key?: string; createdAt?: number };
+    try { session = await object.json<{ uploadId?: string; key?: string; createdAt?: number }>(); }
+    catch {
+      await env.MEDIA_BUCKET.delete(item.key);
+      removed++;
+      continue;
+    }
+    if (typeof session.createdAt !== "number" || !Number.isFinite(session.createdAt) ||
+        now - Number(session.createdAt) <= 7 * 24 * 60 * 60 * 1000) continue;
+    if (session.uploadId && session.key) {
+      try {
+        await env.MEDIA_BUCKET.resumeMultipartUpload(session.key, session.uploadId).abort();
+        aborted++;
+      } catch {
+        // R2 may already have expired the multipart handle.
+      }
+    }
+    await env.MEDIA_BUCKET.delete(item.key);
+    removed++;
+  }
+  return { inspected, removed, aborted };
+}
+
 function constantTimeEqual(left: string, right: string): boolean {
   if (!left || left.length !== right.length) return false;
   let difference = 0;
@@ -551,12 +597,19 @@ function constantTimeEqual(left: string, right: string): boolean {
 }
 
 export default {
-  async scheduled(_controller: unknown, env: Env): Promise<void> {
+  async scheduled(controller: { scheduledTime: number }, env: Env): Promise<void> {
     try {
       const mediaUploads = await cleanupExpiredMediaUploadSessions(env);
       console.log("Expired media upload sessions cleaned", mediaUploads);
     } catch (error) {
       console.error("Media upload session cleanup failed", error);
+    }
+
+    try {
+      const kirariUploads = await cleanupExpiredKirariMultipartSessions(env);
+      console.log("Expired Kirari multipart sessions cleaned", kirariUploads);
+    } catch (error) {
+      console.error("Kirari multipart session cleanup failed", error);
     }
 
     const store = createFirestoreAchievementOutboxStore(env);
@@ -596,7 +649,9 @@ export default {
     // cannot deploy on the billing-free project. Run them here so expired
     // lobbies, game deadlines and Mafia phases keep advancing (§12.1/§13.4).
     try {
-      const games = await runGameSchedulers(env);
+      const refreshKirariTrending =
+        new Date(controller.scheduledTime).getUTCMinutes() % 15 === 0;
+      const games = await runGameSchedulers(env, { refreshKirariTrending });
       console.log("Game schedulers completed", games);
     } catch (error) {
       console.error("Game schedulers failed", error);
@@ -876,10 +931,41 @@ export default {
             request.headers.get("content-type") !== "application/json") {
           return json({ error: "Invalid Kirari source size." }, 400);
         }
+        // The stable per-reel session record makes a retry of session creation
+        // idempotent even when the first response was lost after R2 created it.
+        const sessionKey = `_kirari-multipart-sessions/${uid}/${reelId}.json`;
+        const restart = url.searchParams.get("restart") === "1";
+        const stored = await env.MEDIA_BUCKET.get(sessionKey);
+        if (stored) {
+          try {
+            const previous = await stored.json() as {
+              uploadId?: string; declaredSizeBytes?: number; createdAt?: number;
+            };
+            const fresh = Number(previous.createdAt) > Date.now() - 7 * 24 * 60 * 60 * 1000;
+            if (!restart && fresh && previous.uploadId &&
+                Number(previous.declaredSizeBytes) === size) {
+              return json({ uploadId: previous.uploadId, key, resumed: true }, 201);
+            }
+            if (previous.uploadId) {
+              try { await env.MEDIA_BUCKET.resumeMultipartUpload(key, previous.uploadId).abort(); }
+              catch { /* R2 may already have expired the multipart handle. */ }
+            }
+          } catch { /* Corrupt/expired session state is replaced below. */ }
+          await env.MEDIA_BUCKET.delete(sessionKey);
+        }
         const upload = await env.MEDIA_BUCKET.createMultipartUpload(key, {
           httpMetadata: { contentType: "video/mp4", cacheControl: "private, no-store" },
           customMetadata: { uploadedBy: uid, reelId, mediaKind: "kirari-source", declaredSizeBytes: String(size) },
         });
+        try {
+          await env.MEDIA_BUCKET.put(sessionKey, JSON.stringify({
+            uploadId: upload.uploadId, key, declaredSizeBytes: size, createdAt: Date.now(),
+          }), { httpMetadata: { contentType: "application/json", cacheControl: "private, no-store" } });
+        } catch (error) {
+          try { await upload.abort(); }
+          catch { /* R2 will expire the orphaned handle if abort is unavailable. */ }
+          throw error;
+        }
         return json({ uploadId: upload.uploadId, key }, 201);
       }
 
@@ -892,17 +978,24 @@ export default {
             contentLength <= 0 || contentLength > 16 * 1024 * 1024) {
           return json({ error: "Invalid multipart chunk." }, 400);
         }
-        const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, uploadId);
-        let partBody = request.body;
-        if (partNumber === 1) {
-          const inspected = await inspectAndRestoreBody(partBody);
-          if (!validFileSignature("reels", "video/mp4", inspected.prefix)) {
-            return json({ error: "The source file is not a valid MP4." }, 415);
+        try {
+          const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, uploadId);
+          let partBody = request.body;
+          if (partNumber === 1) {
+            const inspected = await inspectAndRestoreBody(partBody);
+            if (!validFileSignature("reels", "video/mp4", inspected.prefix)) {
+              return json({ error: "The source file is not a valid MP4." }, 415);
+            }
+            partBody = inspected.stream;
           }
-          partBody = inspected.stream;
+          const part = await upload.uploadPart(partNumber, partBody);
+          return json({ partNumber, etag: part.etag }, 201);
+        } catch (error) {
+          if (isExpiredKirariMultipartError(error)) {
+            return json({ error: "Kirari multipart session expired." }, 410);
+          }
+          throw error;
         }
-        const part = await upload.uploadPart(partNumber, partBody);
-        return json({ partNumber, etag: part.etag }, 201);
       }
 
       if (routeParts.length === 5 && routeParts[4] === "complete" && request.method === "POST") {
@@ -916,8 +1009,17 @@ export default {
               typeof part.etag !== "string")) {
           return json({ error: "Invalid multipart completion parts." }, 400);
         }
-        const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, uploadId);
-        const object = await upload.complete(parts as Array<{ partNumber: number; etag: string }>);
+        let object: { size: number; customMetadata?: Record<string, string> };
+        try {
+          const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, uploadId);
+          object = await upload.complete(parts as Array<{ partNumber: number; etag: string }>);
+        } catch (error) {
+          if (isExpiredKirariMultipartError(error)) {
+            return json({ error: "Kirari multipart session expired." }, 410);
+          }
+          throw error;
+        }
+        await env.MEDIA_BUCKET.delete(`_kirari-multipart-sessions/${uid}/${reelId}.json`);
         const declaredSize = Number(object.customMetadata?.declaredSizeBytes);
         if (!Number.isSafeInteger(object.size) || object.size <= 0 ||
             object.size > 500 * 1024 * 1024 || object.size !== declaredSize) {
@@ -928,8 +1030,13 @@ export default {
       }
 
       if (routeParts.length === 5 && routeParts[4] === "abort" && request.method === "DELETE") {
-        const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, routeParts[3]);
-        await upload.abort();
+        try {
+          const upload = env.MEDIA_BUCKET.resumeMultipartUpload(key, routeParts[3]);
+          await upload.abort();
+        } catch (error) {
+          if (!isExpiredKirariMultipartError(error)) throw error;
+        }
+        await env.MEDIA_BUCKET.delete(`_kirari-multipart-sessions/${uid}/${reelId}.json`);
         return new Response(null, { status: 204, headers: CORS });
       }
       return json({ error: "Unsupported Kirari multipart operation." }, 405);

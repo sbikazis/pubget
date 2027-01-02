@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
-const { KIRARI } = require("./kirariDomain");
+const { KIRARI, transitionStatus } = require("./kirariDomain");
 const { moderateEditCopy } = require("./contentFilter");
 
 function run(binary, args) {
@@ -133,9 +133,13 @@ function escapeDrawtext(value) {
 }
 
 function editorVideoFilter(width, height, settings) {
+  const requestedCropX = Number(settings.cropX ?? 0.5);
+  const requestedCropY = Number(settings.cropY ?? 0.5);
+  const cropX = Number.isFinite(requestedCropX) ? Math.max(0, Math.min(1, requestedCropX)) : 0.5;
+  const cropY = Number.isFinite(requestedCropY) ? Math.max(0, Math.min(1, requestedCropY)) : 0.5;
   const filters = [
     "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase",
-    "crop=" + width + ":" + height,
+    "crop=" + width + ":" + height + ":(iw-" + width + ")*" + cropX + ":(ih-" + height + ")*" + cropY,
   ];
   switch (settings.filter) {
     case "warm": filters.push("eq=saturation=1.15:contrast=1.05", "colorbalance=rs=.08:gs=.02"); break;
@@ -169,23 +173,17 @@ function createKirariPipeline({ db, bucket }) {
     const reel = snap.data();
     if (reel.creatorId !== uid || reel.originalStoragePath !== objectName) return null;
     if (["published", "rejected", "deleted"].includes(reel.status)) return null;
-    const sourceSize = Number(object.size || 0);
-    const sourceType = String(object.contentType || "");
-    if (sourceSize <= 0 || sourceSize > KIRARI.maxBytes || !sourceType.startsWith("video/")) {
-      await ref.update({
-        status: "failed",
-        failureReason: "invalid-source",
-        failedAt: new Date(),
-      });
-      await db.collection("kirariUploadLocks").doc(uid).delete().catch(() => {});
-      return null;
-    }
     if (!["uploading", "processing"].includes(reel.status)) return null;
 
-    const leaseId = String(object.generation || object.metageneration || Date.now());
+    const sourceSize = Number(object.size || 0);
+    const sourceType = String(object.contentType || "");
+    // Every invocation needs a unique lease token. Reusing the object
+    // generation would let a delayed duplicate trigger share a renewed lease.
+    const leaseId = randomUUID();
     const leaseAcquired = await db.runTransaction(async (tx) => {
       const current = await tx.get(ref);
-      if (!current.exists || !["uploading", "processing"].includes(current.data()?.status)) return false;
+      if (!current.exists || !["uploading", "processing"].includes(current.data()?.status) ||
+          !transitionStatus(current.data()?.status, "processing")) return false;
       const leaseUntil = current.data()?.processingLeaseUntil?.toMillis?.() || 0;
       if (leaseUntil > Date.now()) return false;
       tx.update(ref, {
@@ -198,18 +196,70 @@ function createKirariPipeline({ db, bucket }) {
     if (!leaseAcquired) return null;
 
     const lockRef = db.collection("kirariUploadLocks").doc(uid);
+    async function withLease(patch) {
+      return db.runTransaction(async (tx) => {
+        const latest = await tx.get(ref);
+        if (!latest.exists) return false;
+        const data = latest.data() || {};
+        if (data.processingLeaseId !== leaseId ||
+            !["processing", "preparing"].includes(data.status)) return false;
+        if (patch.status && !transitionStatus(data.status, patch.status)) return false;
+        tx.update(ref, patch);
+        return true;
+      });
+    }
+    async function releaseUploadLock() {
+      await db.runTransaction(async (tx) => {
+        const [lock, latest] = await Promise.all([tx.get(lockRef), tx.get(ref)]);
+        if (!lock.exists || lock.data()?.reelId !== reelId) return;
+        const status = latest.exists ? latest.data()?.status : "deleted";
+        // A stale pipeline invocation must not release the lock while a newer
+        // lease for this same reel is still processing.
+        if (!["processing", "preparing"].includes(status)) tx.delete(lockRef);
+      });
+    }
+
+    async function publishWithLease(patch, audioTrack) {
+      return db.runTransaction(async (tx) => {
+        const latest = await tx.get(ref);
+        if (!latest.exists || latest.data()?.processingLeaseId !== leaseId ||
+            latest.data()?.status !== "preparing" ||
+            !transitionStatus(latest.data()?.status, "published")) return false;
+        const latestTrack = audioTrack?.exists ? await tx.get(audioTrack.ref) : null;
+        if (audioTrack?.exists && (!latestTrack?.exists ||
+            latestTrack.data()?.status !== "approved" ||
+            latestTrack.data()?.allowReuse !== true)) {
+          throw new Error("Selected Kirari audio is no longer approved for reuse.");
+        }
+        if (latestTrack?.exists && latest.data()?.audioUsageCounted !== true) {
+          tx.update(audioTrack.ref, {
+            usageCount: Math.max(0, Number(latestTrack.data()?.usageCount) || 0) + 1,
+            updatedAt: new Date(),
+          });
+        }
+        tx.update(ref, patch);
+        return true;
+      });
+    }
+    if (sourceSize <= 0 || sourceSize > KIRARI.maxBytes || !sourceType.startsWith("video/")) {
+      await withLease({
+        status: "failed",
+        failureReason: "invalid-source",
+        failedAt: new Date(),
+        processingLeaseId: null,
+        processingLeaseUntil: new Date(0),
+      });
+      await releaseUploadLock();
+      return null;
+    }
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "kirari-"));
     const source = path.join(dir, "source.mp4");
     const ffmpeg = ffmpegBinary();
     try {
-      await ref.update({
-        status: "processing",
-        processingStartedAt: new Date(),
-      }).catch(() => {});
       await bucket.file(objectName).download({ destination: source });
       const metadata = await probeVideo(ffmpeg, source);
       if (!isPortraitVideo(metadata)) {
-        await ref.update({
+        const rejected = await withLease({
           status: "rejected", moderationStatus: "rejected",
           failureReason: "orientation",
           moderationReason: "Kirari source videos must be vertical.",
@@ -217,12 +267,12 @@ function createKirariPipeline({ db, bucket }) {
           processingLeaseId: null,
           processingLeaseUntil: new Date(0),
         });
-        await lockRef.delete().catch(() => {});
+        if (rejected) await releaseUploadLock();
         return null;
       }
       if (metadata.durationSeconds < KIRARI.minDurationSeconds ||
           metadata.durationSeconds > KIRARI.maxDurationSeconds) {
-        await ref.update({
+        const rejected = await withLease({
           status: "rejected", moderationStatus: "rejected",
           failureReason: "duration",
           moderationReason: "Kirari videos must be between 3 and 60 seconds.",
@@ -230,7 +280,7 @@ function createKirariPipeline({ db, bucket }) {
           processingLeaseId: null,
           processingLeaseUntil: new Date(0),
         });
-        await lockRef.delete().catch(() => {});
+        if (rejected) await releaseUploadLock();
         return null;
       }
       const decision = moderateEditCopy({
@@ -238,23 +288,31 @@ function createKirariPipeline({ db, bucket }) {
         animeTag: (reel.hashtags || []).join(" "),
       });
       if (decision.flagged) {
-        await ref.update({
+        const flagged = await withLease({
           moderationStatus: "review_pending",
           moderationReason: decision.reason || "Content did not pass moderation.",
         });
+        if (!flagged) {
+          await releaseUploadLock();
+          return null;
+        }
         await db.collection("kirariModerationQueue").doc("reel_" + reelId).set({
           contentType: "reel", reelId, status: "pending",
           reason: decision.reason || "Automated text moderation flagged this upload.",
           queuedAt: new Date(),
         }, { merge: true });
       }
-      await ref.update({
+      const preparing = await withLease({
         status: "preparing",
         durationSeconds: Math.round(metadata.durationSeconds * 1000) / 1000,
         sourceWidth: metadata.width,
         sourceHeight: metadata.height,
         preparingAt: new Date(),
       });
+      if (!preparing) {
+        await releaseUploadLock();
+        return null;
+      }
       const settings = reel.editSettings || {};
       const trimStart = Math.max(0, Math.min(Number(settings.trimStartSeconds) || 0, Math.max(0, metadata.durationSeconds - 3)));
       const requestedEnd = Number(settings.trimEndSeconds);
@@ -273,6 +331,7 @@ function createKirariPipeline({ db, bucket }) {
       const originalAudioId = reel.allowOriginalAudioReuse && metadata.hasAudio
         ? "original_" + reelId : null;
       let originalAudioData = null;
+      let generatedAudioPath = null;
       if (originalAudioId) {
         const originalAudioFile = path.join(dir, "original-audio.mp3");
         await run(ffmpeg, [
@@ -281,6 +340,7 @@ function createKirariPipeline({ db, bucket }) {
           "-c:a", "libmp3lame", "-b:a", "128k", "-y", originalAudioFile,
         ]);
         const originalAudioPath = `kirari-audio/${originalAudioId}/audio.mp3`;
+        generatedAudioPath = originalAudioPath;
         await bucket.upload(originalAudioFile, {
           destination: originalAudioPath, resumable: false,
           metadata: {
@@ -377,19 +437,7 @@ function createKirariPipeline({ db, bucket }) {
       if (hasCustomCover) {
         await bucket.file(customCoverPath).delete({ ignoreNotFound: true }).catch(() => {});
       }
-      if (reel.audioId && audioTrack && audioTrack.exists) {
-        await db.runTransaction(async (tx) => {
-          const [latestReel, latestTrack] = await Promise.all([
-            tx.get(ref), tx.get(audioTrack.ref),
-          ]);
-          if (!latestReel.exists || latestReel.data()?.audioUsageCounted ||
-              !latestTrack.exists) return;
-          const usageCount = Math.max(0, Number(latestTrack.data()?.usageCount) || 0) + 1;
-          tx.update(audioTrack.ref, { usageCount, updatedAt: new Date() });
-          tx.update(ref, { audioUsageCounted: true });
-        });
-      }
-      await ref.update({
+      const published = await publishWithLease({
         status: "published",
         mediaBackend: "r2",
         moderationStatus: decision.flagged ? "review_pending" : "approved",
@@ -411,11 +459,21 @@ function createKirariPipeline({ db, bucket }) {
         failureReason: null,
         processingLeaseId: null,
         processingLeaseUntil: new Date(0),
-      });
-      await lockRef.delete().catch(() => {});
+      }, audioTrack);
+      if (!published) {
+        const orphaned = [
+          ...Object.values(variants).map((item) => item.path),
+          `kirari-processed/${uid}/${reelId}/cover.jpg`,
+          generatedAudioPath,
+        ].filter(Boolean);
+        await Promise.all(orphaned.map((key) =>
+          bucket.file(key).delete({ ignoreNotFound: true }).catch(() => {}),
+        ));
+      }
+      await releaseUploadLock();
       return null;
     } catch (error) {
-      await ref.update({
+      await withLease({
         status: "failed",
         failureReason: "processing-failed",
         processingErrorCode: "KIRARI_PROCESSING_FAILED",
@@ -423,7 +481,7 @@ function createKirariPipeline({ db, bucket }) {
         processingLeaseId: null,
         processingLeaseUntil: new Date(0),
       }).catch(() => {});
-      await lockRef.delete().catch(() => {});
+      await releaseUploadLock().catch(() => {});
       console.error("Kirari processing failed", {
         reelId, error: error && error.message ? error.message : String(error),
       });

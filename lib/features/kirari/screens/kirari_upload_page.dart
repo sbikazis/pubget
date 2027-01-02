@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 import '../data/kirari_repository.dart';
+import '../providers/kirari_upload_manager.dart';
 import '../l10n/kirari_copy.dart';
 import '../../anime/models/anime_models.dart';
 import '../../anime/repositories/anime_repository.dart';
@@ -39,11 +40,18 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   VideoPlayerController? _preview;
   KirariUploadSession? _session;
   List<KirariAudioTrack> _audioTracks = const [];
+  String? _audioCursor;
+  bool _audioHasMore = false;
+  bool _audioLoadingMore = false;
+  String? _audioLoadError;
   String? _audioId;
   String? _previewingAudioId;
   String? _idempotencyKey;
+  String? _queuedJobId;
   RangeValues _trim = const RangeValues(0, 3);
   double _speed = 1;
+  double _cropX = 0.5;
+  double _cropY = 0.5;
   double _coverTime = 0;
   double _originalAudioVolume = 1.0;
   double _addedAudioVolume = 0.85;
@@ -84,10 +92,54 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
 
   Future<void> _loadAudio() async {
     try {
-      final tracks = await context.read<KirariRepository>().getAudioLibrary();
-      if (mounted) setState(() => _audioTracks = tracks);
+      final repository = context.read<KirariRepository>();
+      final page = await repository.getAudioLibraryPage();
+      var tracks = page.tracks;
+      final initialAudioId = _audioId;
+      if (initialAudioId != null &&
+          !tracks.any((track) => track.id == initialAudioId)) {
+        try {
+          final selected = await repository.getAudioTrack(initialAudioId);
+          tracks = [selected, ...tracks];
+        } catch (_) {
+          // The server will still revalidate a preselected ID before publishing.
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _audioTracks = tracks;
+          _audioHasMore = page.hasMore;
+          _audioCursor = page.nextCursor;
+          _audioLoadError = null;
+        });
+      }
     } catch (_) {
-      // Audio catalog is optional; the original source audio remains available.
+      if (mounted) setState(() => _audioLoadError = 'Could not load the audio library. Retry.');
+    }
+  }
+
+  Future<void> _loadMoreAudio(StateSetter updateSheet) async {
+    if (_audioLoadingMore || !_audioHasMore || _audioCursor == null) return;
+    updateSheet(() => _audioLoadingMore = true);
+    try {
+      final page = await context.read<KirariRepository>().getAudioLibraryPage(
+        before: _audioCursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        final known = _audioTracks.map((track) => track.id).toSet();
+        _audioTracks = [
+          ..._audioTracks,
+          ...page.tracks.where((track) => !known.contains(track.id)),
+        ];
+        _audioHasMore = page.hasMore;
+        _audioCursor = page.nextCursor;
+        _audioLoadError = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _audioLoadError = 'Could not load more audio. Retry.');
+    } finally {
+      if (mounted) updateSheet(() => _audioLoadingMore = false);
     }
   }
 
@@ -143,6 +195,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
       _duration = seconds;
       _trim = RangeValues(safeStart, safeEnd);
       _speed = (data['speed'] as num?)?.toDouble() ?? 1;
+      _cropX = ((data['cropX'] as num?)?.toDouble() ?? 0.5).clamp(0, 1).toDouble();
+      _cropY = ((data['cropY'] as num?)?.toDouble() ?? 0.5).clamp(0, 1).toDouble();
       _filter = data['filter'] as String? ?? 'none';
       _coverTime = ((data['coverTimeSeconds'] as num?)?.toDouble() ?? safeStart)
           .clamp(safeStart, safeEnd).toDouble();
@@ -187,6 +241,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   }
 
   Future<void> _chooseSavedDraft() async {
+    // Persist the active editor before switching to another local draft.
+    await _savePendingUpload();
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_draftsKey);
     final decoded = raw == null ? null : jsonDecode(raw);
@@ -194,6 +250,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         ? decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
         : <Map<String, dynamic>>[];
     if (!mounted || drafts.isEmpty) return;
+    final copy = KirariCopy.of(context);
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -201,14 +258,14 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            const ListTile(title: Text('Saved drafts'), subtitle: Text('Choose a draft to continue editing')),
+            ListTile(title: Text(copy.savedDrafts), subtitle: Text(copy.chooseDraft)),
             for (final draft in drafts.reversed)
               ListTile(
                 leading: const Icon(Icons.video_file_outlined),
                 title: Text((draft['caption'] as String?)?.trim().isNotEmpty == true
                     ? (draft['caption'] as String).trim()
                     : 'Untitled video draft'),
-                subtitle: Text((draft['savedAt'] as String?) ?? 'Saved on this device'),
+                subtitle: Text((draft['savedAt'] as String?) ?? copy.savedOnDevice),
                 onTap: () => Navigator.pop(sheetContext, draft),
               ),
           ],
@@ -302,6 +359,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         _preview = controller;
         _duration = duration;
         _trim = RangeValues(0, duration);
+        _cropX = 0.5;
+        _cropY = 0.5;
         _coverTime = 0;
         _originalAudioVolume = 1.0;
         _addedAudioVolume = 0.85;
@@ -310,6 +369,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
         _overlayVisible = true;
         _allowOriginalAudioReuse = false;
         _session = null;
+        _queuedJobId = null;
         _idempotencyKey = 'kirari-${DateTime.now().microsecondsSinceEpoch}';
         _progress = 0;
         _error = null;
@@ -329,6 +389,8 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
     'trimStartSeconds': _trim.start,
     'trimEndSeconds': _trim.end,
     'speed': _speed,
+    'cropX': _cropX,
+    'cropY': _cropY,
     'filter': _filter,
     'overlayText': _overlayText.text.trim(),
     'coverTimeSeconds': _coverTime,
@@ -401,66 +463,51 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
     setState(() {
       _busy = true;
       _error = null;
-      _status = 'Preparing secure upload…';
+      _status = 'Adding to upload queue…';
     });
     try {
-      final repository = context.read<KirariRepository>();
-      final idempotencyKey = _idempotencyKey ??= 'kirari-${DateTime.now().microsecondsSinceEpoch}';
-      if (_session == null) await _savePendingUpload();
-      final session = _session ?? await repository.startUpload(
-        caption: _caption.text.trim(),
-        hashtags: _hashtags.text
-            .split(RegExp(r'[,\s]+'))
+      final idempotencyKey = _idempotencyKey ??=
+          'kirari-${DateTime.now().microsecondsSinceEpoch}';
+      await _savePendingUpload();
+      final payload = <String, dynamic>{
+        'caption': _caption.text.trim(),
+        'hashtags': _hashtags.text
+            .split(RegExp(r'[,\\s]+'))
             .map((tag) => tag.trim().replaceFirst(RegExp(r'^#'), '').toLowerCase())
             .where((tag) => tag.isNotEmpty)
-            .toSet()
+            .toSet().toList(),
+        'editSettings': _editorSettings(),
+        'audioId': _audioId,
+        'allowOriginalAudioReuse': _allowOriginalAudioReuse,
+        'animeIds': _selectedAnime.map((item) => item.id).toList(),
+        'characterIds': _selectedCharacters.map((item) => item.id).toList(),
+        'animeMetadata': _selectedAnime
+            .map((item) => {'id': item.id, 'title': item.title}).toList(),
+        'characterMetadata': _selectedCharacters
+            .map((item) => {'id': item.id, 'name': item.name}).toList(),
+        'mentions': _selectedMentions.map((item) => item.uid).toList(),
+        'mentionMetadata': _selectedMentions
+            .map((item) => {'id': item.uid, 'username': item.username ?? item.displayName ?? 'Pubget user'})
             .toList(),
-        idempotencyKey: idempotencyKey,
-        editSettings: _editorSettings(),
-        audioId: _audioId,
-        allowOriginalAudioReuse: _allowOriginalAudioReuse,
-        animeIds: _selectedAnime.map((item) => item.id).toList(),
-        characterIds: _selectedCharacters.map((item) => item.id).toList(),
-        animeMetadata: _selectedAnime.map((item) => {'id': item.id, 'title': item.title}).toList(),
-        characterMetadata: _selectedCharacters.map((item) => {'id': item.id, 'name': item.name}).toList(),
-        mentions: _selectedMentions.map((item) => item.uid).toList(),
-        mentionMetadata: _selectedMentions.map((item) => {'id': item.uid, 'username': item.username ?? item.displayName ?? 'Pubget user'}).toList(),
-        contentCategory: _contentCategory,
-      );
-      _session = session;
-      await _savePendingUpload();
-      if (mounted) setState(() => _status = 'Uploading video…');
-      final coverImage = _coverImage;
-      if (coverImage != null) {
-        final coverPath = session.storagePath.replaceFirst('/source.mp4', '/cover-source.jpg');
-        await repository.uploadCover(storagePath: coverPath, image: coverImage);
-      }
-      await repository.uploadSource(
-        storagePath: session.storagePath,
+        'contentCategory': _contentCategory,
+      };
+      _queuedJobId = await context.read<KirariUploadManager>().enqueue(
         video: video,
-        onProgress: (value) {
-          if (mounted) setState(() => _progress = value);
-        },
+        cover: _coverImage,
+        idempotencyKey: idempotencyKey,
+        payload: payload,
       );
-      if (mounted) setState(() => _status = KirariCopy.of(context).processing);
-      await repository.finalizeUpload(session.reelId);
-      await _clearPendingUpload();
       if (!mounted) return;
       setState(() {
-        _status = KirariCopy.of(context).received;
         _submitted = true;
-        _video = null;
-        _coverImage = null;
+        _status = KirariCopy.of(context).uploadQueued;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(KirariCopy.of(context).uploadReceived)),
+        SnackBar(content: Text(KirariCopy.of(context).uploadAddedToQueue)),
       );
     } catch (error) {
       if (mounted) {
-        final message = error is HttpException
-            ? error.message
-            : KirariCopy.of(context).uploadError;
-        setState(() => _error = message);
+        setState(() => _error = error.toString());
         await _savePendingUpload();
       }
     } finally {
@@ -469,9 +516,12 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
   }
 
   Future<void> _cancelUpload() async {
-    final session = _session;
-    if (session != null) {
-      await context.read<KirariRepository>().cancelUpload(session.reelId);
+    final jobId = _queuedJobId;
+    if (jobId != null) {
+      await context.read<KirariUploadManager>().cancel(jobId);
+      _queuedJobId = null;
+    } else if (_session != null) {
+      await context.read<KirariRepository>().cancelUpload(_session!.reelId);
     }
     await _clearPendingUpload(deleteLocalFile: false);
     if (!mounted) return;
@@ -812,8 +862,31 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                     if (sheetContext.mounted) Navigator.pop(sheetContext, track.id);
                   },
                 ),
-              if (_audioTracks.isEmpty)
-                const ListTile(title: Text('No approved reusable audio is available yet.')),
+              if (_audioLoadError != null)
+                ListTile(
+                  title: Text(_audioLoadError!),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () async {
+                      await _loadAudio();
+                      if (sheetContext.mounted) updateSheet(() {});
+                    },
+                  ),
+                )
+              else if (_audioTracks.isEmpty)
+                ListTile(title: Text(copy.noReusableAudio)),
+              if (_audioHasMore)
+                ListTile(
+                  title: Text(_audioLoadingMore ? copy.loading : copy.loadMoreAudio),
+                  trailing: _audioLoadingMore
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.expand_more),
+                  onTap: _audioLoadingMore ? null : () => _loadMoreAudio(updateSheet),
+                ),
             ],
           ),
         ),
@@ -893,18 +966,25 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                       children: [
                         Center(
                           child: AspectRatio(
-                            // Keep the source video's real display ratio. The
-                            // preview viewport may be portrait, landscape, or
-                            // square; never stretch the texture to fill it.
-                            aspectRatio: preview!.value.aspectRatio > 0
-                                ? preview.value.aspectRatio
-                                : 9 / 16,
-                            child: filter == null
-                                ? VideoPlayer(preview)
-                                : ColorFiltered(
-                                    colorFilter: filter,
-                                    child: VideoPlayer(preview),
-                                  ),
+                            // Match the final 9:16 export viewport and crop
+                            // focus used by the FFmpeg renderer.
+                            aspectRatio: 9 / 16,
+                            child: ClipRect(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                alignment: Alignment(_cropX * 2 - 1, _cropY * 2 - 1),
+                                child: SizedBox(
+                                  width: preview!.value.size.width,
+                                  height: preview.value.size.height,
+                                  child: filter == null
+                                      ? VideoPlayer(preview)
+                                      : ColorFiltered(
+                                          colorFilter: filter,
+                                          child: VideoPlayer(preview),
+                                        ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         if (_overlayText.text.trim().isNotEmpty && _overlayVisible)
@@ -971,7 +1051,7 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
               child: TextButton.icon(
                 onPressed: _busy || _session != null ? null : _chooseSavedDraft,
                 icon: const Icon(Icons.folder_open_outlined),
-                label: Text('Saved drafts (${_savedDrafts.length})'),
+                label: Text(copy.savedDraftsCount(_savedDrafts.length)),
               ),
             ),
           ],
@@ -1000,6 +1080,24 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
                   _overlayStart = _overlayStart.clamp(start, end).toDouble();
                   _overlayEnd = _overlayEnd.clamp(_overlayStart, end).toDouble();
                 });
+                _savePendingUpload();
+              },
+            ),
+            Text(copy.cropHorizontal, style: Theme.of(context).textTheme.titleMedium),
+            Slider(
+              min: 0, max: 1, divisions: 100, value: _cropX,
+              label: '${(_cropX * 100).round()}%',
+              onChanged: _busy || _session != null ? null : (value) {
+                setState(() => _cropX = value);
+                _savePendingUpload();
+              },
+            ),
+            Text(copy.cropVertical, style: Theme.of(context).textTheme.titleMedium),
+            Slider(
+              min: 0, max: 1, divisions: 100, value: _cropY,
+              label: '${(_cropY * 100).round()}%',
+              onChanged: _busy || _session != null ? null : (value) {
+                setState(() => _cropY = value);
                 _savePendingUpload();
               },
             ),
@@ -1048,12 +1146,12 @@ class _KirariUploadPageState extends State<KirariUploadPage> {
             Text(copy.filter, style: Theme.of(context).textTheme.titleMedium),
             DropdownButtonFormField<String>(
               value: _filter,
-              items: const [
-                DropdownMenuItem(value: 'none', child: Text('Original')),
-                DropdownMenuItem(value: 'warm', child: Text('Warm')),
-                DropdownMenuItem(value: 'cool', child: Text('Cool')),
-                DropdownMenuItem(value: 'mono', child: Text('Mono')),
-                DropdownMenuItem(value: 'vivid', child: Text('Vivid')),
+              items: [
+                DropdownMenuItem(value: 'none', child: Text(copy.filterOriginal)),
+                DropdownMenuItem(value: 'warm', child: Text(copy.filterWarm)),
+                DropdownMenuItem(value: 'cool', child: Text(copy.filterCool)),
+                DropdownMenuItem(value: 'mono', child: Text(copy.filterMono)),
+                DropdownMenuItem(value: 'vivid', child: Text(copy.filterVivid)),
               ],
               onChanged: _busy || _session != null ? null : (value) {
                 if (value != null) setState(() => _filter = value);

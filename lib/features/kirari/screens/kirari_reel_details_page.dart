@@ -12,6 +12,8 @@ import '../../../core/links/pubget_links.dart';
 import '../../../core/widgets/app_image_loader.dart';
 import '../../authentication/providers/auth_provider.dart';
 import '../data/kirari_repository.dart';
+import '../data/kirari_playback_coordinator.dart';
+import '../data/kirari_video_cache.dart';
 import '../l10n/kirari_copy.dart';
 import 'kirari_feed_page.dart';
 
@@ -23,7 +25,12 @@ class KirariReelDetailsPage extends StatefulWidget {
   State<KirariReelDetailsPage> createState() => _KirariReelDetailsPageState();
 }
 
-class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
+class _KirariReelDetailsPageState extends State<KirariReelDetailsPage>
+    with WidgetsBindingObserver {
+  final KirariVideoCache _videoCache = KirariVideoCache();
+  int _loadGeneration = 0;
+  bool _isForeground = true;
+  bool _resumeAfterLifecycle = false;
   KirariReel? _reel;
   VideoPlayerController? _controller;
   bool _loading = true;
@@ -56,7 +63,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your like. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).likeUpdateFailed)),
       );
     } finally {
       if (mounted) setState(() => _likeBusy = false);
@@ -80,7 +87,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
       if (!mounted) return;
       setState(() => _reel = reel);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update your saved videos. Try again.')),
+        SnackBar(content: Text(KirariCopy.of(context).saveUpdateFailed)),
       );
     } finally {
       if (mounted) setState(() => _saveBusy = false);
@@ -90,31 +97,60 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _controller;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _isForeground = false;
+      _resumeAfterLifecycle = _resumeAfterLifecycle ||
+          controller?.value.isPlaying == true;
+      if (controller?.value.isPlaying == true) unawaited(controller!.pause());
+    } else if (state == AppLifecycleState.resumed) {
+      _isForeground = true;
+      if (_resumeAfterLifecycle && controller != null &&
+          controller.value.isInitialized) {
+        _resumeAfterLifecycle = false;
+        KirariPlaybackCoordinator.claim(controller);
+        unawaited(controller.play());
+      }
+    }
+  }
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    VideoPlayerController? controller;
     try {
       final reel = await context.read<KirariRepository>().getReel(widget.reelId);
-      VideoPlayerController? controller;
-      if (reel.videoUrl.isNotEmpty) {
-        controller = VideoPlayerController.networkUrl(Uri.parse(reel.videoUrl));
-        await controller.initialize();
-        await controller.setLooping(true);
-      }
-      if (!mounted) {
+      if (reel.videoUrl.isNotEmpty) controller = await _createController(reel);
+      if (!mounted || generation != _loadGeneration) {
         await controller?.dispose();
         return;
       }
+      await controller?.setLooping(true);
       setState(() {
         _reel = reel;
         _controller = controller;
         _loading = false;
         _error = null;
       });
-      await controller?.play();
+      if (_isForeground && controller != null) {
+        KirariPlaybackCoordinator.claim(controller);
+        await controller.play();
+      }
+      else _resumeAfterLifecycle = true;
     } catch (error) {
-      if (!mounted) return;
+      if (controller != null) {
+        KirariPlaybackCoordinator.release(controller);
+        if (identical(_controller, controller)) _controller = null;
+        await controller.dispose();
+      }
+      if (!mounted || generation != _loadGeneration) return;
       final copy = KirariCopy.of(context);
       final unavailable = error is FirebaseFunctionsException &&
           error.code == 'not-found';
@@ -123,6 +159,35 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
         _error = unavailable ? copy.reelUnavailable : copy.loadError;
       });
     }
+  }
+
+  Future<VideoPlayerController> _createController(KirariReel reel) async {
+    Object? lastError;
+    for (final quality in const <int>[540, 360, 720]) {
+      VideoPlayerController? controller;
+      try {
+        final cached = await _videoCache.getCached(
+          reelId: reel.id,
+          quality: quality,
+        );
+        if (cached != null) {
+          controller = VideoPlayerController.file(cached);
+        } else {
+          final url = await context.read<KirariRepository>().getPlaybackUrl(
+            reel,
+            quality: quality,
+          );
+          if (url.isEmpty) continue;
+          controller = VideoPlayerController.networkUrl(Uri.parse(url));
+        }
+        await controller.initialize().timeout(const Duration(seconds: 20));
+        return controller;
+      } catch (error) {
+        lastError = error;
+        await controller?.dispose();
+      }
+    }
+    throw StateError('Unable to initialize Kirari reel playback: $lastError');
   }
 
   Future<void> _loadAppealStatus() async {
@@ -241,7 +306,14 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _loadGeneration++;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      KirariPlaybackCoordinator.release(controller);
+      unawaited(controller.dispose());
+    }
     super.dispose();
   }
 
@@ -287,7 +359,16 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
       body: _loading
           ? const PubgetPageLoading()
           : reel == null
-              ? Center(child: Text(_error ?? copy.loadError))
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error ?? copy.loadError),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: _load, child: Text(copy.retry)),
+                    ],
+                  ),
+                )
               : ListView(
                   padding: const EdgeInsets.only(bottom: 28),
                   children: [
@@ -388,7 +469,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                                 for (final mention in reel.mentionMetadata)
                                   ActionChip(
                                     avatar: const Icon(Icons.alternate_email, size: 16),
-                                    label: Text(mention['username'] as String? ?? 'Pubget user'),
+                                    label: Text(mention['username'] as String? ?? KirariCopy.of(context).genericUser),
                                     onPressed: mention['id'] is String
                                         ? () => AppNavigation.go(context, PubgetLinks.profilePath(mention['id'] as String))
                                         : null,
@@ -445,7 +526,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.music_note),
-                              title: Text(reel.audioAttribution['title'] as String? ?? 'Original audio'),
+                              title: Text(reel.audioAttribution['title'] as String? ?? KirariCopy.of(context).originalAudioTitle),
                               subtitle: Text([
                                 reel.audioAttribution['artist'] as String? ?? '',
                                 reel.audioAttribution['license'] as String? ?? '',
@@ -492,7 +573,7 @@ class _KirariReelDetailsPageState extends State<KirariReelDetailsPage> {
                               icon: Icon(
                                 reel.viewerSaved ? Icons.bookmark : Icons.bookmark_border,
                               ),
-                              label: Text(reel.viewerSaved ? 'Saved' : copy.save),
+                              label: Text(reel.viewerSaved ? copy.saved : copy.save),
                             ),
                           ]),
                         ],

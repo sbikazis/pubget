@@ -227,6 +227,9 @@ const KIRARI_ROUTES: Record<string, string> = {
   getKirariFeed: "getFeed",
   getKirariHashtagFeed: "getHashtagFeed",
   getKirariAudioLibrary: "getAudioLibrary",
+  getKirariAudioTrack: "getAudioTrack",
+  reportKirariAudioTrack: "reportAudioTrack",
+  reviewKirariAudioTrack: "reviewAudioTrack",
   publishKirariAudioTrack: "publishAudioTrack",
   getKirariComments: "getComments",
   getKirariReelsByAudio: "getReelsByAudio",
@@ -238,6 +241,7 @@ const KIRARI_ROUTES: Record<string, string> = {
   reviewKirariContent: "reviewContent",
   getKirariModerationQueue: "getModerationQueue",
   setKirariCreatorMute: "setCreatorMute",
+  resetKirariRecommendationProfile: "resetRecommendationProfile",
   submitKirariAppeal: "submitKirariAppeal",
   getKirariAppealStatus: "getKirariAppealStatus",
   resolveKirariAppeal: "resolveKirariAppeal",
@@ -354,8 +358,10 @@ export const PUBLIC_CALLABLE_ROUTES = new Set([
   "getKirariHashtagFeed",
   "getKirariReel",
   "getKirariReelsByAudio",
+  "getKirariReelsByEntity",
   "getKirariCreatorReels",
   "getKirariAudioLibrary",
+  "getKirariAudioTrack",
   "getKirariComments",
 ]);
 
@@ -729,6 +735,7 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
     // Publish the original R2 source instead; text-flagged uploads enter review.
     processVideo: null,
     sourceFallback: true,
+    catalog,
   });
   const animeHub = createAnimeHubDomain({ db, FieldValue, HttpsError: CallableError });
   const animeLists = createAnimeListsDomain({ db, FieldValue, HttpsError: CallableError });
@@ -812,7 +819,10 @@ export function defaultDomains(db: unknown, env: CallableEnv): Record<string, Ca
  * scheduled handler calls this so expired lobbies/games and Mafia phases keep
  * advancing without a billable Firebase Functions schedule.
  */
-export async function runGameSchedulers(env: CallableEnv) {
+export async function runGameSchedulers(
+  env: CallableEnv,
+  options: { refreshKirariTrending?: boolean } = {},
+) {
   const db = await createFirestoreGateway(env);
   const domains = defaultDomains(db, env);
   const night = createNightResolver({
@@ -852,6 +862,15 @@ export async function runGameSchedulers(env: CallableEnv) {
     console.error("Group disband recovery batch failed", error);
     groupDisbandRecovery = { scanned: 0, resumed: 0, failed: 0, unavailable: true };
   }
+  let kirariTrending: unknown;
+  if (options.refreshKirariTrending) {
+    try {
+      kirariTrending = await (domains as any).kirari.refreshTrendingVelocity();
+    } catch (error) {
+      console.error("Kirari rolling Trending refresh failed", error);
+      kirariTrending = { unavailable: true };
+    }
+  }
   const expired = await domains.games.processExpiredGames();
   // §13.8: a vanished client must not freeze the table. Mark stale players
   // disconnected/inactive and re-check the winner before advancing phases.
@@ -863,7 +882,11 @@ export async function runGameSchedulers(env: CallableEnv) {
   });
   await disconnect.markDisconnectedPlayers();
   await scheduler.processPhaseTransitions();
-  return { expired, groupDisbandRecovery };
+  return {
+    expired,
+    groupDisbandRecovery,
+    ...(kirariTrending === undefined ? {} : { kirariTrending }),
+  };
 }
 
 /**

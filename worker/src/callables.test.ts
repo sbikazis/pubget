@@ -290,8 +290,12 @@ describe("authenticated callable bridge", () => {
         entityType: "anime", entityId: "jikan:21", limit: 8,
       }, ""), env,
     );
-    expect(taggedGuest?.status).toBe(401);
-    expect(getReelsByEntity).not.toHaveBeenCalled();
+    expect(taggedGuest?.status).toBe(200);
+    expect(await taggedGuest?.json()).toEqual({ items: [{ id: "reel-1" }] });
+    expect(getReelsByEntity).toHaveBeenCalledWith({
+      auth: { uid: "", token: {} },
+      data: { entityType: "anime", entityId: "jikan:21", limit: 8 },
+    });
 
     const tagged = await handler(
       request("/callables/getKirariReelsByEntity", {
@@ -564,10 +568,11 @@ describe("authenticated callable bridge", () => {
       "cancelKirariUpload", "deleteKirariReel", "kirariAction", "addKirariComment",
       "kirariCommentAction", "startKirariPlayback", "recordKirariPlayback",
       "getKirariFeed", "getKirariHashtagFeed", "getKirariAudioLibrary",
+      "getKirariAudioTrack", "reportKirariAudioTrack", "reviewKirariAudioTrack",
       "publishKirariAudioTrack", "getKirariComments", "getKirariReelsByAudio",
-      "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
+      "getKirariReelsByEntity", "getKirariCreatorReels", "getKirariCreatorAnalytics", "getSavedKirariReels",
       "getKirariReel", "reviewKirariContent", "getKirariModerationQueue",
-      "setKirariCreatorMute",
+      "setKirariCreatorMute", "resetKirariRecommendationProfile",
       "upsertAnimeRating", "deleteAnimeRating", "reportAnimeReview", "reportAnime",
       "getAnimeCommunityStats", "postCharacterDiscussion", "deleteCharacterDiscussion",
       "getAnimeList", "setAnimeListEntry", "syncAnimeFavorites", "removeAnimeListEntry",

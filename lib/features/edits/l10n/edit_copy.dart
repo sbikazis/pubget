@@ -215,6 +215,10 @@ final class EditCopy {
     'Used in $count ${count == 1 ? 'Reel' : 'Reels'}',
     'مستخدم في $count ريل',
   );
+  String get audioPartialLoadError => _s.pick(
+    'Some Kirari audio data could not be loaded.',
+    'تعذر تحميل بعض بيانات الصوت في Kirari.',
+  );
   String get noAudioReels =>
       _s.pick('No Reels use this audio yet', 'لا ريلز تستخدم هذا الصوت بعد');
   String get noAudioReelsBody => _s.pick(
