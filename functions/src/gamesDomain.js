@@ -1263,7 +1263,9 @@ function createGamesDomain({
         endedAt: now,
         currentPhase: "CANCELLED",
         joinLocked: true,
-        stateVersion: (current.stateVersion || 0) + 1,
+        deadlineAt: null,
+        waitingDeadlineAt: null,
+        stateVersion: (Number(current.stateVersion) || 0) + 1,
       }),
     });
     if (result.skipped) {
@@ -1401,6 +1403,7 @@ function createGamesDomain({
         transaction.update(ref, {
           status: "COMPLETED",
           currentPhase: "game_over",
+          joinLocked: true,
           result,
           endedAt: nowOf(),
           deadlineAt: null,
