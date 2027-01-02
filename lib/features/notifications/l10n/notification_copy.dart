@@ -75,6 +75,10 @@ final class NotificationCopy {
       _strings.pick('Your Kirari appeal was reviewed', 'تمت مراجعة طعنك في كيراري');
   String get kirariModerationBody =>
       _strings.pick('Your video moderation status has changed.', 'تم تحديث حالة مراجعة الفيديو الخاص بك.');
+  String get kirariMentionTitle =>
+      _strings.pick('You were mentioned in Kirari', 'تمت الإشارة إليك في كيراري');
+  String get kirariMentionBody =>
+      _strings.pick('Someone mentioned you in a video or comment.', 'أشار إليك شخص في فيديو أو تعليق.');
   String get rankPromoted => _strings.pick('Rank promoted', 'تمت ترقية الرتبة');
   String get rankDemoted => _strings.pick('Rank demoted', 'تم تخفيض الرتبة');
   String get memberWarning => _strings.pick('Member warning', 'تنبيه عضو');
